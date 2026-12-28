@@ -1,6 +1,6 @@
 //! Coda dei compiti locali. Ne gira uno solo alla volta, di testo o di immagini, e
 //! l'ordine lo decide il Regista. Le immagini passano avanti: Claude non le genera.
-use crate::{config, limiti, modello, percorsi};
+use crate::{config, immagini, limiti, modello, percorsi};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 /// Ogni sessione dà segno di vita ogni 5 secondi: dopo questi è considerata chiusa.
 const SILENZIO: u64 = 20;
 const SEGNO: u64 = 5;
+/// Se il PC non è adatto si riprova dopo questi secondi. Intanto passano gli altri lavori.
+const RIPROVA: u64 = 5;
 const FINITI_RICORDATI: usize = 20;
 const IN_ATTESA_MASSIMO: usize = 100;
 
@@ -45,6 +47,9 @@ struct Lavoro {
     nota: String,
     /// Ultimo segno di vita di chi lo sta eseguendo.
     vivo: u64,
+    /// Non prima di quest'ora.
+    #[serde(default)]
+    dopo: u64,
     /// La richiesta: si cancella appena il lavoro finisce.
     argomenti: Option<Value>,
 }
@@ -62,6 +67,7 @@ struct Coda {
 fn manca(tipo: Tipo) -> Option<&'static str> {
     match tipo {
         Tipo::Testo => None,
+        Tipo::Immagine if config::leggi().is_ok_and(|c| immagini::installato(&c)) => None,
         Tipo::Immagine => Some("nessun modello per le immagini installato"),
     }
 }
@@ -72,7 +78,7 @@ impl Coda {
     fn prossimo(&self, ora: u64, manca: fn(Tipo) -> Option<&'static str>) -> Option<&Lavoro> {
         self.lavori
             .iter()
-            .filter(|l| l.stato == Stato::Attesa && manca(l.tipo).is_none())
+            .filter(|l| l.stato == Stato::Attesa && l.dopo <= ora && manca(l.tipo).is_none())
             .filter(|l| self.aperti.get(&l.progetto).is_some_and(|v| ora.saturating_sub(*v) <= SILENZIO))
             .min_by_key(|l| (l.tipo != Tipo::Immagine, -l.priorita, l.id))
     }
@@ -139,6 +145,10 @@ pub fn aggiungi(mut argomenti: Value) -> Result<String, String> {
     if f.exists() && argomenti["sovrascrivi"] != true {
         return Err(format!("Il file esiste già: {}", percorsi::mostra(&f)));
     }
+    if tipo == Tipo::Immagine {
+        let r: immagini::Richiesta = serde_json::from_value(argomenti.clone()).map_err(|e| format!("Argomenti non validi: {e}"))?;
+        r.verifica()?;
+    }
     if let Some(o) = argomenti.as_object_mut() {
         o.remove("tipo");
         o.remove("priorita");
@@ -153,7 +163,7 @@ pub fn aggiungi(mut argomenti: Value) -> Result<String, String> {
         c.ultimo += 1;
         let id = c.ultimo;
         let avviso = if nota.is_empty() { String::new() } else { format!(" Per ora aspetta: {nota}.") };
-        c.lavori.push(Lavoro { id, tipo, titolo, progetto, priorita, stato: Stato::Attesa, nota, vivo: 0, argomenti: Some(argomenti) });
+        c.lavori.push(Lavoro { id, tipo, titolo, progetto, priorita, stato: Stato::Attesa, nota, vivo: 0, dopo: 0, argomenti: Some(argomenti) });
         Ok(format!("In coda con il numero {id}.{avviso} Segui l'esito con lo strumento coda."))
     })?
 }
@@ -239,8 +249,8 @@ pub fn precedenza() -> bool {
 /// Esegue i lavori di questo progetto quando arriva il loro turno. `pronto` dice perché
 /// il modello locale non può lavorare adesso; `esegui` fa il lavoro, a turno già preso.
 pub fn lavora(
-    pronto: impl Fn() -> Result<(), String>,
-    esegui: impl Fn(Value, &AtomicBool) -> Result<String, String> + Sync,
+    pronto: impl Fn(Tipo) -> Result<(), String>,
+    esegui: impl Fn(Tipo, Value, &AtomicBool) -> Result<String, String> + Sync,
     chiusura: &AtomicBool,
 ) {
     let qui = progetto();
@@ -254,12 +264,11 @@ pub fn lavora(
         if c.aperti.get(&qui).is_none_or(|v| ora.saturating_sub(*v) >= SEGNO) {
             let _ = modifica(|c, ora| c.aperti.insert(qui.clone(), ora));
         }
-        let Some(id) = leggi().prossimo(ora, manca).filter(|l| l.progetto == qui).map(|l| l.id) else { continue };
+        let Some(id) = leggi().prossimo(ora, manca).filter(|l| l.progetto == qui).cloned() else { continue };
+        let (id, tipo) = (id.id, id.tipo);
         let Ok(Some(_turno)) = modello::prendi_turno() else { continue };
-        if let Err(motivo) = pronto() {
-            let _ = modifica(|c, _| c.cerca(id).filter(|l| l.stato == Stato::Attesa).map(|l| l.nota = motivo));
-            drop(_turno);
-            pausa(chiusura);
+        if let Err(motivo) = pronto(tipo) {
+            let _ = modifica(|c, ora| c.cerca(id).filter(|l| l.stato == Stato::Attesa).map(|l| (l.nota, l.dopo) = (motivo, ora + RIPROVA)));
             continue;
         }
         // Nel frattempo può essere stato tolto, o può essere arrivata un'immagine.
@@ -273,23 +282,25 @@ pub fn lavora(
         let (ferma, finito) = (AtomicBool::new(false), AtomicBool::new(false));
         let esito = std::thread::scope(|s| {
             s.spawn(|| {
-                let mut segno = Instant::now();
+                let (mut segno, mut ultimo_passo) = (Instant::now(), String::new());
                 while !finito.load(Ordering::Relaxed) {
                     let tolto = !leggi().lavori.iter().any(|l| l.id == id && l.stato == Stato::InCorso);
                     if tolto || chiusura.load(Ordering::Relaxed) {
                         ferma.store(true, Ordering::Relaxed);
                     }
-                    if segno.elapsed().as_secs() >= SEGNO {
+                    let passo = immagini::avanzamento();
+                    if segno.elapsed().as_secs() >= SEGNO || passo != ultimo_passo {
+                        ultimo_passo.clone_from(&passo);
                         segno = Instant::now();
                         let _ = modifica(|c, ora| {
                             c.aperti.insert(qui.clone(), ora);
-                            c.cerca(id).map(|l| l.vivo = ora)
+                            c.cerca(id).filter(|l| l.stato == Stato::InCorso).map(|l| (l.vivo, l.nota) = (ora, passo))
                         });
                     }
                     std::thread::sleep(Duration::from_millis(200));
                 }
             });
-            let r = esegui(argomenti, &ferma);
+            let r = esegui(tipo, argomenti, &ferma);
             finito.store(true, Ordering::Relaxed);
             r
         });
@@ -311,21 +322,12 @@ pub fn lavora(
     }
 }
 
-/// Prima di ricontrollare il PC.
-fn pausa(chiusura: &AtomicBool) {
-    for _ in 0..10 {
-        if !chiusura.load(Ordering::Relaxed) {
-            std::thread::sleep(Duration::from_millis(300));
-        }
-    }
-}
-
 #[cfg(test)]
 mod prove {
     use super::*;
 
     fn l(id: u64, tipo: Tipo, priorita: i64, progetto: &str) -> Lavoro {
-        Lavoro { id, tipo, titolo: String::new(), progetto: progetto.into(), priorita, stato: Stato::Attesa, nota: String::new(), vivo: 0, argomenti: None }
+        Lavoro { id, tipo, titolo: String::new(), progetto: progetto.into(), priorita, stato: Stato::Attesa, nota: String::new(), vivo: 0, dopo: 0, argomenti: None }
     }
 
     fn coda(lavori: Vec<Lavoro>) -> Coda {
@@ -351,8 +353,12 @@ mod prove {
 
     #[test]
     fn un_immagine_che_non_puo_partire_non_blocca_i_testi() {
-        let c = coda(vec![l(1, Tipo::Immagine, 0, "a"), l(2, Tipo::Testo, 0, "a")]);
-        assert_eq!(c.prossimo(1000, manca).map(|l| l.id), Some(2));
+        let mut c = coda(vec![l(1, Tipo::Immagine, 0, "a"), l(2, Tipo::Testo, 0, "a")]);
+        assert_eq!(c.prossimo(1000, |t| (t == Tipo::Immagine).then_some("")).map(|l| l.id), Some(2));
+        // Con un gioco aperto l'immagine riprova più tardi.
+        c.lavori[0].dopo = 1005;
+        assert_eq!(c.prossimo(1000, |_| None).map(|l| l.id), Some(2));
+        assert_eq!(c.prossimo(1005, |_| None).map(|l| l.id), Some(1));
     }
 
     #[test]

@@ -46,7 +46,11 @@ In locale gira un solo compito alla volta, di testo o di immagini. Il Regista me
 
 In alto a destra la plancia mostra quanti compiti sono in coda. Con un clic vedi perché aspettano e puoi toglierli. Il testo delle richieste resta sul PC solo finché il compito non finisce.
 
-La generazione delle immagini non è ancora disponibile: quelle in coda aspettano un modello.
+## Immagini
+
+Servono `sd-cli` di [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/releases) e tre file: modello, text encoder e vae. I percorsi si indicano nella casella **Qwen**, alla voce **Immagini**. Provato con FLUX 3 klein: controlla la sua licenza prima di un uso commerciale.
+
+Per ogni immagine il Guardiano spegne Qwen, crea il file `.png` in una cartella consentita e libera la memoria video. Qwen riparte al compito successivo. Con un gioco aperto le immagini aspettano, anche se i testi passano al modello leggero. La descrizione non viene salvata dentro l'immagine.
 
 ## Token usati
 
@@ -75,7 +79,7 @@ La casella **Team** della plancia permette di fissare il modello di ogni ruolo. 
 | Sviluppatori e revisore | Viene applicata a ogni avvio dell'agente, anche se il Regista ne chiede un altro. |
 | Modello locale | Può restare sempre sul leggero. |
 | Regista | È un promemoria: usa il modello della sessione, che si cambia con `/model`. |
-| Immagini | Nessun modello installato: il posto è pronto, la generazione non ancora. |
+| Immagini | Vanno sempre al modello locale, se è installato: Claude non le genera. |
 
 ## Togliere internet al programma di Qwen
 

@@ -6,6 +6,7 @@ mod decisione;
 mod firewall;
 mod hardware;
 mod icona;
+mod immagini;
 mod isolato;
 mod limiti;
 mod mcp;

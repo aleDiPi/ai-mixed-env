@@ -2,7 +2,7 @@
 use crate::config::Config;
 use crate::decisione::{self, Decisione, Scelta};
 use crate::modello::{self, Richiesta};
-use crate::{coda, config, conteggio, hardware, icona, isolato, limiti, motore, percorsi, plancia, registro, ruoli};
+use crate::{coda, config, conteggio, hardware, icona, immagini, isolato, limiti, motore, percorsi, plancia, registro, ruoli};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -29,9 +29,12 @@ fn strumenti() -> Value {
     let mut in_coda = comuni.clone();
     in_coda["tipo"] = json!({"type": "string", "enum": ["testo", "immagine"]});
     in_coda["priorita"] = json!({"type": "integer", "description": "Più alta passa prima, predefinita 0. Le immagini passano comunque avanti ai testi."});
+    in_coda["larghezza"] = json!({"type": "integer", "description": "Solo immagini: da 256 a 1024, multiplo di 16, predefinita 1024"});
+    in_coda["altezza"] = in_coda["larghezza"].clone();
+    in_coda["seme"] = json!({"type": "integer", "minimum": 0, "description": "Solo immagini: lo stesso seme ripete la stessa immagine"});
     json!([
         {"name": "metti_in_coda", "inputSchema": {"type": "object", "properties": in_coda, "required": ["tipo", "compito", "file"]},
-         "description": "Accoda un compito per il modello locale e risponde subito. Il risultato va nel file. In locale ne gira uno solo alla volta. Per le immagini il compito è la descrizione."},
+         "description": "Accoda un compito per il modello locale e risponde subito. Il risultato va nel file. In locale ne gira uno solo alla volta. Per le immagini il compito è la descrizione, lunga e precisa, e il file è un .png."},
         {"name": "coda", "inputSchema": {"type": "object", "properties": {
             "aspetta_secondi": {"type": "integer", "minimum": 0, "maximum": 300, "description": "Aspetta che finisca un lavoro di questo progetto"},
             "annulla": {"type": "integer", "description": "Numero del lavoro da togliere"},
@@ -91,6 +94,7 @@ fn stato() -> Result<String, String> {
             };
             format!("Modello locale: {nome}, {}.{avviso}", if in_uso { "OCCUPATO" } else { "libero" })
         }
+        Err(_) if in_uso => "Modello locale: OCCUPATO, sta cambiando modello o generando un'immagine.".to_string(),
         Err(_) if motore::gestito(&c) => "Modello locale: a riposo, si avvia da solo al primo compito.".to_string(),
         Err(e) => {
             d.senza_modello(&e);
@@ -99,7 +103,7 @@ fn stato() -> Result<String, String> {
     };
     let v = |x: Option<u32>, u: &str| x.map_or("n.d.".into(), |x| format!("{x}{u}"));
     Ok(format!(
-        "{}\n{modello}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta.\nPull request: {}.\n{}",
+        "{}\n{modello}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta.\nPull request: {}.\nImmagini: {}.\n{}",
         consiglio(&d),
         if d.livello == decisione::Livello::Leggero {
             " LIVELLO LEGGERO: affida solo testi e codice semplice, il resto a Sonnet."
@@ -120,6 +124,11 @@ fn stato() -> Result<String, String> {
         match c.unione_pr {
             config::UnionePr::Automatica => "unione automatica a main, quando i controlli sono superati",
             config::UnionePr::Chiedi => "chiedi all'utente prima di unire a main",
+        },
+        if immagini::installato(&c) {
+            "modello locale pronto, usa metti_in_coda con tipo immagine"
+        } else {
+            "nessun modello installato"
         },
         ruoli::riepilogo(&c),
     ))
@@ -158,8 +167,12 @@ fn adatto(c: &Config) -> Result<Decisione, String> {
 }
 
 /// Un lavoro della coda, a turno già preso.
-fn dalla_coda(argomenti: Value, annulla: &AtomicBool) -> Result<String, String> {
+fn dalla_coda(tipo: coda::Tipo, argomenti: Value, annulla: &AtomicBool) -> Result<String, String> {
     let c = config::leggi()?;
+    if tipo == coda::Tipo::Immagine {
+        let a = serde_json::from_value(argomenti).map_err(|e| format!("Argomenti non validi: {e}"))?;
+        return immagini::genera(&c, &a, annulla);
+    }
     let a: Richiesta = serde_json::from_value(argomenti).map_err(|e| format!("Argomenti non validi: {e}"))?;
     let file = percorsi::verifica(a.file.as_deref().unwrap_or(""), &c.per_scrivere(), "la scrittura")?;
     if file.exists() && !a.sovrascrivi {
@@ -256,7 +269,10 @@ pub fn avvia() {
     let chiusura = Arc::new(AtomicBool::new(false));
     let coda = {
         let chiusura = chiusura.clone();
-        let pronto = || config::leggi().and_then(|c| adatto(&c)).map(drop);
+        let pronto = |tipo| {
+            let c = config::leggi()?;
+            if tipo == coda::Tipo::Immagine { immagini::pronto(&c) } else { adatto(&c).map(drop) }
+        };
         std::thread::spawn(move || coda::lavora(pronto, dalla_coda, &chiusura))
     };
     let in_corso: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>> = Arc::default();

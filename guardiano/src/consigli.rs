@@ -45,7 +45,7 @@ pub fn per_questo_pc(c: &Config) -> Consigli {
 fn velocita(registro: &[Value]) -> Option<f64> {
     let (token, secondi) = registro
         .iter()
-        .filter(|r| r["esito"] == "riuscito")
+        .filter(|r| r["esito"] == "riuscito" && r["strumento"] != "immagine")
         .filter_map(|r| Some((r["token"].as_f64()?, r["secondi"].as_f64()?)))
         .fold((0.0, 0.0), |(t, s), (a, b)| (t + a, s + b));
     (token >= 500.0 && secondi > 0.0).then(|| token / secondi)

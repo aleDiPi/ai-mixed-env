@@ -110,6 +110,17 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  // Chiudendo l'ultima sessione il modello si spegne; con un'altra aperta resta.
  M();const d=cliente();assert.match((await d.t('rispondi',{compito:'x'})).x,/sono grande/);const p3=pid();const fine=x=>new Promise(z=>{x.p.on('exit',z);x.p.stdin.end();});await fine(d);assert.ok(vivo(p3));
  await fine(c);assert.ok(!vivo(p3));c=cliente();
+ // Immagini: Qwen si spegne, l'immagine passa avanti ai testi, poi Qwen riparte da solo.
+ const SD=path.join(path.dirname(BIN),'examples','sd-cli'+(process.platform==='win32'?'.exe':'')),I={programma_immagini:SD,modello_immagini:grande,encoder_immagini:piccolo,vae_immagini:grande,passi_immagini:5};
+ M(I);assert.match((await c.t('stato')).x,/Immagini: modello locale pronto/);await c.t('rispondi',{compito:'x'});const p4=pid();assert.ok(vivo(p4));
+ const m=(tipo,file,x={})=>c.t('metti_in_coda',{tipo,compito:'una "volpe" è qui',file:f(file),...x});
+ assert.match((await m('immagine','v.jpg')).x,/\.png/);assert.match((await m('immagine','v.png',{larghezza:500})).x,/multipli di 16/);
+ await m('immagine','v.png',{altezza:512,seme:7});await m('testo','dopo.txt');await m('immagine','v2.png',{compito:'rotta'});
+ let visto='';for(let k=0;k<100&&!fs.existsSync(f('dopo.txt'));k++){await new Promise(z=>setTimeout(z,200));const x=(await c.t('coda')).x;if(/v\.png, in corso: passo \d di 5/.test(x)){visto=x;assert.ok(!vivo(p4));}}
+ assert.ok(visto);assert.equal(fs.readFileSync(f('v.png'),'utf8'),'una "volpe" è qui 1024x512 seme 7');assert.equal(fs.readFileSync(f('dopo.txt'),'utf8'),'sono grande\n');assert.ok(fs.statSync(f('v.png')).mtimeMs<fs.statSync(f('dopo.txt')).mtimeMs);
+ r=await c.t('coda',{aspetta_secondi:5});assert.match(r.x,/v2\.png, FALLITO: Generazione non riuscita[^]*descrizione rotta/);for(const x of ['immagine.txt','immagine.png'])assert.ok(!fs.existsSync(path.join(G,x)));
+ // Sempre cloud la ferma a metà: resta in coda e riparte quando si può.
+ await m('immagine','v3.png');M({...I,passi_immagini:50});await new Promise(z=>setTimeout(z,3000));M({...I,preferenza:'cloud'});await new Promise(z=>setTimeout(z,4000));assert.match((await c.t('coda')).x,/v3\.png, in attesa: /);M(I);for(let k=0;k<60&&!fs.existsSync(f('v3.png'));k++)await new Promise(z=>setTimeout(z,300));assert.ok(fs.existsSync(f('v3.png')));
  // Taratura: una alla volta, si interrompe, e un contesto che non parte è solo un limite.
  const prova=(x,poi)=>new Promise(z=>{const p=spawn(BIN,['taratura',x],{env:ENV});let o='';for(const s of [p.stdout,p.stderr])s.on('data',d=>o+=d);p.on('close',()=>z(o));poi?.();});
  M({preferenza:'cloud'});assert.match(await prova('leggero'),/Sempre cloud/);M({ram_libera_min_gb:4000});assert.match(await prova('leggero'),/abbastanza RAM/);

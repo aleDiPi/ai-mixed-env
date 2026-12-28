@@ -71,6 +71,13 @@ pub struct Config {
     pub ram_normale_gb: f64,
     pub ram_leggero_gb: f64,
     pub spegni_dopo_min: u32,
+    // Immagini: se manca un percorso, il ruolo è spento
+    pub programma_immagini: String,
+    pub modello_immagini: String,
+    pub encoder_immagini: String,
+    pub vae_immagini: String,
+    pub passi_immagini: u32,
+    pub ram_immagini_gb: f64,
     // Giochi e programmi grafici
     pub quando_grafica: QuandoGrafica,
     pub attesa_cambio_min: u32,
@@ -121,6 +128,12 @@ impl Default for Config {
             ram_normale_gb: 4.0,
             ram_leggero_gb: 4.0,
             spegni_dopo_min: 10,
+            programma_immagini: String::new(),
+            modello_immagini: String::new(),
+            encoder_immagini: String::new(),
+            vae_immagini: String::new(),
+            passi_immagini: 16,
+            ram_immagini_gb: 4.0,
             quando_grafica: QuandoGrafica::Leggero,
             attesa_cambio_min: 3,
             schermo_intero: true,
@@ -172,6 +185,8 @@ impl Config {
         tra("margine_ripresa", self.margine_ripresa.into(), 0.0, 40.0)?;
         tra("ram_normale_gb", self.ram_normale_gb, 1.0, 1024.0)?;
         tra("ram_leggero_gb", self.ram_leggero_gb, 1.0, 1024.0)?;
+        tra("ram_immagini_gb", self.ram_immagini_gb, 1.0, 1024.0)?;
+        tra("passi_immagini", self.passi_immagini.into(), 1.0, 50.0)?;
         tra("spegni_dopo_min", self.spegni_dopo_min.into(), 0.0, 1440.0)?;
         tra("attesa_cambio_min", self.attesa_cambio_min.into(), 0.0, 120.0)?;
         tra("vram_altri_max_mb", self.vram_altri_max_mb.into(), 0.0, 1_000_000.0)?;

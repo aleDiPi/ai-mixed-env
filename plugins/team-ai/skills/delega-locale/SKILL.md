@@ -52,6 +52,7 @@ Legge e scrive solo nelle cartelle indicate da `stato`. Se l'utente non ne ha sc
 In locale gira un solo compito alla volta, di testo o di immagini. L'ordine lo decidi tu con `priorita`: metti prima ciò che sblocca altro lavoro.
 
 - **Immagini:** vanno sempre al modello locale con `tipo: immagine`, perché tu non le generi. Passano avanti ai testi senza interrompere il compito in corso. Se il PC è sotto sforzo, l'utente ha scelto il cloud o manca il modello, restano in coda: dillo all'utente con il motivo. Icone, schemi e grafici in SVG o codice puoi farli tu.
+- **Descrizione dell'immagine:** scrivila in inglese, lunga e precisa: soggetto, stile, luce, inquadratura, colori. Le scritte grandi riescono, quelle piccole e i grafici no. Guarda il risultato: se non va, cambia la descrizione o il `seme`, al massimo per due volte. Una 1024x1024 può richiedere più di un minuto, quindi per le bozze usa 512x512.
 - **Testi e codice:** se `coda` dice che aspettano per il PC sotto sforzo o per la scelta dell'utente, toglili con `annulla` e passali a Sonnet.
 - Quando non hai altro da fare chiama `coda` con `aspetta_secondi`. Non dichiarare finito il lavoro con compiti ancora in attesa senza dirlo.
 - Se la sessione si chiude, i compiti in attesa ripartono quando l'utente riapre Claude nello stesso progetto.

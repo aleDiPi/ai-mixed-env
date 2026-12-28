@@ -144,6 +144,22 @@ fn limita_ram(_figlio: &std::process::Child, _gb: f64) -> Result<(), String> {
     Ok(())
 }
 
+/// Avvia un programma senza finestra e con un tetto di RAM.
+pub fn avvia_con_tetto(comando: &mut Command, gb: f64) -> Result<std::process::Child, String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        comando.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let mut figlio = comando.spawn().map_err(|e| format!("Non riesco ad avviare il modello: {e}"))?;
+    if let Err(e) = limita_ram(&figlio, gb) {
+        let _ = figlio.kill();
+        let _ = figlio.wait();
+        return Err(e);
+    }
+    Ok(figlio)
+}
+
 fn ultime_righe() -> String {
     let t = fs::read(config::cartella().join("motore.log")).unwrap_or_default();
     let t = String::from_utf8_lossy(&t);
@@ -159,17 +175,7 @@ fn accendi(c: &Config, livello: Livello, m: &mut Memoria, annulla: &AtomicBool) 
     let errori = log.try_clone().map_err(|e| e.to_string())?;
     let mut comando = Command::new(&c.llama_server);
     comando.args(&avvio).stdin(Stdio::null()).stdout(log).stderr(errori).current_dir(config::cartella());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        comando.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    let mut figlio = comando.spawn().map_err(|e| format!("Non riesco ad avviare llama-server: {e}"))?;
-    if let Err(e) = limita_ram(&figlio, if livello == Livello::Leggero { c.ram_leggero_gb } else { c.ram_normale_gb }) {
-        let _ = figlio.kill();
-        let _ = figlio.wait();
-        return Err(e);
-    }
+    let mut figlio = avvia_con_tetto(&mut comando, if livello == Livello::Leggero { c.ram_leggero_gb } else { c.ram_normale_gb })?;
     let mut s = System::new().map_err(|e| e.to_string())?;
     let pid = Pid::from_u32(figlio.id());
     let cosa = ProcessRefreshKind::nothing().with_exe(UpdateKind::Always);
@@ -326,7 +332,12 @@ pub fn verifica_percorsi(c: &Config) -> Result<(), String> {
     let gguf = |n: &str| n.ends_with(".gguf");
     controlla(&c.llama_server, "Programma llama-server", |n| n.starts_with("llama-server"))?;
     controlla(&c.modello_normale, "Modello principale", gguf)?;
-    controlla(&c.modello_leggero, "Modello leggero", gguf)
+    controlla(&c.modello_leggero, "Modello leggero", gguf)?;
+    let pesi = |n: &str| n.ends_with(".gguf") || n.ends_with(".safetensors");
+    controlla(&c.programma_immagini, "Programma sd-cli", |n| n.starts_with("sd-cli"))?;
+    controlla(&c.modello_immagini, "Modello per le immagini", pesi)?;
+    controlla(&c.encoder_immagini, "Lettore delle descrizioni", pesi)?;
+    controlla(&c.vae_immagini, "Decodificatore", pesi)
 }
 
 #[cfg(test)]
