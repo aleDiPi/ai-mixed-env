@@ -1,11 +1,11 @@
 ---
 name: delega-locale
-description: "Affida un compito al modello locale sul PC dell'utente: moduli di codice indipendenti dal progetto, test, conversioni, riassunti. Usala quando un compito è piccolo e si descrive per intero, o se l'utente chiede il modello locale."
+description: "Affida un compito al modello locale sul PC dell'utente: funzioni e moduli, test, documentazione, conversioni, riassunti ed estrazioni da file lunghi, anche partendo da file del progetto. Usala prima di scrivere o leggere molto testo che un compito ben definito può coprire, o se l'utente chiede il modello locale."
 ---
 
 # Delega al modello locale
 
-Il modello locale regge un compito alla volta, con un contesto totale di circa 8.000 token tra richiesta e risposta. Vede solo ciò che gli mandi. Quali modelli ci sono lo dice `stato`: non dare per scontato che ce ne sia uno preciso. Tu resti responsabile del risultato.
+Il modello locale regge un compito alla volta, entro il contesto totale, tra richiesta e risposta, scritto da `stato` alla riga Limiti. Vede solo ciò che gli mandi. Anche i modelli presenti li dice `stato`: non dare per scontati né i modelli né i numeri. Tu resti responsabile del risultato.
 
 ## Se il modello locale non c'è
 
@@ -24,8 +24,8 @@ Non proporre mai di esporre il PC su internet, con tunnel o porte aperte, per ra
 
 ## Che cosa fare del consiglio di `stato`
 
-- **EQUILIBRIO:** segui le regole qui sotto.
-- **PREFERISCI LOCALE:** il piano Claude sta finendo. Dividi di più il lavoro, così che più parti rispettino le tre condizioni, e avvia meno sviluppatori in parallelo. Le tre condizioni restano valide.
+- **EQUILIBRIO:** ogni compito va a chi è più adatto, secondo le regole qui sotto. Non dividere il lavoro solo per delegare di più.
+- **PREFERISCI LOCALE:** il piano Claude sta finendo o l'utente ha scelto così. Parti dal locale: per ogni parte del lavoro chiediti prima se rispetta le tre condizioni, e dividi quelle che non le rispettano finché possibile. A Claude restano le parti escluse qui sotto, quelle in cui il locale ha fallito due volte e quelle più veloci da fare che da spiegare. Se il locale è occupato, non aspettarlo: affida subito a `team-ai:sviluppatore` le parti indipendenti. Fa eccezione il piano Claude oltre soglia, che `stato` indica nel motivo: allora i compiti adatti al locale vanno in coda e gli sviluppatori si usano solo per ciò che il locale non può fare.
 - **PREFERISCI CLOUD:** il PC è sotto sforzo, il modello è spento o l'utente ha scelto così. Passa i compiti a Sonnet.
 - **ASPETTA:** nessuna delle due strade è libera. Rimanda ciò che non è urgente e dillo all'utente con il motivo e l'orario di azzeramento, se c'è.
 
@@ -39,11 +39,11 @@ I parametri li decide l'utente nella plancia. Aprila con `apri_plancia` solo se 
 
 Delega se valgono tutte e tre:
 
-1. Il compito si descrive per intero in un messaggio, senza conoscere il progetto.
-2. Il risultato atteso sta in circa 150 righe di codice, o una pagina di testo.
+1. Il compito si descrive per intero in un messaggio, più i file del progetto che servono, passati con `file_contesto`.
+2. Richiesta e risposta stanno nei limiti detti da `stato`: conta circa 3 caratteri per token nella richiesta e 10 token per riga di codice nella risposta.
 3. Un test o una lettura veloce dicono se è giusto.
 
-Vanno bene: una funzione o una piccola libreria, un singolo modulo di un microservizio, test per una funzione, conversioni di formato, dati di prova, documentazione, riassunti.
+Vanno bene: una funzione o una piccola libreria, un modulo che usa interfacce del progetto, test per un file esistente, la nuova versione di un singolo file, conversioni di formato, dati di prova, documentazione, riassunti, ricerche ed estrazioni da file lunghi o registri che altrimenti leggeresti tu.
 
 Non delegare: architettura, modifiche su più file, bug dalla causa ignota, codice di sicurezza o autenticazione, testi che contengono password o chiavi.
 
@@ -52,11 +52,12 @@ Una libreria o un microservizio più grandi si dividono in moduli. Progetta tu i
 ## Quale strumento
 
 - **`genera_su_file`** per il codice: salva il file e ti restituisce solo l'esito, così non devi riscriverlo.
-- **`rispondi`** per risposte brevi: riassunti, revisioni, conversioni.
+- **`rispondi`** per riassunti, estrazioni, revisioni, conversioni.
 - **`metti_in_coda`** quando hai più compiti, o quando il modello è occupato e il compito può aspettare. Risponde subito e tu continui con il resto. Segui gli esiti con `coda`.
-- In tutti, passa i file da leggere con `file_contesto` invece di copiarne il testo.
+- In tutti, passa i file da leggere con `file_contesto` invece di copiarne il testo: li legge il programma e non consumano il piano. Non leggerli prima tu solo per passarli.
+- Passa solo i file che servono. Una richiesta lunga si paga in attesa: decine di secondi, anche un paio di minuti con il modello leggero.
 
-Legge e scrive solo nelle cartelle indicate da `stato`. Se l'utente non ne ha scelte, il Guardiano crea la sottocartella `bozze` nel progetto aperto, esclusa da git. Per i file da creare basta il nome, per esempio `faro.png`: finisce lì. Se un percorso viene rifiutato, usa una cartella consentita oppure chiedi all'utente. Non modificare tu i parametri del Guardiano per aggirare il blocco.
+Legge e scrive solo nelle cartelle indicate da `stato`. Se l'utente non ne ha scelte, legge tutto il progetto aperto, tranne i file nascosti, e scrive nella sottocartella `bozze`, esclusa da git. Non passargli file con password o chiavi, anche se il programma li accetterebbe. Per i file da creare basta il nome, per esempio `faro.png`: finisce lì. Se un percorso viene rifiutato, usa una cartella consentita oppure chiedi all'utente. Non modificare tu i parametri del Guardiano per aggirare il blocco.
 
 ## La coda
 
@@ -73,7 +74,7 @@ In locale gira un solo compito alla volta, di testo o di immagini. L'ordine lo d
 Per il codice, scrivi prima tu l'interfaccia e i test. Poi compila:
 
 - **ruolo:** una frase, con linguaggio e versione.
-- **contesto:** interfaccia esatta, tipi usati, test da superare, un esempio di input e output. Tutto completo, mai troncato.
+- **contesto:** interfaccia esatta, tipi usati, test da superare, un esempio di input e output. Tutto completo, mai troncato. Ciò che è già in un file va in `file_contesto`.
 - **compito:** una sola cosa, i vincoli, il formato della risposta. Meno di 50 parole.
 
 Esempio di compito:
@@ -86,12 +87,14 @@ Il programma controlla il testo mentre viene generato e lo ferma in caso di loop
 
 - **FERMATO (hardware)** o **FERMATO (utente):** passa il compito a Sonnet.
 - **FERMATO**, altri casi: riparti da capo con un compito più piccolo o più preciso. Non chiedere di continuare.
-- **OCCUPATO:** sta già lavorando. Mettilo in coda se può aspettare, altrimenti passalo a Sonnet.
+- **OCCUPATO:** sta già lavorando. Passa a Sonnet le parti indipendenti; metti in coda ciò che può aspettare, o tutto se il piano Claude è oltre soglia.
 - Dopo due tentativi falliti sullo stesso compito, passalo a Sonnet.
 
 ## Controllo del risultato
 
 Ogni risposta è una bozza di cui non fidarsi.
+
+Se la risposta riguarda file lunghi, controlla a campione sui file i punti su cui ti basi.
 
 1. **Leggi il codice prima di eseguirlo.** Scarta accessi a rete o file, comandi di sistema e dipendenze che non hai chiesto. Verifica che ogni pacchetto citato esista davvero.
 2. **Eseguilo solo con `esegui_isolato`**, mai con Bash o altri strumenti. Il contenitore non ha rete e vede solo la cartella delle bozze, in sola lettura: metti lì anche i test, e fai scrivere i file temporanei in `/tmp`. Se risponde NON ESEGUITO, chiedi all'utente prima di fare altro.

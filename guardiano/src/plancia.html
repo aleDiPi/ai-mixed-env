@@ -104,6 +104,7 @@ th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--linea
 <div aria-live="polite"><strong>Lettura in corso</strong><p></p></div>
 <div class="comandi"><button type="button" id="ferma" hidden>Ferma i modelli locali</button><div class="scelta" role="group" aria-label="Chi preferire" id="preferenza"></div></div>
 </section>
+<p class="sotto" id="modo"></p>
 <div class="griglia" id="griglia"></div>
 </main>
 <dialog id="popup" aria-labelledby="titolo"><div class="testa"><h2 id="titolo"></h2><button type="button" id="chiudi">Chiudi</button></div><div id="corpo"></div></dialog>
@@ -163,7 +164,7 @@ piano('settimana','Piano Claude, settimana',168,'token_settimana_max'),
  campi:[{n:'loop_ripetizioni',t:'Ferma lo stesso blocco ripetuto',u:'volte',min:3,max:50},perc('loop_novita_minima','Ferma se il testo nuovo è meno del',{max:80,a:'Più è alto, più il controllo è severo.'}),{n:'secondi_massimi',t:'Durata massima di un compito',u:'s',min:30,max:1800,passo:30},{n:'secondi_senza_risposta',t:'Silenzio massimo',u:'s',min:10,max:600,passo:10}]},
 {nome:'Accessi dei modelli',spiega:'Le sole cartelle che possono leggere e scrivere, e il blocco di internet per il programma dei testi.',firewall:true,
  leggi:()=>({p:config.cartelle_scrittura.length?config.cartelle_scrittura.length+' scelte da te':config.sottocartella,oltre:['spento','da aggiornare'].includes(stato.firewall?.stato),nota:'internet: '+(FIREWALL[stato.firewall?.stato]||'verifica in corso')}),
- campi:[{n:'sottocartella',t:'Cartella creata nel progetto aperto',a:'Vale quando gli elenchi qui sotto sono vuoti.'},{n:'cartelle_scrittura',t:'Possono scrivere solo in',l:1,a:'Una cartella per riga, con il percorso completo.'},{n:'cartelle_lettura',t:'Possono leggere solo da',l:1,a:'Una cartella per riga, con il percorso completo.'}]}];
+ campi:[{n:'sottocartella',t:'Cartella creata nel progetto aperto',a:'Qui scrivono, se non scegli altre cartelle.'},{n:'cartelle_scrittura',t:'Possono scrivere solo in',l:1,a:'Una cartella per riga, con il percorso completo.'},{n:'cartelle_lettura',t:'Possono leggere solo da',l:1,a:'Una cartella per riga, con il percorso completo. Se è vuoto leggono tutto il progetto aperto, tranne i file nascosti.'}]}];
 
 async function api(via,dati){
  const r=await fetch(via,{method:dati?'POST':'GET',headers:{'X-Guardiano':chiave},body:dati&&JSON.stringify(dati)});
@@ -418,6 +419,7 @@ function menuStart(){
 addEventListener('pagehide',()=>fetch('/api/chiusa',{method:'POST',keepalive:true,headers:{'X-Guardiano':chiave}}));
 
 const NOMI={equilibrio:['Equilibrio','--verde','Ogni compito va a chi è più adatto'],locale:['Preferisce il locale','--blu',''],cloud:['Preferisce il cloud','--ambra',''],aspetta:['In attesa','--rosso','']};
+const MODI={automatico:'Automatico: ogni compito va a chi è più adatto. Se il piano Claude è oltre soglia passa al locale, se il PC è sotto sforzo passa al cloud.',locale:'Preferisci locale: il modello locale ha la priorità. Claude interviene se è occupato, se il PC è sotto sforzo o se il compito non è adatto.',cloud:'Solo cloud: i modelli locali restano spenti. Le immagini aspettano in coda.'};
 function avviso(nome,colore,testo){$('esito').style.setProperty('--c',`var(${colore})`);const d=$('esito').firstElementChild;scrivi(d.children[0],nome);scrivi(d.children[1],testo)}
 function disegna(){
  const [nome,colore,testo]=NOMI[stato.decisione.scelta];
@@ -425,6 +427,7 @@ function disegna(){
  scrivi($('compiti'),stato.coda.length?`In coda: ${stato.coda.length}`:'Ultimi compiti');
  $('chat').hidden=!stato.azioni.chat;$('crea').hidden=!stato.azioni.immagine;
  $('ferma').hidden=!stato.modello.in_uso;
+ scrivi($('modo'),`${MODI[config.preferenza]} Versione ${stato.versione}.`+(stato.versione_nuova?` È già installata la ${stato.versione_nuova}: apri una nuova sessione di Claude, poi riapri la plancia.`:''));
  for(const b of $('preferenza').children)b.setAttribute('aria-pressed',b.value===config.preferenza);
  for(const c of CASELLE){
   const l=c.leggi(),oltre=l.oltre||(l.v!=null&&l.limite>0&&(l.sotto?l.v<l.limite:l.v>=l.limite));

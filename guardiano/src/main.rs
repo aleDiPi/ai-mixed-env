@@ -21,6 +21,7 @@ mod registro;
 mod ripetizioni;
 mod ruoli;
 mod taratura;
+mod versione;
 
 use std::io::Read;
 

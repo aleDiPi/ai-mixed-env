@@ -3,7 +3,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limiti::{self, Finestra, Limiti};
-use crate::{coda, collegamento, consigli, conteggio, decisione, diretto, elenco, firewall, hardware, icona, immagini, modello, motore, registro, taratura};
+use crate::{coda, collegamento, consigli, conteggio, decisione, diretto, elenco, firewall, hardware, icona, immagini, modello, motore, registro, taratura, versione};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -245,6 +245,7 @@ pub fn stato() -> Result<Value, String> {
     Ok(json!({
         "decisione": d, "hardware": l, "limiti": lim, "modello": modello,
         "scrive": c.per_scrivere(), "legge": c.per_leggere(),
+        "versione": versione::QUESTA, "versione_nuova": versione::piu_nuova_installata(),
         "registro": registro::ultimi(12), "ora": limiti::adesso(), "firewall": firewall::ultimo(),
         "azioni": azioni, "diretto": diretto::stato(), "collegamento": collegamento::presente(), "windows": cfg!(windows),
         "coda": coda::stato(), "taratura": taratura::stato(&c, in_uso), "token_s": modello::velocita_attuale().filter(|_| in_uso),

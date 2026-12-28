@@ -123,25 +123,22 @@ pub fn decidi(c: &Config, l: &Letture, lim: &Limiti, in_uso: bool) -> Decisione 
         esauriti |= c.token_esauriti > 0 && f.percento >= c.token_esauriti.into();
     }
     let (h, t) = (!hardware.is_empty(), !token.is_empty() || esauriti);
-    let scelta = match c.preferenza {
-        Preferenza::Cloud => Scelta::Cloud,
-        // Il calore ferma il locale anche quando l'utente lo preferisce.
-        Preferenza::Locale if h => Scelta::Aspetta,
-        Preferenza::Locale => Scelta::Locale,
-        Preferenza::Automatico => match (h, t) {
-            (false, false) => Scelta::Equilibrio,
-            (false, true) => Scelta::Locale,
-            (true, false) => Scelta::Cloud,
-            (true, true) => match c.se_entrambi {
-                SeEntrambi::Cloud if !esauriti => Scelta::Cloud,
-                _ => Scelta::Aspetta,
-            },
+    let scelta = match (c.preferenza, h, t) {
+        (Preferenza::Cloud, ..) => Scelta::Cloud,
+        (Preferenza::Locale, false, _) | (_, false, true) => Scelta::Locale,
+        (_, false, false) => Scelta::Equilibrio,
+        // Il PC sotto sforzo ferma il locale anche quando l'utente lo preferisce.
+        (_, true, false) => Scelta::Cloud,
+        (_, true, true) => match c.se_entrambi {
+            SeEntrambi::Cloud if !esauriti => Scelta::Cloud,
+            _ => Scelta::Aspetta,
         },
     };
     let mut motivi = hardware;
     motivi.extend(leggero);
     motivi.extend(token);
-    if c.preferenza != Preferenza::Automatico {
+    // Se il PC costringe a cambiare strada, il motivo non è la scelta dell'utente.
+    if matches!((c.preferenza, scelta), (Preferenza::Cloud, _) | (Preferenza::Locale, Scelta::Locale)) {
         motivi.insert(0, "Scelta manuale nella plancia".into());
     }
     Decisione { livello, scelta, motivi, esauriti }
@@ -219,7 +216,12 @@ mod prove {
         assert_eq!(s(&c, &caldo(50), 99.0), Scelta::Cloud);
         let c = Config { preferenza: Preferenza::Locale, ..c };
         assert_eq!(s(&c, &caldo(50), 0.0), Scelta::Locale);
-        assert_eq!(s(&c, &caldo(90), 0.0), Scelta::Aspetta);
+        assert_eq!(s(&c, &caldo(50), 99.0), Scelta::Locale);
+        // PC sotto sforzo: cloud finché il piano ha margine, poi si aspetta.
+        assert_eq!(s(&c, &caldo(90), 0.0), Scelta::Cloud);
+        assert_eq!(s(&c, &caldo(90), 85.0), Scelta::Aspetta);
+        assert_eq!(decidi(&c, &caldo(50), &lim(0.0), false).motivi, ["Scelta manuale nella plancia"]);
+        assert!(decidi(&c, &caldo(90), &lim(0.0), false).motivi.iter().all(|m| !m.contains("manuale")));
     }
 
     #[test]

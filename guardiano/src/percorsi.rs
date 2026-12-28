@@ -73,6 +73,13 @@ pub fn verifica(richiesto: &str, cartelle: &[String], scopo: &str) -> Result<Pat
     Err(format!("Fuori dalle cartelle consentite per {scopo}: {richiesto}. Consentite: {}. Basta anche il solo nome del file.", cartelle.join(", ")))
 }
 
+/// Come `verifica`, ma un percorso relativo indica il primo file che esiste tra le cartelle.
+pub fn da_leggere(richiesto: &str, cartelle: &[String]) -> Result<PathBuf, String> {
+    let trovato = cartelle.iter().map(|c| completa(richiesto, c)).find(|p| p.is_file());
+    let scelto = trovato.as_deref().and_then(Path::to_str).unwrap_or(richiesto);
+    verifica(scelto, cartelle, "la lettura")
+}
+
 /// Un nome senza percorso finisce nella prima cartella consentita: "faro.png" e
 /// "bozze/faro.png" indicano lo stesso file dentro bozze.
 fn completa(richiesto: &str, cartella: &str) -> PathBuf {

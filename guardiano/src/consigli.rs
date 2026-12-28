@@ -46,7 +46,8 @@ pub fn per_questo_pc(c: &Config) -> Consigli {
         return v.clone();
     }
     let contesto = modello::pronto(c).ok().and_then(|(_, n)| n);
-    let v = calcola(&hardware::leggi(), contesto, velocita(&registro::ultimi(50)), motore::vram_normale());
+    let provato = taratura::risultato(&c.modello_normale).map(|r| r.contesto_massimo);
+    let v = calcola(&hardware::leggi(), contesto, provato, velocita(&registro::ultimi(50)), motore::vram_normale());
     *fatti = Some((chiave, v.clone()));
     v
 }
@@ -61,7 +62,13 @@ fn velocita(registro: &[Value]) -> Option<f64> {
     (token >= 500.0 && secondi > 0.0).then(|| token / secondi)
 }
 
-fn calcola(l: &Letture, contesto_server: Option<u64>, velocita: Option<f64>, vram_modello: Option<u32>) -> Consigli {
+fn calcola(
+    l: &Letture,
+    contesto_server: Option<u64>,
+    contesto_provato: Option<u32>,
+    velocita: Option<f64>,
+    vram_modello: Option<u32>,
+) -> Consigli {
     let mut c = Config::default();
     let mut motivi: BTreeMap<&str, String> = BTreeMap::new();
     if let Some(gb) = l.ram_totale_gb {
@@ -72,8 +79,14 @@ fn calcola(l: &Letture, contesto_server: Option<u64>, velocita: Option<f64>, vra
         c.vram_altri_max_mb = totale - modello - 512;
         motivi.insert("vram_altri_max_mb", format!("il modello ne usa {modello} su {totale}"));
     }
-    // Contesto minimo: anche se il modello ne regge di più, bastano 8192 token.
-    if let Some(n) = contesto_server.and_then(|n| u32::try_from(n).ok()).filter(|&n| n >= 512) {
+    // Con più contesto il modello locale può ricevere file interi del progetto: si consiglia
+    // il massimo misurato. Senza una prova non si va oltre il predefinito.
+    if let Some(n) = contesto_provato {
+        c.contesto = n;
+        c.max_token = c.max_token.max(n / 8).min(n / 4);
+        motivi.insert("contesto", "il massimo misurato con il modello principale".into());
+        motivi.insert("max_token", "un ottavo del contesto, almeno 2000".into());
+    } else if let Some(n) = contesto_server.and_then(|n| u32::try_from(n).ok()).filter(|&n| n >= 512) {
         c.contesto = n.min(c.contesto);
         c.max_token = c.max_token.min(c.contesto / 4);
         motivi.insert("contesto", format!("il modello attivo ne regge {n}"));
@@ -107,7 +120,7 @@ mod prove {
 
     #[test]
     fn senza_dati_restano_i_predefiniti() {
-        let c = calcola(&Letture::default(), None, None, None);
+        let c = calcola(&Letture::default(), None, None, None, None);
         assert!(c.values().all(|c| c.motivo.is_none()));
         assert_eq!(json!(config(&c)), json!(Config::default()));
     }
@@ -115,12 +128,17 @@ mod prove {
     #[test]
     fn si_adattano_al_pc_e_sono_sempre_validi() {
         let l = Letture { ram_totale_gb: Some(31.9), vram_totale_mb: Some(16368), ..Letture::default() };
-        let c = config(&calcola(&l, Some(16384), Some(47.0), Some(12000)));
+        let c = config(&calcola(&l, Some(16384), None, Some(47.0), Some(12000)));
         assert_eq!((c.ram_libera_min_gb, c.vram_altri_max_mb), (3.0, 3856));
         assert_eq!((c.contesto, c.max_token, c.secondi_massimi), (8192, 2000, 270));
+        // La prova dei limiti conta più del contesto con cui il server è acceso.
+        let c = config(&calcola(&l, Some(8192), Some(32768), Some(47.0), Some(12000)));
+        assert_eq!((c.contesto, c.max_token, c.secondi_massimi), (32768, 4096, 1050));
+        let c = config(&calcola(&l, None, Some(8192), None, None));
+        assert_eq!((c.contesto, c.max_token), (8192, 2000));
         for (ram, n, v) in [(4.0, 512, 0.01), (1024.0, 1_000_000, 9999.0)] {
             let l = Letture { ram_totale_gb: Some(ram), ..Letture::default() };
-            config(&calcola(&l, Some(n), Some(v), Some(99_999))).verifica().unwrap();
+            config(&calcola(&l, Some(n), None, Some(v), Some(99_999))).verifica().unwrap();
         }
     }
 
