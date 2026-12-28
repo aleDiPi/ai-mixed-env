@@ -40,6 +40,15 @@ Se non indichi i percorsi, il Guardiano usa il server già in ascolto su `127.0.
 
 La casella **Qwen** mostra i token al secondo durante il lavoro e, a riposo, quelli dell'ultimo compito. Se il nome del file lo dichiara, segnala anche che il modello è uncensored. È solo un'etichetta: non cambia i compiti che riceve.
 
+## Token usati
+
+In alto la plancia mostra i token scritti oggi da Claude e da Qwen. Con un clic si aprono i conteggi di oggi, degli ultimi 7 giorni e totali, divisi tra letti, presi dalla cache e scritti.
+
+- **Claude:** il Guardiano legge i registri che Claude Code salva sul PC in `~/.claude/projects`, subagenti compresi. Ne estrae solo identificativo, data e consumo di ogni risposta, e non salva il testo delle conversazioni. Il formato dei registri non è documentato e potrebbe cambiare. Restano fuori le chat sul web, i thread in cloud e gli altri computer.
+- **Qwen:** conta i compiti affidati da Claude, non la prova dei limiti. Se un compito viene fermato a metà conta solo i token scritti.
+
+Claude Code cancella i registri vecchi, ma quelli già contati restano nel totale. I token di Qwen non sono token di Claude risparmiati: i due modelli contano e lavorano in modo diverso.
+
 ## Trovare i limiti di un modello
 
 In **RAM libera** scegli quale modello provare. La prova parte solo da lì, o con `guardiano.exe taratura normale`, e dura alcuni minuti:
@@ -58,7 +67,7 @@ La casella **Team** della plancia permette di fissare il modello di ogni ruolo. 
 | Sviluppatori e revisore | Viene applicata a ogni avvio dell'agente, anche se il Regista ne chiede un altro. |
 | Modello locale | Può restare sempre sul leggero. |
 | Regista | È un promemoria: usa il modello della sessione, che si cambia con `/model`. |
-| Immagini | Non ancora disponibile. |
+| Immagini | Nessun modello installato: il posto è pronto, la generazione non ancora. |
 
 ## Togliere internet al programma di Qwen
 

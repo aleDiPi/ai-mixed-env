@@ -1,5 +1,6 @@
 //! Un compito alla volta verso llama.cpp, con arresto automatico.
 use crate::config::{self, Config, Preferenza};
+use crate::conteggio::Token;
 use crate::{decisione, hardware, limiti, percorsi, ripetizioni};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -38,6 +39,7 @@ pub struct Esito {
     pub secondi: f64,
     /// Velocità di scrittura, senza il tempo di lettura della richiesta.
     pub token_s: Option<f64>,
+    pub consumo: Token,
 }
 
 /// Velocità del compito in corso, per la plancia.
@@ -271,6 +273,7 @@ fn segui(
     let (mut fine, mut completo) = (None, false);
     let (mut pezzi, mut token) = (0u64, None);
     let (mut primo, mut dichiarata) = (None, None);
+    let mut consumo = Token::default();
     let mut finestra = (Instant::now(), 0);
     let (mut ultimo, mut controllo) = (Instant::now(), Instant::now());
     let loop_in = |t: &str| ripetizioni::trova(t, c.loop_ripetizioni, c.loop_novita_minima);
@@ -312,6 +315,10 @@ fn segui(
             return Err(format!("Errore del modello locale: {}", j["error"]));
         }
         token = j["usage"]["completion_tokens"].as_u64().or(token);
+        if let Some(n) = j["usage"]["prompt_tokens"].as_u64() {
+            consumo.cache_letta = j["usage"]["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0).min(n);
+            consumo.entrata = n - consumo.cache_letta;
+        }
         dichiarata = j["timings"]["predicted_per_second"].as_f64().filter(|v| v.is_finite()).or(dichiarata);
         let s = &j["choices"][0];
         if let Some(f) = s["finish_reason"].as_str() {
@@ -361,7 +368,9 @@ fn segui(
     // Quella misurata da llama.cpp, oppure i pezzi arrivati dopo il primo.
     let misurata = primo.and_then(|p| al_secondo(pezzi - 1, ultimo.duration_since(p)));
     let token_s = dichiarata.map(|v: f64| (v * 10.0).round() / 10.0).or(misurata);
-    Ok(Esito { testo, fermata, token: token.unwrap_or(pezzi), secondi: inizio.elapsed().as_secs_f64(), token_s })
+    let token = token.unwrap_or(pezzi);
+    consumo.uscita = token;
+    Ok(Esito { testo, fermata, token, secondi: inizio.elapsed().as_secs_f64(), token_s, consumo })
 }
 
 /// Se la risposta contiene un solo blocco di codice, tiene solo quello.

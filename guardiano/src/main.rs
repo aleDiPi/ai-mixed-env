@@ -1,5 +1,6 @@
 mod config;
 mod consigli;
+mod conteggio;
 mod decisione;
 mod firewall;
 mod hardware;

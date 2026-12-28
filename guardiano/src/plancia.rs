@@ -3,7 +3,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limiti::{self, Finestra, Limiti};
-use crate::{consigli, decisione, firewall, hardware, modello, motore, registro, taratura};
+use crate::{consigli, conteggio, decisione, firewall, hardware, modello, motore, registro, taratura};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -71,6 +71,7 @@ pub fn avvia() -> Result<(), String> {
     println!("Plancia aperta: {url}\nChiudi questa finestra per spegnerla.");
     apri_browser(&url);
     let _ = firewall::avvia("verifica".into());
+    std::thread::spawn(conteggio::segui);
     let mut attesa = SILENZIO;
     while let Ok(Some(r)) = s.recv_timeout(attesa) {
         attesa = if r.url() == "/api/chiusa" { DOPO_LA_CHIUSURA } else { SILENZIO };
@@ -146,6 +147,11 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
                 settimana: f("settimana", 168.0)?.or(vecchi.settimana),
             })?;
             Ok(json!({"ok": true}))
+        }
+        (Method::Post, "/api/token") => {
+            let v = leggi()?;
+            let da = |n: &str| v[n].as_u64().ok_or("Manca l'inizio del periodo.");
+            Ok(conteggio::stato(da("oggi")?, da("settimana")?))
         }
         (Method::Post, "/api/firewall") => {
             firewall::avvia(leggi()?["azione"].as_str().unwrap_or("").into())?;

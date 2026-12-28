@@ -5,6 +5,7 @@ const srv=http.createServer((q,r)=>{ if(q.url==='/v1/models')return r.end('{"dat
  let b='';q.on('data',d=>b+=d);q.on('end',async()=>{ultimo=JSON.parse(b);inviati=0;let fin=false;r.on('close',()=>{fin=true;chiusi++;});
   const s=(c,k='content',f=null)=>r.write('data: '+JSON.stringify({choices:[{delta:{[k]:c},finish_reason:f}]})+'\n\n');
   if(modo==='500'){r.statusCode=500;return r.end('rotto');}
+  if(modo==='uso'){s('ok','content','stop');r.write('data: '+JSON.stringify({choices:[],usage:{prompt_tokens:120,completion_tokens:30,prompt_tokens_details:{cached_tokens:100}}})+'\n\ndata: [DONE]\n\n');return r.end();}
   if(modo==='codice'){for(const c of ['Ecco:\n```py\n','def f():\n','    return "però"\n','```\nFine'])s(c);s('','content','stop');r.write('data: [DONE]\n\n');return r.end();}
   if(modo==='due'){s('```a\n1\n```\n```b\n2\n```');s('','content','stop');return r.end();}
   if(modo==='tagliato'){s('def g(');s('','content','length');return r.end();}
@@ -14,7 +15,7 @@ const srv=http.createServer((q,r)=>{ if(q.url==='/v1/models')return r.end('{"dat
   const par='In questo paragrafo '+Array.from({length:120},(_,i)=>'parola'+(i*7919%997)).join(' ')+'. ';
   while(!fin&&inviati<20000){inviati++; if(modo==='loop')s('Aspetta, ricontrollo. '); if(modo==='pensa')s('Hmm, vediamo. ','reasoning_content'); if(modo==='lungo')s(par.split(' ')[inviati%122]+' '); if(inviati%50===0)await new Promise(z=>setImmediate(z));} if(!fin)r.end();
  });}); await new Promise(z=>srv.listen(0,'127.0.0.1',z));
-const G=path.join(T,'guardiano'), P=path.join(T,'progetto'); fs.mkdirSync(G); fs.mkdirSync(P); const ENV={...process.env,GUARDIANO_CARTELLA:G,GUARDIANO_SENZA_BROWSER:'1',GUARDIANO_SENZA_ICONA:'1',CLAUDE_PROJECT_DIR:P}; const cfgF=path.join(G,'config.json'); const cfg=(x={})=>fs.writeFileSync(cfgF,JSON.stringify({indirizzo:`http://127.0.0.1:${srv.address().port}`,cartelle_scrittura:[ok],cartelle_lettura:[ok],secondi_senza_risposta:2,cpu_carico_max:0,ram_libera_min_gb:0,...x}));
+const G=path.join(T,'guardiano'), P=path.join(T,'progetto'); fs.mkdirSync(G); fs.mkdirSync(P); const ENV={...process.env,GUARDIANO_CARTELLA:G,GUARDIANO_SENZA_BROWSER:'1',GUARDIANO_SENZA_ICONA:'1',CLAUDE_PROJECT_DIR:P,CLAUDE_CONFIG_DIR:path.join(T,'claude')}; const cfgF=path.join(G,'config.json'); const cfg=(x={})=>fs.writeFileSync(cfgF,JSON.stringify({indirizzo:`http://127.0.0.1:${srv.address().port}`,cartelle_scrittura:[ok],cartelle_lettura:[ok],secondi_senza_risposta:2,cpu_carico_max:0,ram_libera_min_gb:0,...x}));
 function cliente(){const p=spawn(BIN,['mcp'],{env:ENV});let n=0,buf='';const at=new Map();p.stdout.on('data',d=>{buf+=d;const l=buf.split('\n');buf=l.pop();for(const x of l){const j=JSON.parse(x);at.get(j.id)?.(j);}});p.stderr.on('data',d=>console.log('ERR',''+d));
  const q=(method,params)=>new Promise(z=>{const id=++n;at.set(id,z);p.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n');});
  return {p,q,t:async(name,a={})=>{const r=(await q('tools/call',{name,arguments:a})).result;return {e:r.isError,x:r.content[0].text};}};}
@@ -54,6 +55,15 @@ await test('plancia: protetta e funzionante',async()=>{const p=spawn(BIN,['planc
  for(const x of [{indirizzo:'http://evil.com:80'},{cartelle_scrittura:[path.parse(ok).root]},{cartelle_scrittura:['relativa']},{sottocartella:'../x'},{sottocartella:'.git'},{unione_pr:'boh'},{contesto:-1},{inventato:1}])assert.equal((await salva(x)).status,400,JSON.stringify(x));
  assert.equal((await q('/api/limiti',{method:'POST',body:'{"settimana":{"percento":50,"ore":10}}'})).status,200);const s=await (await q('/api/stato')).json();assert.equal(s.limiti.settimana.percento,50);assert.equal(s.limiti.cinque_ore.percento,10);assert.ok(s.hardware.ram_totale_gb>0);assert.ok(s.registro.length>0);assert.ok(!JSON.stringify(s.registro).includes('Aspetta'));const uscita=new Promise(z=>p.on('exit',z)),t0=Date.now();assert.equal((await q('/api/chiusa',{method:'POST'})).status,200);await uscita;const t=Date.now()-t0;assert.ok(t>3000&&t<9000,'spenta dopo '+t);});
 const isolata=(x)=>c.t('esegui_isolato',{immagine:'busybox',comando:['true'],...x});
+await test('token usati: ogni risposta una volta, locale a parte, nessun testo salvato',async()=>{
+ const S=path.join(T,'claude','projects','p','s1','subagents');fs.mkdirSync(S,{recursive:true});const F=path.join(T,'claude','projects','p','s1.jsonl');
+ const x=(id,out,quando=new Date())=>JSON.stringify({type:'assistant',timestamp:quando.toISOString(),message:{id,model:'claude-opus-5-6',content:[{type:'text',text:'SEGRETO'}],usage:{input_tokens:2,output_tokens:out,cache_read_input_tokens:1000,cache_creation_input_tokens:50}}})+'\n';
+ fs.writeFileSync(F,x('a',1)+x('a',40)+x('vecchia',5,new Date(Date.now()-20*864e5))+'{"type":"user","message":{"content":"usage"}}\nrotta\n'+x('b',9).slice(0,50));fs.writeFileSync(path.join(S,'agent-1.jsonl'),x('c',7)+x('a',40));
+ const L=path.join(G,'token-locale.json');fs.rmSync(L,{force:true});cfg();modo='uso';assert.ok(!(await c.t('rispondi',{compito:'x'})).e);modo='codice';
+ const p=spawn(BIN,['plancia'],{env:ENV});const url=await new Promise(z=>p.stdout.on('data',d=>{const m=/http:\S+/.exec(d);if(m)z(new URL(m[0]));}));
+ const ora=Math.floor(Date.now()/1000);let t;for(let i=0;i<40&&!t?.cloud;i++){await new Promise(z=>setTimeout(z,100));t=await (await fetch(url.origin+'/api/token',{method:'POST',headers:{'X-Guardiano':url.hash.slice(1)},body:JSON.stringify({oggi:ora-7200,settimana:ora-7*86400})})).json();}p.kill();
+ assert.deepEqual(t.cloud.oggi,{entrata:4,uscita:47,cache_letta:2000,cache_scritta:100});assert.equal(t.cloud.settimana.uscita,47);assert.equal(t.cloud.totale.uscita,52);
+ assert.deepEqual(t.locale.oggi,{entrata:20,uscita:30,cache_letta:100,cache_scritta:0});assert.ok(!fs.readFileSync(path.join(G,'token-cloud.json'),'utf8').includes('SEGRETO'));});
 await test('codice isolato: cartelle e nomi rifiutati',async()=>{cfg();for(const x of [{cartella:fuori},{cartella:f('link')},{cartella:P},{immagine:'--privileged'},{comando:[]}]){const r=await isolata(x);assert.ok(r.e,r.x);assert.doesNotMatch(r.x,/NON ESEGUITO|FALLITO|RIUSCITO/);}});
 if(process.env.PROVA_DOCKER)await test('codice isolato: niente rete, niente scrittura, solo le bozze',async()=>{cfg({secondi_massimi:5});
  fs.writeFileSync(f('ciao.sh'),'cat in.txt; ls /sys/class/net');const r=await isolata({comando:['sh','ciao.sh']});assert.match(r.x,/RIUSCITO/);assert.match(r.x,/CONTENUTO-INPUT\s*lo\s/);assert.doesNotMatch(r.x,/eth0/);

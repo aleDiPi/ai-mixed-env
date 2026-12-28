@@ -1,7 +1,7 @@
 //! Strumenti offerti a Claude: un messaggio JSON per riga su stdin e stdout.
 use crate::decisione::{self, Decisione, Scelta};
 use crate::modello::{self, Richiesta};
-use crate::{config, hardware, icona, isolato, limiti, motore, percorsi, plancia, registro, ruoli};
+use crate::{config, conteggio, hardware, icona, isolato, limiti, motore, percorsi, plancia, registro, ruoli};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -142,6 +142,7 @@ fn affida(nome: &str, argomenti: Value, annulla: &AtomicBool, avanza: impl FnMut
     let r = modello::genera(&c, &a, annulla, avanza).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None));
     motore::usato();
     let r = r?;
+    conteggio::locale(&r.consumo);
     let leggero = if livello == Some(decisione::Livello::Leggero) { ", livello leggero" } else { "" };
     let velocita = r.token_s.map_or(String::new(), |v| format!(", {v:.0} token/s"));
     let riepilogo = format!("{} token in {:.1} s{velocita}{leggero}", r.token, r.secondi);
@@ -208,6 +209,8 @@ pub fn avvia() {
     canali_solo_nostri();
     let sessione = icona::segna_sessione();
     std::thread::spawn(motore::sorveglia);
+    // Anche senza aprire la plancia, prima che Claude Code cancelli i registri vecchi.
+    std::thread::spawn(conteggio::aggiorna);
     if cfg!(windows) && std::env::var_os("GUARDIANO_SENZA_ICONA").is_none() {
         let _ = plancia::a_parte(&["icona", "--con-claude"]);
     }
