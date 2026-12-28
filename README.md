@@ -2,7 +2,7 @@
 
 Un ambiente per usare Claude insieme a un modello locale. Claude pianifica, integra e scrive il codice complesso. Il modello locale scrive porzioni di codice piccole e indipendenti, sul proprio PC.
 
-**Stato: bozza 0.5.1.** Il Guardiano è stato provato su un PC Windows con Qwen 4 35B, una scheda AMD Radeon RX 6800 e Docker Desktop. Manca ancora la prova del team su un lavoro reale.
+**Stato: bozza 0.5.2.** Il Guardiano è stato provato su un PC Windows con Qwen 4 35B, una scheda AMD Radeon RX 6800 e Docker Desktop. Manca ancora la prova del team su un lavoro reale.
 
 ## Che cosa contiene
 

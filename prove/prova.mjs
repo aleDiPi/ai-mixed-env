@@ -61,6 +61,18 @@ await test('percentuali del piano da Claude Code, senza chiederle due volte',asy
  const f=path.join(g,'limiti.json'),x=JSON.parse(fs.readFileSync(f,'utf8'));fs.writeFileSync(f,JSON.stringify({...x,chiesto:0,errore:null}));
  let l=await apri(CL);assert.equal(l.errore,null);assert.equal(l.cinque_ore.percento,44);assert.equal(l.settimana.percento,91);assert.equal(l.settimana.fonte,'Claude Code');
  const prima=l.settimana.letto;await new Promise(z=>setTimeout(z,1500));l=await apri(CL);assert.equal(l.settimana.letto,prima);});
+await test('aggiornamenti: solo se accesi in Claude Code, o quando li chiede l\'utente',async()=>{
+ const ex=process.platform==='win32'?'.exe':'',CL=path.join(path.dirname(BIN),'examples','claude'+ex),PL=path.join(T,'plugins'),d=path.join(PL,'cache','mio','team','0.0.1','server'),B2=path.join(d,'guardiano'+ex),g=path.join(T,'agg');
+ fs.mkdirSync(d,{recursive:true});fs.mkdirSync(g);fs.copyFileSync(BIN,B2);fs.chmodSync(B2,0o755);
+ const prova=async(acceso,chiedi,claude=CL)=>{fs.rmSync(path.join(g,'aggiornamenti.json'),{force:true});fs.writeFileSync(path.join(PL,'known_marketplaces.json'),JSON.stringify({mio:{autoUpdate:acceso}}));
+  const p=spawn(B2,['plancia'],{env:{...ENV,GUARDIANO_CARTELLA:g,GUARDIANO_CLAUDE:claude}}),u=await new Promise(z=>p.stdout.on('data',x=>{const m=/http:\S+/.exec(x);if(m)z(new URL(m[0]));})),H={'X-Guardiano':u.hash.slice(1)};
+  if(chiedi)assert.equal((await fetch(u.origin+'/api/aggiorna',{method:'POST',body:'{}',headers:H})).status,200);
+  let a;for(let i=0;i<(acceso||chiedi?50:8);i++){a=(await(await fetch(u.origin+'/api/stato',{headers:H})).json()).aggiornamenti;if(a.chiesto&&!a.in_corso)break;await new Promise(z=>setTimeout(z,200));}
+  const uscito=new Promise(z=>p.on('exit',z));p.kill();await uscito;return a;};
+ let a=await prova(false,false);assert.ok(a.possibili&&!a.automatici);assert.equal(a.chiesto,0);
+ a=await prova(false,true);assert.ok(a.chiesto>0);assert.equal(a.errore,null);
+ a=await prova(true,false);assert.ok(a.automatici&&a.chiesto>0);assert.equal(a.errore,null);
+ a=await prova(true,false,'');assert.match(a.errore,/non trovato/);});
 await test('plancia: protetta e funzionante',async()=>{const p=spawn(BIN,['plancia'],{env:ENV});const url=await new Promise(z=>p.stdout.on('data',d=>{const m=/http:\S+/.exec(d);if(m)z(new URL(m[0]));}));const k=url.hash.slice(1),o=url.origin;
  const q=(via,op={})=>fetch(o+via,{...op,headers:{'X-Guardiano':k,...op.headers}});
  assert.ok((await (await fetch(o)).text()).includes('Guardiano'));assert.equal((await fetch(o+'/api/config')).status,403);assert.equal((await q('/api/config',{headers:{'X-Guardiano':'x'}})).status,403);

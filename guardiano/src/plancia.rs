@@ -3,7 +3,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limiti::{self, Finestra, Limiti};
-use crate::{coda, collegamento, consigli, conteggio, decisione, diretto, elenco, firewall, hardware, icona, immagini, modello, motore, registro, taratura, uso, versione};
+use crate::{aggiornamenti, coda, collegamento, consigli, conteggio, decisione, diretto, elenco, firewall, hardware, icona, immagini, modello, motore, registro, taratura, uso, versione};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -82,6 +82,7 @@ pub fn avvia() -> Result<(), String> {
     let _ = firewall::avvia("verifica".into());
     std::thread::spawn(conteggio::segui);
     std::thread::spawn(limiti::segui);
+    std::thread::spawn(aggiornamenti::segui);
     // Finché è aperta conta come una sessione: può accendere un modello e lo spegne da sola.
     let sessione = icona::segna_sessione();
     std::thread::spawn(motore::sorveglia);
@@ -207,6 +208,10 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
             collegamento::crea(false)?;
             Ok(json!({"ok": true}))
         }
+        (Method::Post, "/api/aggiorna") => {
+            aggiornamenti::avvia()?;
+            Ok(json!({"ok": true}))
+        }
         (Method::Post, "/api/chiusa") => Ok(json!({"ok": true})),
         _ => Err("Richiesta sconosciuta".into()),
     }
@@ -249,7 +254,7 @@ pub fn stato() -> Result<Value, String> {
         "scrive": c.per_scrivere(), "legge": c.per_leggere(),
         "uso": {"attivo": uso, "contesto": v.contesto, "max_token": v.max_token, "spegni_dopo_min": v.spegni_dopo_min},
         "versione": versione::QUESTA, "versione_nuova": versione::piu_nuova_installata(),
-        "versione_pubblicata": versione::pubblicata(),
+        "versione_pubblicata": versione::pubblicata(), "aggiornamenti": aggiornamenti::stato(),
         "registro": registro::ultimi(12), "ora": limiti::adesso(), "firewall": firewall::ultimo(),
         "azioni": azioni, "diretto": diretto::stato(), "collegamento": collegamento::presente(), "windows": cfg!(windows),
         "coda": coda::stato(), "taratura": taratura::stato(&c, in_uso), "token_s": modello::velocita_attuale().filter(|_| in_uso),

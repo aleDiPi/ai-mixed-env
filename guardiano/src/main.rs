@@ -1,3 +1,4 @@
+mod aggiornamenti;
 mod coda;
 mod collegamento;
 mod config;

@@ -3,7 +3,7 @@ use crate::config::Config;
 use crate::decisione::{self, Decisione, Scelta};
 use crate::modello::{self, Richiesta};
 use crate::uso::{self, Uso};
-use crate::{coda, collegamento, config, conteggio, elenco, hardware, icona, immagini, isolato, limiti, motore, percorsi, plancia, registro, ruoli, versione};
+use crate::{aggiornamenti, coda, collegamento, config, conteggio, elenco, hardware, icona, immagini, isolato, limiti, motore, percorsi, plancia, registro, ruoli, versione};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -304,6 +304,7 @@ pub fn avvia() {
     let sessione = icona::segna_sessione();
     std::thread::spawn(motore::sorveglia);
     std::thread::spawn(limiti::segui);
+    std::thread::spawn(aggiornamenti::segui);
     // Anche senza aprire la plancia, prima che Claude Code cancelli i registri vecchi.
     std::thread::spawn(conteggio::aggiorna);
     std::thread::spawn(collegamento::aggiorna);
