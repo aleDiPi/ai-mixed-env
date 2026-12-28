@@ -117,7 +117,7 @@ fn argomenti(c: &Config, livello: Livello, porta: u16) -> Vec<String> {
         // Niente pagina web, niente download, nessuna richiesta dalle pagine aperte nel browser.
         "--no-ui", "--offline", "--cors-origins", "localhost",
         "-c", &contesto, "--parallel", "1", "-fa", "on", "--jinja", "--fit", "off",
-        "--cache-ram", "0", "-ngl", "99", "--load-mode", "mmap", "--lazy-mode", "auto",
+        "--cache-ram", "0", "-ngl", "99", "--load-mode", "mmap", "--lazy-mode", "on",
     ]
     .map(String::from)
     .to_vec()
@@ -165,7 +165,7 @@ fn accendi(c: &Config, livello: Livello, m: &mut Memoria, annulla: &AtomicBool) 
         comando.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     let mut figlio = comando.spawn().map_err(|e| format!("Non riesco ad avviare llama-server: {e}"))?;
-    if let Err(e) = limita_ram(&figlio, c.ram_max_gb) {
+    if let Err(e) = limita_ram(&figlio, if livello == Livello::Leggero { c.ram_leggero_gb } else { c.ram_normale_gb }) {
         let _ = figlio.kill();
         let _ = figlio.wait();
         return Err(e);
@@ -245,6 +245,25 @@ pub fn prepara(c: &Config, voluto: Livello, annulla: &AtomicBool) -> Result<Opti
     m.ultimo_uso = ora;
     scrivi(&m);
     Ok(Some(livello))
+}
+
+/// Per la taratura, col turno preso. Restituisce la memoria video occupata.
+pub fn accendi_per_prova(c: &Config, livello: Livello, annulla: &AtomicBool) -> Result<Option<u32>, String> {
+    let mut m = leggi();
+    accendi(c, livello, &mut m, annulla)?;
+    Ok(m.vram_mb)
+}
+
+/// Le prove con contesti grandi occupano più memoria video: vale quella dell'uso normale.
+pub fn segna_vram(livello: Livello, vram_mb: Option<u32>) {
+    if livello == Livello::Normale && vram_mb.is_some() {
+        scrivi(&Memoria { vram_normale_mb: vram_mb, ..leggi() });
+    }
+}
+
+/// Col turno preso.
+pub fn spegni() {
+    ferma(&mut leggi());
 }
 
 /// Segna la fine di un compito: da qui si conta l'inattività.

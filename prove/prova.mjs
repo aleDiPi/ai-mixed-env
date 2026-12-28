@@ -72,7 +72,7 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  M();assert.match((await c.t('stato')).x,/EQUILIBRIO[^]*a riposo/);assert.equal(fs.existsSync(path.join(G,'motore.json'))&&pid()||null,null);
  let r=await c.t('rispondi',{compito:'x'});assert.match(r.x,/sono grande/);const p1=pid();assert.ok(vivo(p1));
  const log=fs.readFileSync(path.join(G,'motore.log'),'utf8');for(const o of ['--host 127.0.0.1','--cors-origins localhost','--offline','-c 8192'])assert.ok(log.includes(o),o);
- if(process.platform==='win32'){const w=execFileSync('powershell',['-NoProfile','-Command',`(Get-Process -Id ${p1}).MaxWorkingSet.ToInt64()/1GB`],{encoding:'utf8'});assert.equal(Number(w.trim().replace(',','.')),10);}
+ if(process.platform==='win32'){const w=execFileSync('powershell',['-NoProfile','-Command',`(Get-Process -Id ${p1}).MaxWorkingSet.ToInt64()/1GB`],{encoding:'utf8'});assert.equal(Number(w.trim().replace(',','.')),4);}
  await c.t('rispondi',{compito:'x'});assert.equal(pid(),p1,'riavviato senza motivo');
  // Il modello principale cambia: il vecchio processo si chiude e ne parte un altro.
  M({modello_normale:piccolo});r=await c.t('rispondi',{compito:'x'});assert.match(r.x,/sono piccolo/);assert.ok(!vivo(p1));const p2=pid();assert.notEqual(p1,p2);
@@ -84,6 +84,12 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  // Chiudendo l'ultima sessione il modello si spegne; con un'altra aperta resta.
  M();const d=cliente();assert.match((await d.t('rispondi',{compito:'x'})).x,/sono grande/);const p3=pid();const fine=x=>new Promise(z=>{x.p.on('exit',z);x.p.stdin.end();});await fine(d);assert.ok(vivo(p3));
  await fine(c);assert.ok(!vivo(p3));c=cliente();
+ // Taratura: una alla volta, si interrompe, e un contesto che non parte è solo un limite.
+ const prova=(x,poi)=>new Promise(z=>{const p=spawn(BIN,['taratura',x],{env:ENV});let o='';for(const s of [p.stdout,p.stderr])s.on('data',d=>o+=d);p.on('close',()=>z(o));poi?.();});
+ M({preferenza:'cloud'});assert.match(await prova('leggero'),/Sempre cloud/);M({ram_libera_min_gb:4000});assert.match(await prova('leggero'),/Manca la RAM|in uso/);
+ M();const ferma=prova('normale',async()=>{await new Promise(z=>setTimeout(z,5000));assert.match((await c.t('rispondi',{compito:'x'})).x,/OCCUPATO/);fs.writeFileSync(path.join(G,'taratura.ferma'),'');});assert.match(await ferma,/annullata/);assert.ok(!fs.existsSync(path.join(G,'modelli-provati.json')));
+ M();r=await prova('leggero');console.log('  ',r.trim());assert.match(r,/contesto fino a 16384 token, 50 token/);assert.equal(JSON.parse(fs.readFileSync(path.join(G,'motore.json'))).processo,null);
+ assert.equal(JSON.parse(fs.readFileSync(path.join(G,'modelli-provati.json')))[piccolo].contesto_massimo,16384);
  cfg();});
 if(process.platform==='win32'&&process.env.PROVA_FIREWALL)await test('firewall: blocca internet, non questo PC, e si accorge se il programma cambia',async()=>{
  // Un finto llama-server.exe: Node con quel nome, che a richiesta prova a uscire su internet.

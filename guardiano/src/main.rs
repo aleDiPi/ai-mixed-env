@@ -14,10 +14,11 @@ mod plancia;
 mod registro;
 mod ripetizioni;
 mod ruoli;
+mod taratura;
 
 use std::io::Read;
 
-const AIUTO: &str = "Uso: guardiano [icona | plancia | firewall | mcp | barra | ruoli]
+const AIUTO: &str = "Uso: guardiano [icona | plancia | firewall | mcp | barra | ruoli | taratura]
   icona    mostra l'icona vicino all'orologio e apre la plancia (predefinito)
   plancia  apre la pagina di controllo
   firewall [aggiungi | togli | mostra]
@@ -25,7 +26,9 @@ const AIUTO: &str = "Uso: guardiano [icona | plancia | firewall | mcp | barra | 
            o mostra i comandi senza eseguirli
   mcp      collega Claude al modello locale
   barra    riceve i limiti del piano dalla barra di stato di Claude Code
-  ruoli    applica agli agenti il modello scelto nella plancia";
+  ruoli    applica agli agenti il modello scelto nella plancia
+  taratura (normale | leggero)
+           prova il modello e ricava i limiti da consigliare";
 
 /// Claude Code invia i dati della sessione e mostra la riga stampata qui.
 fn barra() {
@@ -53,6 +56,12 @@ fn main() {
         Some("mcp") => mcp::avvia(),
         Some("barra") => barra(),
         Some("ruoli") => ruoli::applica(),
+        Some("taratura") => {
+            let r = taratura::avvia(std::env::args().nth(2).as_deref().unwrap_or(""));
+            riferisci(r.map(|r| {
+                println!("Tetto di RAM {} GB, contesto fino a {} token, {:.0} token/s.", r.ram_gb, r.contesto_massimo, r.token_s);
+            }));
+        }
         Some("firewall") if std::env::args().nth(2).as_deref() == Some("mostra") => {
             riferisci(firewall::mostra().map(|c| println!("{c}")));
         }

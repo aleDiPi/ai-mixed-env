@@ -26,7 +26,7 @@ I limiti valgono per il modello locale, non per Claude, che ha i propri permessi
 
 ## Modello principale e modello leggero
 
-Nella plancia apri **Qwen** e indica il percorso di `llama-server.exe` e del modello principale. Da quel momento il Guardiano avvia il modello al primo compito, gli applica un tetto di RAM (10 GB se non lo cambi) e lo spegne dopo 10 minuti senza lavoro o quando chiudi l'ultima sessione di Claude.
+Nella plancia apri **Qwen** e indica il percorso di `llama-server.exe` e del modello principale. Da quel momento il Guardiano avvia il modello al primo compito, gli applica un tetto di RAM (4 GB se non lo cambi, uno per ogni modello) e lo spegne dopo 10 minuti senza lavoro o quando chiudi l'ultima sessione di Claude.
 
 Puoi indicare anche un modello leggero, che occupa meno memoria video. Il Guardiano lo usa mentre giochi o lavori con programmi grafici, e torna al principale dopo 3 minuti. Riconosce questi casi da:
 
@@ -37,6 +37,17 @@ Puoi indicare anche un modello leggero, che occupa meno memoria video. Il Guardi
 Il modello cambia solo tra un compito e l'altro. Se il principale è fermo in memoria quando inizia un gioco, viene spento entro una decina di secondi. In **Quando giochi** puoi scegliere di usare solo il cloud.
 
 Se non indichi i percorsi, il Guardiano usa il server già in ascolto su `127.0.0.1:8091` e non lo avvia né lo ferma. Lo stesso vale per un server che hai acceso tu. Il tetto di RAM vale solo per i modelli avviati dal Guardiano.
+
+La casella **Qwen** mostra i token al secondo durante il lavoro e, a riposo, quelli dell'ultimo compito. Se il nome del file lo dichiara, segnala anche che il modello è uncensored. È solo un'etichetta: non cambia i compiti che riceve.
+
+## Trovare i limiti di un modello
+
+In **RAM libera** scegli quale modello provare. La prova parte solo da lì, o con `guardiano.exe taratura normale`, e dura alcuni minuti:
+
+1. abbassa il tetto di RAM da 10 a 2 GB e si ferma quando il modello rallenta di oltre il 5% o legge più di 500 MB dall'SSD ogni 1000 token;
+2. con il tetto trovato prova contesti da 16384 e 32768 token, finché la memoria video basta.
+
+Non parte se il PC è in uso intenso, si ferma se la scheda video scalda troppo e puoi interromperla. I risultati restano salvati per modello e diventano i valori consigliati: si applicano solo se li confermi. Le letture contano tutti i programmi che usano lo stesso disco. Se la RAM libera del PC è poca, le letture nell'uso reale possono essere più alte.
 
 ## Modelli per ruolo
 

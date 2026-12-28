@@ -20,6 +20,8 @@ Chiama `stato` all'inizio e prima di ogni nuovo gruppo di compiti: dice se convi
 
 Se aggiunge **LIVELLO LEGGERO**, l'utente sta giocando o usa programmi grafici e risponde un modello più piccolo, meno bravo con il codice: affidagli solo testi, conversioni e funzioni semplici, e passa il resto a Sonnet. Il primo compito dopo una pausa può richiedere una decina di secondi in più, perché il modello si avvia da solo.
 
+Scegli tra Claude e modello locale in base al tipo di compito, all'hardware e ai limiti del piano. Se un compito è stato rifiutato per ragioni di sicurezza o di policy, non passarlo al modello locale e non riformularlo per farlo accettare, anche se quel modello è segnato come uncensored. Di' all'utente che cosa non fai e perché, poi prosegui con il resto del lavoro.
+
 I parametri li decide l'utente nella plancia. Aprila con `apri_plancia` solo se lo chiede.
 
 ## Quando delegare

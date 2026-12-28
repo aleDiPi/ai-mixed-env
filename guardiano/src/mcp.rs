@@ -138,14 +138,15 @@ fn affida(nome: &str, argomenti: Value, annulla: &AtomicBool, avanza: impl FnMut
     if !d.permette_locale() {
         return Err(consiglio(&d));
     }
-    let livello = motore::prepara(&c, d.livello, annulla).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0))?;
-    let r = modello::genera(&c, &a, annulla, avanza).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0));
+    let livello = motore::prepara(&c, d.livello, annulla).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None))?;
+    let r = modello::genera(&c, &a, annulla, avanza).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None));
     motore::usato();
     let r = r?;
     let leggero = if livello == Some(decisione::Livello::Leggero) { ", livello leggero" } else { "" };
-    let riepilogo = format!("{} token in {:.1} s{leggero}", r.token, r.secondi);
+    let velocita = r.token_s.map_or(String::new(), |v| format!(", {v:.0} token/s"));
+    let riepilogo = format!("{} token in {:.1} s{velocita}{leggero}", r.token, r.secondi);
     if let Some(f) = r.fermata {
-        registro::annota(nome, f.tipo, r.token, r.secondi);
+        registro::annota(nome, f.tipo, r.token, r.secondi, r.token_s);
         let inizio = r.testo.char_indices().rev().nth(299).map_or(0, |(i, _)| i);
         let consiglio = match f.tipo {
             "hardware" => "Passa il compito a Sonnet e lascia riposare il PC.",
@@ -158,11 +159,11 @@ fn affida(nome: &str, argomenti: Value, annulla: &AtomicBool, avanza: impl FnMut
         ));
     }
     let Some(file) = file else {
-        registro::annota(nome, "riuscito", r.token, r.secondi);
+        registro::annota(nome, "riuscito", r.token, r.secondi, r.token_s);
         return Ok(format!("{}\n\n[modello locale: {riepilogo}]", r.testo.trim()));
     };
     let Some(codice) = modello::solo_codice(&r.testo) else {
-        registro::annota(nome, "non salvato", r.token, r.secondi);
+        registro::annota(nome, "non salvato", r.token, r.secondi, r.token_s);
         return Err(format!("NON SALVATO: la risposta contiene più blocchi di codice. Chiedi un solo file, senza spiegazioni. {riepilogo}."));
     };
     if let Some(p) = file.parent() {
@@ -175,7 +176,7 @@ fn affida(nome: &str, argomenti: Value, annulla: &AtomicBool, avanza: impl FnMut
     o.open(&finale)
         .and_then(|mut f| f.write_all(codice.as_bytes()))
         .map_err(|e| format!("Non riesco a scrivere {}: {e}", percorsi::mostra(&finale)))?;
-    registro::annota(nome, "riuscito", r.token, r.secondi);
+    registro::annota(nome, "riuscito", r.token, r.secondi, r.token_s);
     Ok(format!(
         "Salvato {}: {} righe, {riepilogo}. È una bozza: leggila prima di eseguirla, poi prova i test.",
         percorsi::mostra(&finale),

@@ -3,7 +3,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limiti::{self, Finestra, Limiti};
-use crate::{consigli, decisione, firewall, hardware, modello, motore, registro};
+use crate::{consigli, decisione, firewall, hardware, modello, motore, registro, taratura};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -122,7 +122,7 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
         (Method::Get, "/api/stato") => stato(),
         (Method::Get, "/api/config") => {
             let (c, _) = leggi_o_predefinita();
-            Ok(json!({"config": c, "consigli": consigli::all_avvio(&c)}))
+            Ok(json!({"config": c, "consigli": consigli::per_questo_pc(&c)}))
         }
         (Method::Post, "/api/config") => {
             let c: Config = serde_json::from_value(leggi()?).map_err(|e| format!("Dati non validi: {e}"))?;
@@ -149,6 +149,14 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
         }
         (Method::Post, "/api/firewall") => {
             firewall::avvia(leggi()?["azione"].as_str().unwrap_or("").into())?;
+            Ok(json!({"ok": true}))
+        }
+        (Method::Post, "/api/taratura") => {
+            match leggi()?["azione"].as_str() {
+                Some("ferma") => taratura::ferma()?,
+                Some(quale @ ("normale" | "leggero")) => a_parte(&["taratura", quale])?,
+                _ => return Err("Azione sconosciuta".into()),
+            }
             Ok(json!({"ok": true}))
         }
         (Method::Post, "/api/chiusa") => Ok(json!({"ok": true})),
@@ -188,5 +196,6 @@ pub fn stato() -> Result<Value, String> {
         "decisione": d, "hardware": l, "limiti": lim, "modello": modello,
         "scrive": c.per_scrivere(), "legge": c.per_leggere(),
         "registro": registro::ultimi(12), "ora": limiti::adesso(), "firewall": firewall::ultimo(),
+        "taratura": taratura::stato(&c, in_uso), "token_s": modello::velocita_attuale().filter(|_| in_uso),
     }))
 }

@@ -1,6 +1,6 @@
 //! Un compito alla volta verso llama.cpp, con arresto automatico.
 use crate::config::{self, Config, Preferenza};
-use crate::{decisione, hardware, percorsi, ripetizioni};
+use crate::{decisione, hardware, limiti, percorsi, ripetizioni};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::fs::{self, File};
@@ -36,6 +36,24 @@ pub struct Esito {
     pub fermata: Option<Fermata>,
     pub token: u64,
     pub secondi: f64,
+    /// Velocità di scrittura, senza il tempo di lettura della richiesta.
+    pub token_s: Option<f64>,
+}
+
+/// Velocità del compito in corso, per la plancia.
+fn file_velocita() -> std::path::PathBuf {
+    config::cartella().join("velocita.json")
+}
+
+pub fn velocita_attuale() -> Option<f64> {
+    let v: Value = serde_json::from_str(&fs::read_to_string(file_velocita()).ok()?).ok()?;
+    let recente = limiti::adesso().saturating_sub(v["ora"].as_u64()?) <= 3;
+    v["token_s"].as_f64().filter(|_| recente)
+}
+
+fn al_secondo(pezzi: u64, tempo: Duration) -> Option<f64> {
+    let s = tempo.as_secs_f64();
+    (pezzi > 0 && s > 0.0).then(|| (pezzi as f64 / s * 10.0).round() / 10.0)
 }
 
 // --- Un compito alla volta, anche tra sessioni diverse ---
@@ -237,6 +255,7 @@ pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool, mut avanza: impl 
     let esito = segui(c, max, inizio, &rx, annulla, &mut avanza);
     // Chiudere il collegamento fa smettere llama.cpp.
     let _ = chiudi.shutdown(Shutdown::Both);
+    let _ = fs::remove_file(file_velocita());
     esito
 }
 
@@ -251,6 +270,8 @@ fn segui(
     let (mut testo, mut pensiero) = (String::new(), String::new());
     let (mut fine, mut completo) = (None, false);
     let (mut pezzi, mut token) = (0u64, None);
+    let (mut primo, mut dichiarata) = (None, None);
+    let mut finestra = (Instant::now(), 0);
     let (mut ultimo, mut controllo) = (Instant::now(), Instant::now());
     let loop_in = |t: &str| ripetizioni::trova(t, c.loop_ripetizioni, c.loop_novita_minima);
 
@@ -291,6 +312,7 @@ fn segui(
             return Err(format!("Errore del modello locale: {}", j["error"]));
         }
         token = j["usage"]["completion_tokens"].as_u64().or(token);
+        dichiarata = j["timings"]["predicted_per_second"].as_f64().filter(|v| v.is_finite()).or(dichiarata);
         let s = &j["choices"][0];
         if let Some(f) = s["finish_reason"].as_str() {
             fine = Some(f.to_string());
@@ -304,6 +326,15 @@ fn segui(
         testo += nuovo;
         pensiero += pensato;
         pezzi += 1;
+        if primo.is_none() {
+            primo = Some(ultimo);
+            finestra = (ultimo, pezzi);
+        }
+        if finestra.0.elapsed() >= Duration::from_secs(1) {
+            let v = json!({"ora": limiti::adesso(), "token_s": al_secondo(pezzi - finestra.1, finestra.0.elapsed())});
+            let _ = config::scrivi_intero(&file_velocita(), &v.to_string());
+            finestra = (Instant::now(), pezzi);
+        }
         if pezzi.is_multiple_of(20)
             && let Some(l) = loop_in(if nuovo.is_empty() { &pensiero } else { &testo })
         {
@@ -327,7 +358,10 @@ fn segui(
             None
         }
     });
-    Ok(Esito { testo, fermata, token: token.unwrap_or(pezzi), secondi: inizio.elapsed().as_secs_f64() })
+    // Quella misurata da llama.cpp, oppure i pezzi arrivati dopo il primo.
+    let misurata = primo.and_then(|p| al_secondo(pezzi - 1, ultimo.duration_since(p)));
+    let token_s = dichiarata.map(|v: f64| (v * 10.0).round() / 10.0).or(misurata);
+    Ok(Esito { testo, fermata, token: token.unwrap_or(pezzi), secondi: inizio.elapsed().as_secs_f64(), token_s })
 }
 
 /// Se la risposta contiene un solo blocco di codice, tiene solo quello.

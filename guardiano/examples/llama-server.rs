@@ -7,7 +7,8 @@ fn main() {
     let dopo = |n: &str| a.iter().position(|x| x == n).map(|i| a[i + 1].clone()).unwrap_or_default();
     let modello = dopo("-m");
     println!("argomenti: {}", a[1..].join(" "));
-    if modello.contains("rotto") {
+    let troppo = modello.contains("piccolo") && dopo("-c") == "32768";
+    if modello.contains("rotto") || troppo {
         eprintln!("errore: modello rotto");
         std::process::exit(1);
     }
@@ -18,7 +19,7 @@ fn main() {
         let (codice, testo) = if nato.elapsed() < Duration::from_millis(700) {
             (503, "{}".to_string())
         } else if r.method() == &Method::Post {
-            let pezzo = serde_json::json!({"choices": [{"delta": {"content": format!("sono {nome}")}, "finish_reason": "stop"}]});
+            let pezzo = serde_json::json!({"choices": [{"delta": {"content": format!("sono {nome}")}, "finish_reason": "stop"}], "timings": {"predicted_per_second": 50.0}});
             (200, format!("data: {pezzo}\n\ndata: [DONE]\n\n"))
         } else if r.url() == "/props" {
             (200, format!("{{\"default_generation_settings\":{{\"n_ctx\":{}}}}}", dopo("-c")))

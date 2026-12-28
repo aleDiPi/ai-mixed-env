@@ -67,7 +67,9 @@ pub struct Config {
     pub llama_server: String,
     pub modello_normale: String,
     pub modello_leggero: String,
-    pub ram_max_gb: f64,
+    /// Tetto di RAM di ogni modello.
+    pub ram_normale_gb: f64,
+    pub ram_leggero_gb: f64,
     pub spegni_dopo_min: u32,
     // Giochi e programmi grafici
     pub quando_grafica: QuandoGrafica,
@@ -116,7 +118,8 @@ impl Default for Config {
             llama_server: String::new(),
             modello_normale: String::new(),
             modello_leggero: String::new(),
-            ram_max_gb: 10.0,
+            ram_normale_gb: 4.0,
+            ram_leggero_gb: 4.0,
             spegni_dopo_min: 10,
             quando_grafica: QuandoGrafica::Leggero,
             attesa_cambio_min: 3,
@@ -167,7 +170,8 @@ impl Config {
         tra("gpu_temp_max", self.gpu_temp_max.into(), 0.0, 100.0)?;
         tra("gpu_hotspot_max", self.gpu_hotspot_max.into(), 0.0, 110.0)?;
         tra("margine_ripresa", self.margine_ripresa.into(), 0.0, 40.0)?;
-        tra("ram_max_gb", self.ram_max_gb, 1.0, 1024.0)?;
+        tra("ram_normale_gb", self.ram_normale_gb, 1.0, 1024.0)?;
+        tra("ram_leggero_gb", self.ram_leggero_gb, 1.0, 1024.0)?;
         tra("spegni_dopo_min", self.spegni_dopo_min.into(), 0.0, 1440.0)?;
         tra("attesa_cambio_min", self.attesa_cambio_min.into(), 0.0, 120.0)?;
         tra("vram_altri_max_mb", self.vram_altri_max_mb.into(), 0.0, 1_000_000.0)?;

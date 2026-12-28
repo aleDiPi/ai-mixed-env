@@ -10,12 +10,12 @@ fn file() -> std::path::PathBuf {
     config::cartella().join("registro.jsonl")
 }
 
-pub fn annota(strumento: &str, esito: &str, token: u64, secondi: f64) {
+pub fn annota(strumento: &str, esito: &str, token: u64, secondi: f64, token_s: Option<f64>) {
     let f = file();
     if fs::metadata(&f).is_ok_and(|m| m.len() > MASSIMO) {
         let _ = fs::rename(&f, f.with_extension("vecchio.jsonl"));
     }
-    let riga = json!({"ora": limiti::adesso(), "strumento": strumento, "esito": esito, "token": token, "secondi": (secondi * 10.0).round() / 10.0});
+    let riga = json!({"ora": limiti::adesso(), "strumento": strumento, "esito": esito, "token": token, "secondi": (secondi * 10.0).round() / 10.0, "token_s": token_s});
     if let Ok(mut f) = fs::File::options().create(true).append(true).open(f) {
         let _ = writeln!(f, "{riga}");
     }

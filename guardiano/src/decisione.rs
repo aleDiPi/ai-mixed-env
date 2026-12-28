@@ -87,7 +87,7 @@ pub fn grafica(c: &Config, l: &Letture) -> Vec<String> {
 }
 
 /// Prima di un lavoro si controlla anche il carico degli altri programmi.
-fn sofferenza(c: &Config, l: &Letture) -> Vec<String> {
+pub fn sofferenza(c: &Config, l: &Letture) -> Vec<String> {
     let mut m = pericoli(c, l, c.margine_ripresa);
     if c.cpu_carico_max > 0 && let Some(v) = l.cpu_carico && v >= c.cpu_carico_max {
         m.push(format!("CPU occupata al {v}%, soglia {}", c.cpu_carico_max));
