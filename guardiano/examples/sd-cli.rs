@@ -17,5 +17,5 @@ fn main() {
         print!("\r  |===>   | {i}/{passi} -   3.92s/it - ETA 00:58\x1b[K");
         std::io::stdout().flush().unwrap();
     }
-    std::fs::write(dopo("-o"), format!("{testo} {}x{} seme {}", dopo("-W"), dopo("-H"), dopo("-s"))).unwrap();
+    std::fs::write(dopo("-o"), format!("{testo} {}x{} seme {}{}", dopo("-W"), dopo("-H"), dopo("-s"), dopo("--sigmas"))).unwrap();
 }

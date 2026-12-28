@@ -184,6 +184,9 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  assert.match((await c.t('stato')).x,/puoi sceglierne uno con "modello": grande, principale; piccolo, leggero; Terzo\./);
  r=await c.t('rispondi',{compito:'x',modello:'terzo'});assert.match(r.x,/sono terzo[^]*, Terzo\]/);assert.match((await c.t('rispondi',{compito:'x',modello:'boh'})).x,/sconosciuto: boh\. Disponibili: grande, piccolo, Terzo/);
  d1=await chat(['x'],{modello:terzo});assert.equal(d1.modello,'Terzo');await q('/api/immagine',{descrizione:'x',larghezza:256,altezza:256,modello:disegno});d1=await esito();assert.equal(d1.errore,null);
+ // La sequenza dei passi arriva a sd-cli e non può contenere altre opzioni.
+ const conSequenza=s=>({...e,modelli:e.modelli.map(x=>x.file===disegno?{...x,passi:2,sequenza:s}:x)});for(const s of ['--llm','1.0, 0.5','a;b'])await assert.rejects(salvaC(conSequenza(s)),/sequenza/);
+ await salvaC(conSequenza('1.0,0.5,0.0'));await q('/api/immagine',{descrizione:'x',larghezza:256,altezza:256});d1=await esito();assert.equal(d1.errore,null);assert.match(await q('/api/immagine'),/1\.0,0\.5,0\.0$/);
  // Il ruolo fissato dall'utente vince sulla richiesta di Claude. Un file sparito non impedisce di cambiare il resto.
  await salvaC({...e,ruolo_locale:piccolo});assert.match((await c.t('rispondi',{compito:'x',modello:'terzo'})).x,/sono piccolo/);fs.rmSync(terzo);await salvaC({...e,modelli:e.modelli.map(x=>x.file===grande?{...x,nome:'Grande'}:x)});
  await salvaC({...e,modelli:e.modelli.filter(x=>x.tipo==='testo'&&x.file!==terzo),modello_immagini:''});assert.equal((await q('/api/stato')).azioni.immagine,false);assert.ok(fs.existsSync(disegno));
