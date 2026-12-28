@@ -65,7 +65,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Config {
-            indirizzo: "http://127.0.0.1:8080".into(),
+            indirizzo: "http://127.0.0.1:8091".into(),
             modello: String::new(),
             contesto: 8192,
             max_token: 2000,
@@ -184,7 +184,7 @@ pub fn prepara_bozze(c: &Config) -> Result<(), String> {
 
 /// Accetta solo indirizzi di questo PC e restituisce host e porta.
 pub fn indirizzo_locale(url: &str) -> Result<(String, u16), String> {
-    let errore = || format!("L'indirizzo deve essere su questo PC, per esempio http://127.0.0.1:8080, non {url}");
+    let errore = || format!("L'indirizzo deve essere su questo PC, per esempio http://127.0.0.1:8091, non {url}");
     let resto = url.strip_prefix("http://").ok_or_else(errore)?;
     let resto = resto.strip_suffix('/').unwrap_or(resto);
     let (host, porta) = resto.rsplit_once(':').ok_or_else(errore)?;

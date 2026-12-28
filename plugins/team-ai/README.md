@@ -13,7 +13,7 @@ Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppator
 
 ## Il Guardiano
 
-È un programma per Windows scritto in Rust, incluso nel plugin. Non serve installare altro, a parte llama-server in ascolto su `127.0.0.1:8080`.
+È un programma per Windows scritto in Rust, incluso nel plugin. Non serve installare altro, a parte llama-server in ascolto su `127.0.0.1:8091` (la porta si cambia nella plancia).
 
 - **Un compito alla volta**, anche tra sessioni diverse.
 - **Arresto automatico** in caso di testo ripetuto, tempo scaduto, silenzio, limite di token o PC sotto sforzo. In questi casi non salva nulla.

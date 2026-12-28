@@ -134,7 +134,8 @@ mod amd {
             let crea = *lib.get::<Crea>(b"ADL2_Main_Control_Create\0").ok()?;
             let quante = *lib.get::<Quante>(b"ADL2_Adapter_NumberOfAdapters_Get\0").ok()?;
             let interroga = *lib.get::<Interroga>(b"ADL2_New_QueryPMLogData_Get\0").ok()?;
-            let vram = lib.get::<Vram>(b"ADL2_Adapter_VRAMUsage_Get\0").ok().map(|f| *f);
+            // ADL2_Adapter_VRAMUsage_Get sulla RX 6800 dà valori più grandi della memoria installata.
+            let vram = lib.get::<Vram>(b"ADL2_Adapter_DedicatedVRAMUsage_Get\0").ok().map(|f| *f);
             let mut contesto = null_mut();
             if crea(alloca, 1, &mut contesto) != 0 {
                 return None;

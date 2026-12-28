@@ -36,12 +36,33 @@ fn poche_novita(coda: &str, minima: usize) -> Option<String> {
     (quota < minima).then(|| format!("solo il {quota}% del testo recente è nuovo"))
 }
 
+/// La stessa frase con un numero che cambia: "1. Ricontrollo il file. 2. Ricontrollo…".
+/// Vale solo per la prosa: nel codice le righe numerate sono normali.
+fn frase_numerata(coda: &str, volte: usize) -> Option<String> {
+    let mut testo = String::with_capacity(coda.len());
+    for c in coda.chars() {
+        if !c.is_ascii_digit() {
+            testo.push(c);
+        } else if !testo.ends_with('0') {
+            testo.push('0');
+        }
+    }
+    let righe: Vec<&str> = testo.split(['\n', '.']).map(str::trim).filter(|r| r.len() > 1).collect();
+    let ultima = righe.iter().rev().nth(1)?;
+    let uguali = righe.iter().rev().skip(1).take_while(|r| r == &ultima).count();
+    let prosa = ultima.split_whitespace().filter(|p| p.chars().all(char::is_alphabetic)).count() >= 4
+        && !ultima.contains(['=', '(', '{', '<', '|', ';', '"', '/', '_', '#', '[']);
+    (prosa && uguali >= volte * 2).then(|| format!("la stessa frase numerata è ripetuta {uguali} volte"))
+}
+
 pub fn trova(testo: &str, volte: u32, novita_minima: u32) -> Option<String> {
     let inizio = testo.char_indices().rev().nth(7999).map_or(0, |(i, _)| i);
     let coda = &testo[inizio..];
     let caratteri: Vec<char> = coda.chars().collect();
     let ultimi = &caratteri[caratteri.len().saturating_sub(6000)..];
-    coda_periodica(ultimi, volte as usize).or_else(|| poche_novita(coda, novita_minima as usize))
+    coda_periodica(ultimi, volte as usize)
+        .or_else(|| poche_novita(coda, novita_minima as usize))
+        .or_else(|| frase_numerata(coda, volte as usize))
 }
 
 #[cfg(test)]
@@ -54,6 +75,17 @@ mod prove {
         assert!(trova(&"è".repeat(500), 6, 30).is_some());
         let paragrafo: String = (0..120).map(|i| format!("parola{} ", i * 7919 % 997)).collect();
         assert!(trova(&paragrafo.repeat(5), 6, 30).is_some());
+    }
+
+    #[test]
+    fn riconosce_la_frase_numerata() {
+        for modello in ["N. Ricontrollo il file ancora una volta.\n", "Riga N: ricontrollo il file ancora una volta\n"] {
+            let t = |n| (1..=n).map(|i| modello.replace('N', &i.to_string())).collect::<String>();
+            assert!(trova(&t(20), 6, 30).is_some(), "{modello}");
+            assert!(trova(&t(8), 6, 30).is_none(), "{modello}");
+        }
+        let elenco: String = (0..40).map(|i| format!("{i}. Il passo numero {i} riguarda la parte {}\n", "abc".repeat(i))).collect();
+        assert!(trova(&elenco, 6, 30).is_none());
     }
 
     #[test]
