@@ -1,0 +1,237 @@
+//! Strumenti offerti a Claude: un messaggio JSON per riga su stdin e stdout.
+use crate::decisione::{self, Decisione, Scelta};
+use crate::modello::{self, Richiesta};
+use crate::{config, hardware, limiti, percorsi, plancia, registro};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::fs;
+use std::io::{BufRead, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+fn strumenti() -> Value {
+    let testo = |d: &str| json!({"type": "string", "description": d});
+    let mut comuni = json!({
+        "compito": testo("Un solo compito, con vincoli e formato della risposta"),
+        "contesto": testo("Interfaccia, tipi, test: tutto ciò che serve, completo"),
+        "ruolo": testo("Una frase, con linguaggio e versione"),
+        "file_contesto": {"type": "array", "items": {"type": "string"}, "description": "Percorsi completi letti dal programma, solo da cartelle consentite"},
+        "max_token": {"type": "integer", "minimum": 1},
+        "temperatura": {"type": "number", "minimum": 0, "maximum": 1.5},
+        "ragiona": {"type": "boolean", "description": "Attiva il ragionamento: più lento, predefinito no"},
+    });
+    let rispondi = json!({"type": "object", "properties": comuni, "required": ["compito"]});
+    comuni["file"] = testo("Percorso completo del file da creare");
+    comuni["sovrascrivi"] = json!({"type": "boolean", "description": "Predefinito no"});
+    json!([
+        {"name": "stato", "inputSchema": {"type": "object", "properties": {}},
+         "description": "Consiglia se usare cloud o modello locale, in base a hardware e limiti del piano. Dice anche quali cartelle sono consentite."},
+        {"name": "rispondi", "inputSchema": rispondi,
+         "description": "Affida un compito al modello locale e restituisce il testo. Per risposte brevi: riassunti, revisioni, conversioni."},
+        {"name": "genera_su_file", "inputSchema": {"type": "object", "properties": comuni, "required": ["compito", "file"]},
+         "description": "Affida al modello locale la scrittura di un file e lo salva in una cartella consentita, senza restituirne il contenuto. Leggi il file prima di eseguirlo."},
+        {"name": "apri_plancia", "inputSchema": {"type": "object", "properties": {}},
+         "description": "Apre sul PC dell'utente la pagina con lo stato e tutti i parametri. Solo se l'utente lo chiede."},
+    ])
+}
+
+fn consiglio(d: &Decisione) -> String {
+    let c = match d.scelta {
+        Scelta::Equilibrio => "EQUILIBRIO: usa le regole normali",
+        Scelta::Locale => "PREFERISCI LOCALE: affida al modello locale tutto ciò che può gestire",
+        Scelta::Cloud => "PREFERISCI CLOUD: non usare il modello locale",
+        Scelta::Aspetta => "ASPETTA: rimanda i compiti non urgenti e avvisa l'utente",
+    };
+    if d.motivi.is_empty() { format!("{c}.") } else { format!("{c}. Motivo: {}.", d.motivi.join("; ")) }
+}
+
+fn finestra(nome: &str, f: &Option<limiti::Finestra>) -> String {
+    match f {
+        Some(f) => {
+            let ora = limiti::adesso();
+            let min = f.azzeramento.saturating_sub(ora) / 60;
+            format!("{nome} {:.0}% (si azzera tra {}h{:02}, letto {} min fa)", f.percento, min / 60, min % 60, ora.saturating_sub(f.letto) / 60)
+        }
+        None => format!("{nome} sconosciuto"),
+    }
+}
+
+fn stato() -> Result<String, String> {
+    let c = config::leggi()?;
+    let in_uso = modello::prendi_turno()?.is_none();
+    let l = hardware::leggi_media();
+    let lim = limiti::leggi();
+    let mut d = decisione::decidi(&c, &l, &lim, in_uso);
+    let modello = match modello::pronto(&c) {
+        Ok((nome, n)) => {
+            let avviso = match n {
+                Some(n) if n < c.contesto.into() => format!(" ATTENZIONE: il server ha solo {n} token di contesto."),
+                _ => String::new(),
+            };
+            format!("Modello locale: {nome}, {}.{avviso}", if in_uso { "OCCUPATO" } else { "libero" })
+        }
+        Err(e) => {
+            d.senza_modello(&e);
+            format!("Modello locale: NON DISPONIBILE. {e}")
+        }
+    };
+    let v = |x: Option<u32>, u: &str| x.map_or("n.d.".into(), |x| format!("{x}{u}"));
+    Ok(format!(
+        "{}\n{modello}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta.\nPull request: {}.",
+        consiglio(&d),
+        v(l.gpu_temp, " °C"),
+        v(l.gpu_hotspot, " °C"),
+        v(l.gpu_carico, "%"),
+        v(l.cpu_carico, "%"),
+        l.ram_libera_gb.map_or("n.d.".into(), |x| format!("{x} GB")),
+        finestra("5 ore", &lim.cinque_ore),
+        finestra("settimana", &lim.settimana),
+        c.per_scrivere().join("; "),
+        c.per_leggere().join("; "),
+        c.contesto,
+        c.max_token,
+        match c.unione_pr {
+            config::UnionePr::Automatica => "unione automatica a main, quando i controlli sono superati",
+            config::UnionePr::Chiedi => "chiedi all'utente prima di unire a main",
+        },
+    ))
+}
+
+fn affida(nome: &str, argomenti: Value, annulla: &AtomicBool, avanza: impl FnMut(u64)) -> Result<String, String> {
+    let c = config::leggi()?;
+    let a: Richiesta = serde_json::from_value(argomenti).map_err(|e| format!("Argomenti non validi: {e}"))?;
+    if a.compito.trim().is_empty() {
+        return Err("Manca il compito.".into());
+    }
+    config::prepara_bozze(&c)?;
+    let file = if nome == "genera_su_file" {
+        let f = percorsi::verifica(a.file.as_deref().unwrap_or(""), &c.per_scrivere(), "la scrittura")?;
+        if f.exists() && !a.sovrascrivi {
+            return Err(format!("Il file esiste già: {}", percorsi::mostra(&f)));
+        }
+        Some(f)
+    } else {
+        None
+    };
+    let Some(_turno) = modello::aspetta_turno()? else {
+        return Err("OCCUPATO: il modello locale sta già lavorando. Affida il lavoro a Sonnet o riprova dopo.".into());
+    };
+    let d = decisione::decidi(&c, &hardware::leggi_media(), &limiti::leggi(), false);
+    if !d.permette_locale() {
+        return Err(consiglio(&d));
+    }
+    let r = modello::genera(&c, &a, annulla, avanza).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0))?;
+    let riepilogo = format!("{} token in {:.1} s", r.token, r.secondi);
+    if let Some(f) = r.fermata {
+        registro::annota(nome, f.tipo, r.token, r.secondi);
+        let inizio = r.testo.char_indices().rev().nth(299).map_or(0, |(i, _)| i);
+        let consiglio = match f.tipo {
+            "hardware" => "Passa il compito a Sonnet e lascia riposare il PC.",
+            "utente" => "L'utente vuole fermare il modello locale: passa il compito a Sonnet.",
+            _ => "Non chiedere di continuare: riparti con un compito più piccolo, oppure passalo a Sonnet dopo due tentativi.",
+        };
+        return Err(format!(
+            "FERMATO ({}): {}. {riepilogo}. Non è stato salvato nulla.\n{consiglio}\nUltimi caratteri:\n{}",
+            f.tipo, f.testo, &r.testo[inizio..]
+        ));
+    }
+    let Some(file) = file else {
+        registro::annota(nome, "riuscito", r.token, r.secondi);
+        return Ok(format!("{}\n\n[modello locale: {riepilogo}]", r.testo.trim()));
+    };
+    let Some(codice) = modello::solo_codice(&r.testo) else {
+        registro::annota(nome, "non salvato", r.token, r.secondi);
+        return Err(format!("NON SALVATO: la risposta contiene più blocchi di codice. Chiedi un solo file, senza spiegazioni. {riepilogo}."));
+    };
+    if let Some(p) = file.parent() {
+        fs::create_dir_all(p).map_err(|e| e.to_string())?;
+    }
+    // Ricontrolla: durante la generazione le cartelle possono essere cambiate.
+    let finale = percorsi::verifica(&percorsi::mostra(&file), &c.per_scrivere(), "la scrittura")?;
+    let mut o = fs::File::options();
+    o.write(true).create_new(!a.sovrascrivi).create(true).truncate(true);
+    o.open(&finale)
+        .and_then(|mut f| f.write_all(codice.as_bytes()))
+        .map_err(|e| format!("Non riesco a scrivere {}: {e}", percorsi::mostra(&finale)))?;
+    registro::annota(nome, "riuscito", r.token, r.secondi);
+    Ok(format!(
+        "Salvato {}: {} righe, {riepilogo}. È una bozza: leggila prima di eseguirla, poi prova i test.",
+        percorsi::mostra(&finale),
+        codice.lines().count()
+    ))
+}
+
+fn invia(mut m: Value) {
+    m["jsonrpc"] = json!("2.0");
+    let mut o = std::io::stdout().lock();
+    let _ = writeln!(o, "{m}");
+    let _ = o.flush();
+}
+
+pub fn avvia() {
+    let in_corso: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>> = Arc::default();
+    for riga in std::io::stdin().lock().lines() {
+        let Ok(riga) = riga else { break };
+        if riga.trim().is_empty() {
+            continue;
+        }
+        let Ok(m) = serde_json::from_str::<Value>(&riga) else {
+            invia(json!({"id": null, "error": {"code": -32700, "message": "JSON non valido"}}));
+            continue;
+        };
+        let (id, p) = (m["id"].clone(), m["params"].clone());
+        match m["method"].as_str().unwrap_or("") {
+            "notifications/cancelled" => {
+                if let Some(a) = in_corso.lock().unwrap().get(&p["requestId"].to_string()) {
+                    a.store(true, Ordering::Relaxed);
+                }
+            }
+            _ if id.is_null() => {}
+            "initialize" => invia(json!({"id": id, "result": {
+                "protocolVersion": p["protocolVersion"].as_str().unwrap_or("2025-06-18"),
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "guardiano", "version": env!("CARGO_PKG_VERSION")},
+            }})),
+            "ping" => invia(json!({"id": id, "result": {}})),
+            "tools/list" => invia(json!({"id": id, "result": {"tools": strumenti()}})),
+            "tools/call" => {
+                let annulla = Arc::new(AtomicBool::new(false));
+                in_corso.lock().unwrap().insert(id.to_string(), annulla.clone());
+                let in_corso = in_corso.clone();
+                std::thread::spawn(move || {
+                    let gettone = &p["_meta"]["progressToken"];
+                    let avanza = |n| {
+                        if !gettone.is_null() {
+                            invia(json!({"method": "notifications/progress", "params": {"progressToken": gettone, "progress": n}}));
+                        }
+                    };
+                    let argomenti = if p["arguments"].is_null() { json!({}) } else { p["arguments"].clone() };
+                    let r = match p["name"].as_str().unwrap_or("") {
+                        "stato" => stato(),
+                        "apri_plancia" => plancia::apri_a_parte(),
+                        n @ ("rispondi" | "genera_su_file") => affida(n, argomenti, &annulla, avanza),
+                        n => Err(format!("Strumento sconosciuto: {n}")),
+                    };
+                    in_corso.lock().unwrap().remove(&id.to_string());
+                    if !annulla.load(Ordering::Relaxed) {
+                        let errore = r.is_err();
+                        let testo = r.unwrap_or_else(|e| e);
+                        invia(json!({"id": id, "result": {"content": [{"type": "text", "text": testo}], "isError": errore}}));
+                    }
+                });
+            }
+            n => invia(json!({"id": id, "error": {"code": -32601, "message": format!("Metodo sconosciuto: {n}")}})),
+        }
+    }
+    // Claude ha chiuso la sessione: ferma la generazione.
+    for a in in_corso.lock().unwrap().values() {
+        a.store(true, Ordering::Relaxed);
+    }
+    for _ in 0..20 {
+        if in_corso.lock().unwrap().is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}

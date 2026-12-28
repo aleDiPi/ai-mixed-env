@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guardiano</title>
+<style>
+:root{color-scheme:light dark;--fondo:#eef0ec;--foglio:#fbfcf9;--testo:#1b211d;--tenue:#5d6860;--linea:#cfd6cf;--verde:#1f7a4d;--ambra:#a65f00;--rosso:#b3261e;--blu:#2457a6}
+@media(prefers-color-scheme:dark){:root{--fondo:#141815;--foglio:#1d231f;--testo:#e6ebe6;--tenue:#98a49b;--linea:#343d37;--verde:#5fc48f;--ambra:#e8a243;--rosso:#f2857c;--blu:#8bb4f5}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--testo);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:28px 20px 110px}
+h1{font-size:1rem;font-weight:600;margin:0 0 18px}
+h2{font-size:1.15rem;margin:40px 0 12px}
+.esito{border-left:8px solid var(--c,var(--verde));background:var(--foglio);padding:20px 24px}
+.esito strong{display:block;font-size:clamp(1.6rem,4vw,2.3rem);line-height:1.15;color:var(--c,var(--verde))}
+.esito p{margin:8px 0 0}
+.esito button{margin-top:14px}
+.misure{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--linea);border:1px solid var(--linea);margin-top:16px}
+.misure div{background:var(--foglio);padding:12px 14px}
+.misure span,.aiuto,small{color:var(--tenue);font-size:.875rem}
+.misure b{display:block;font-size:1.35rem;font-weight:600;font-variant-numeric:tabular-nums}
+.misure .oltre b{color:var(--rosso)}
+.gruppi{columns:2 400px;column-gap:20px}
+fieldset{border:1px solid var(--linea);background:var(--foglio);margin:0 0 20px;padding:8px 18px 16px;min-width:0;break-inside:avoid}
+legend{font-weight:600;padding:0 6px}
+.campo{display:grid;grid-template-columns:1fr 180px;gap:4px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--linea)}
+.campo:first-of-type{border-top:0}
+@media(max-width:640px){.misure{grid-template-columns:1fr 1fr}.campo{grid-template-columns:1fr 130px}}
+.campo.largo{grid-template-columns:1fr}
+.consiglio{grid-column:2;font-size:.875rem;line-height:1.35;color:var(--verde)}
+.campo.largo .consiglio{grid-column:1}
+.campo .aiuto{grid-column:1/-1}
+input,select,textarea,button{font:inherit;color:inherit}
+input,select,textarea{width:100%;padding:7px 9px;border:1px solid var(--tenue);border-radius:4px;background:var(--fondo)}
+textarea{min-height:72px;resize:vertical}
+:focus-visible{outline:3px solid var(--blu);outline-offset:1px}
+button{padding:9px 18px;border:1px solid var(--tenue);border-radius:4px;background:transparent;cursor:pointer}
+button.primo{background:var(--testo);color:var(--fondo);border-color:var(--testo);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+.barra{position:fixed;inset:auto 0 0;background:var(--foglio);border-top:1px solid var(--linea);padding:12px 20px}
+.barra div{max-width:1040px;margin:0 auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.barra output{flex:1;min-width:180px}
+.errore{color:var(--rosso)}
+.tabella{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:var(--foglio)}
+th,td{text-align:left;padding:8px 12px;border:1px solid var(--linea);white-space:nowrap}
+.mano{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+.mano label{width:150px}
+</style>
+</head>
+<body>
+<main>
+<h1>Guardiano</h1>
+<section class="esito" id="esito" aria-live="polite"><strong>Lettura in corso</strong><p></p><button type="button" id="ferma" hidden>Ferma Qwen</button></section>
+<div class="misure" id="misure"></div>
+<p><small id="dove"></small></p>
+
+<h2>Consumo del piano Claude</h2>
+<p class="aiuto">Si aggiorna da solo se usi Claude Code nel terminale con la barra di stato collegata. Altrimenti copia qui le percentuali che vedi in Claude.</p>
+<form class="mano" id="mano">
+<label>5 ore, %<input name="p5" type="number" min="0" max="100" step="any"></label>
+<label>si azzera tra ore<input name="o5" type="number" min="0" max="5" step="any"></label>
+<label>settimana, %<input name="p7" type="number" min="0" max="100" step="any"></label>
+<label>si azzera tra ore<input name="o7" type="number" min="0" max="168" step="any"></label>
+<button>Aggiorna consumo</button>
+</form>
+
+<h2>Parametri</h2>
+<form id="parametri" class="gruppi" novalidate></form>
+
+<h2>Ultimi compiti del modello locale</h2>
+<div class="tabella"><table><thead><tr><th>Ora<th>Tipo<th>Esito<th>Token<th>Secondi</tr></thead><tbody id="registro"></tbody></table></div>
+</main>
+<div class="barra"><div><output id="messaggio">Nessuna modifica.</output><button type="button" id="consigliati">Usa consigliati</button><button class="primo" id="salva" disabled>Salva parametri</button></div></div>
+<script>
+'use strict';
+const $=i=>document.getElementById(i), chiave=location.hash.slice(1);
+const GRUPPI=[
+['Chi lavora',[
+ ['preferenza','Preferenza',{automatico:'Automatica',locale:'Sempre locale',cloud:'Sempre cloud'},'Automatica tiene conto di hardware e consumo del piano. Sempre cloud ferma anche il compito in corso.'],
+ ['se_entrambi','Se sono entrambi al limite',{aspetta:'Aspetta',cloud:'Usa il cloud'},'Aspetta rimanda i compiti non urgenti e ti avvisa.'],
+ ['token_5_ore_max','Preferisci il locale oltre, 5 ore (%)',0,'0 disattiva il controllo.'],
+ ['token_settimana_max','Preferisci il locale oltre, settimana (%)',0,'0 disattiva il controllo.'],
+ ['token_esauriti','Considera il piano esaurito oltre (%)',0]]],
+['Pull request',[
+ ['unione_pr','Unione a main',{automatica:'Automatica',chiedi:'Chiedi a me'},'Automatica unisce solo a lavoro finito e con i test superati. Vale per tutti i progetti.']]],
+['Protezione del PC',[
+ ['gpu_temp_max','Temperatura GPU massima (°C)',0,'Oltre questa soglia il lavoro in corso si ferma. 0 disattiva.'],
+ ['gpu_hotspot_max','Punto più caldo della GPU, massimo (°C)',0],
+ ['margine_ripresa','Gradi sotto la soglia per ripartire',0],
+ ['gpu_carico_max','GPU occupata da altri programmi (%)',0,'Oltre questa soglia, per esempio durante un gioco, non parte.'],
+ ['cpu_carico_max','CPU occupata (%)',0],
+ ['ram_libera_min_gb','RAM libera minima (GB)',0],
+ ['vram_usata_max_mb','VRAM usata massima (MB)',0,'0 disattiva. Il modello stesso occupa gran parte della VRAM.']]],
+['Cartelle di Qwen',[
+ ['sottocartella','Cartella creata nel progetto aperto','','Vale quando gli elenchi qui sotto sono vuoti.'],
+ ['cartelle_scrittura','Può scrivere solo in',[],'Una cartella per riga, con il percorso completo. Vuoto usa la cartella del progetto.'],
+ ['cartelle_lettura','Può leggere solo da',[],'Una cartella per riga. Vuoto usa la cartella del progetto.']]],
+['Loop e tempi',[
+ ['loop_ripetizioni','Ferma dopo lo stesso blocco ripetuto (volte)',0],
+ ['loop_novita_minima','Testo nuovo minimo (%)',0,'Più è alto, più il controllo è severo.'],
+ ['secondi_massimi','Durata massima di un compito (s)',0],
+ ['secondi_senza_risposta','Silenzio massimo (s)',0]]],
+['Modello locale',[
+ ['indirizzo','Indirizzo di llama.cpp','','Solo su questo PC.'],
+ ['modello','Nome del modello','','Vuoto usa quello attivo.'],
+ ['contesto','Contesto totale (token)',0],
+ ['max_token','Risposta massima (token)',0],
+ ['temperatura','Temperatura',0,'Bassa per il codice, più alta per le idee.']]]];
+let base,consigli;
+async function api(via,dati){
+ const r=await fetch(via,{method:dati?'POST':'GET',headers:{'X-Guardiano':chiave},body:dati&&JSON.stringify(dati)});
+ if(!r.ok)throw new Error(await r.text());
+ return r.json();
+}
+function el(t,p={},...f){const e=Object.assign(document.createElement(t),p);e.append(...f);return e}
+function costruisci(){
+ for(const [titolo,campi] of GRUPPI){
+  const g=el('fieldset',{},el('legend',{textContent:titolo}));
+  for(const [nome,testo,tipo,aiuto] of campi){
+   let c;
+   if(Array.isArray(tipo))c=el('textarea',{spellcheck:false});
+   else if(typeof tipo==='object')c=el('select',{},...Object.entries(tipo).map(([v,t])=>el('option',{value:v,textContent:t})));
+   else c=el('input',typeof tipo==='number'?{type:'number',step:'any',min:0}:{type:'text',spellcheck:false});
+   c.id=c.name=nome;
+   const d=el('div',{className:'campo'+(typeof tipo==='string'||Array.isArray(tipo)?' largo':'')},el('label',{htmlFor:nome,textContent:testo}),c);
+   d.append(el('span',{className:'consiglio',id:nome+'-consiglio'}));
+   if(aiuto)d.append(el('span',{className:'aiuto',id:nome+'-aiuto',textContent:aiuto}));
+   c.setAttribute('aria-describedby',nome+'-consiglio'+(aiuto?` ${nome}-aiuto`:''));
+   g.append(d);
+  }
+  $('parametri').append(g);
+ }
+}
+function riempi(c){for(const [n,v] of Object.entries(c)){const e=$(n);if(e)e.value=Array.isArray(v)?v.join('\n'):v}}
+function consiglia(){
+ for(const [,campi] of GRUPPI)for(const [n,,tipo] of campi){
+  const {valore:v,motivo}=consigli[n],t=typeof tipo==='number'?v.toLocaleString('it-IT'):v.length?tipo[v]||v:'vuoto';
+  $(n+'-consiglio').replaceChildren('Consigliato: ',el('b',{textContent:t}),motivo?', '+motivo:' (predefinito)');
+ }
+}
+function raccogli(){
+ const c={...base};
+ for(const [,campi] of GRUPPI)for(const [n,t,tipo] of campi){
+  const v=$(n).value;
+  if(Array.isArray(tipo))c[n]=v.split('\n').map(x=>x.trim()).filter(Boolean);
+  else if(typeof tipo==='number'){if(v.trim()===''||!isFinite(v))throw new Error('Manca un numero in: '+t);c[n]=Number(v)}
+  else c[n]=v.trim();
+ }
+ return c;
+}
+function di(t,errore){$('messaggio').textContent=t;$('messaggio').className=errore?'errore':''}
+function modificato(){$('salva').disabled=false;di('Modifiche non salvate.')}
+const NOMI={equilibrio:['Equilibrio','var(--verde)','Ogni compito va a chi è più adatto.'],locale:['Preferisce il locale','var(--blu)',''],cloud:['Preferisce il cloud','var(--ambra)',''],aspetta:['In attesa','var(--rosso)','']};
+function misura(nome,v,unita,oltre){return el('div',{className:oltre?'oltre':''},el('span',{textContent:nome}),el('b',{textContent:v==null?'n.d.':v.toLocaleString('it-IT')+unita}))}
+function resta(f,ora){const m=Math.max(0,Math.round((f.azzeramento-ora)/60));return m>=1440?Math.round(m/1440)+' g':Math.floor(m/60)+' h '+m%60+' min'}
+async function aggiorna(){
+ try{
+  const s=await api('/api/stato'),h=s.hardware,c=base,[n,colore,testo]=NOMI[s.decisione.scelta],e=$('esito');
+  e.style.setProperty('--c',colore);
+  e.children[0].textContent=n;
+  e.children[1].textContent=[...s.decisione.motivi,testo.replace(/\.$/,''),s.modello.nome&&`Modello attivo: ${s.modello.nome}${s.modello.in_uso?', al lavoro':''}`].filter(Boolean).join('. ')+'.';
+  $('ferma').hidden=!s.modello.in_uso;
+  const o=(v,max)=>max>0&&v!=null&&v>=max, f5=s.limiti.cinque_ore,f7=s.limiti.settimana;
+  $('misure').replaceChildren(
+   misura('GPU',h.gpu_temp,' °C',o(h.gpu_temp,c.gpu_temp_max)),
+   misura('Punto più caldo',h.gpu_hotspot,' °C',o(h.gpu_hotspot,c.gpu_hotspot_max)),
+   misura('Carico GPU',h.gpu_carico,'%'),
+   misura('VRAM usata',h.vram_usata_mb==null?null:Math.round(h.vram_usata_mb/102.4)/10,(h.vram_totale_mb?' / '+Math.round(h.vram_totale_mb/1024):'')+' GB'),
+   misura('Carico CPU',h.cpu_carico,'%'),
+   misura('RAM libera',h.ram_libera_gb,' GB',h.ram_libera_gb<c.ram_libera_min_gb),
+   misura('Piano, 5 ore'+(f5?', azzera tra '+resta(f5,s.ora):''),f5&&Math.round(f5.percento),'%',f5&&o(f5.percento,c.token_5_ore_max)),
+   misura('Piano, settimana'+(f7?', azzera tra '+resta(f7,s.ora):''),f7&&Math.round(f7.percento),'%',f7&&o(f7.percento,c.token_settimana_max)));
+  $('dove').textContent='Qwen scrive in: '+s.scrive.join('; ')+'. Legge da: '+s.legge.join('; ')+'.';
+  $('registro').replaceChildren(...(s.registro.length?s.registro.map(r=>el('tr',{},...[new Date(r.ora*1000).toLocaleString('it-IT'),r.strumento,r.esito,r.token,r.secondi].map(x=>el('td',{textContent:x})))):[el('tr',{},el('td',{colSpan:5,textContent:'Ancora nessun compito.'}))]));
+ }catch(x){
+  $('esito').style.setProperty('--c','var(--rosso)');
+  $('esito').children[0].textContent='Plancia scollegata';
+  $('esito').children[1].textContent=x instanceof TypeError?'Il Guardiano è spento. Riapri la plancia.':x.message;
+ }
+ setTimeout(aggiorna,3000);
+}
+$('parametri').addEventListener('input',modificato);
+$('parametri').addEventListener('submit',e=>e.preventDefault());
+// Solo i numeri: cartelle, preferenze e indirizzo restano come li hai scelti.
+$('consigliati').onclick=()=>{for(const [,campi] of GRUPPI)for(const [n,,tipo] of campi)if(typeof tipo==='number')$(n).value=consigli[n].valore;modificato();di('Numeri consigliati caricati, non ancora salvati. Le altre scelte restano le tue.')};
+$('salva').onclick=async()=>{try{const c=raccogli();await api('/api/config',c);base=c;$('salva').disabled=true;di('Parametri salvati.')}catch(x){di(x.message,true)}};
+$('mano').onsubmit=async e=>{
+ e.preventDefault();const f=e.target,n=i=>f[i].value===''?null:Number(f[i].value);
+ try{await api('/api/limiti',{cinque_ore:{percento:n('p5'),ore:n('o5')},settimana:{percento:n('p7'),ore:n('o7')}});f.reset();di('Consumo aggiornato.')}catch(x){di(x.message,true)}
+};
+$('ferma').onclick=async()=>{try{const c={...base,preferenza:'cloud'};await api('/api/config',c);base=c;$('preferenza').value='cloud';di('Qwen si sta fermando. La preferenza ora è Sempre cloud.')}catch(x){di(x.message,true)}};
+costruisci();
+api('/api/config').then(r=>{base=r.config;consigli=r.consigli;riempi(base);consiglia();if(r.errore)di(r.errore+' Salva per ripristinare.',true),$('salva').disabled=false;aggiorna()}).catch(x=>{$('esito').children[0].textContent='Accesso negato';$('esito').children[1].textContent=x.message});
+</script>
+</body>
+</html>

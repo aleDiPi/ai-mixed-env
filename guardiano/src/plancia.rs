@@ -1,0 +1,160 @@
+//! Pagina di controllo, raggiungibile solo da questo PC.
+//! Ogni avvio crea una chiave nuova, presente solo nel link aperto nel browser:
+//! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
+use crate::config::{self, Config};
+use crate::limiti::{self, Finestra, Limiti};
+use crate::{consigli, decisione, hardware, modello, registro};
+use serde_json::{Value, json};
+use std::io::Read;
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+use std::time::Duration;
+use tiny_http::{Header, Method, Request, Response, Server};
+
+const PAGINA: &str = include_str!("plancia.html");
+/// La pagina si aggiorna ogni 3 secondi: se tace a lungo è stata chiusa.
+const CHIUDI_DOPO: Duration = Duration::from_secs(600);
+
+fn chiave() -> &'static str {
+    static K: OnceLock<String> = OnceLock::new();
+    K.get_or_init(|| {
+        let mut b = [0u8; 24];
+        getrandom::fill(&mut b).expect("il sistema non fornisce numeri casuali");
+        b.iter().map(|x| format!("{x:02x}")).collect()
+    })
+}
+
+/// Avvia la plancia come programma separato, che sopravvive alla sessione di Claude.
+pub fn apri_a_parte() -> Result<String, String> {
+    let io = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut c = Command::new(io);
+    c.arg("plancia").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    c.spawn().map_err(|e| format!("Non riesco ad aprire la plancia: {e}"))?;
+    Ok("La plancia si sta aprendo nel browser dell'utente.".into())
+}
+
+fn apri_browser(url: &str) {
+    if std::env::var_os("GUARDIANO_SENZA_BROWSER").is_some() {
+        return;
+    }
+    #[cfg(windows)]
+    let (p, a) = ("rundll32", vec!["url.dll,FileProtocolHandler", url]);
+    #[cfg(target_os = "macos")]
+    let (p, a) = ("open", vec![url]);
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let (p, a) = ("xdg-open", vec![url]);
+    let _ = Command::new(p).args(a).spawn();
+}
+
+pub fn avvia() -> Result<(), String> {
+    let s = Server::http("127.0.0.1:0").map_err(|e| format!("Non riesco ad aprire la plancia: {e}"))?;
+    let porta = s.server_addr().to_ip().ok_or("porta sconosciuta")?.port();
+    let url = format!("http://127.0.0.1:{porta}/#{}", chiave());
+    println!("Plancia aperta: {url}\nChiudi questa finestra per spegnerla.");
+    apri_browser(&url);
+    while let Ok(Some(r)) = s.recv_timeout(CHIUDI_DOPO) {
+        gestisci(r, porta);
+    }
+    Ok(())
+}
+
+fn testata(r: &Request, nome: &'static str) -> Option<String> {
+    r.headers().iter().find(|h| h.field.equiv(nome)).map(|h| h.value.to_string())
+}
+
+fn gestisci(mut r: Request, porta: u16) {
+    let host = format!("127.0.0.1:{porta}");
+    let via = r.url().to_string();
+    // Il controllo di Host blocca i siti che si fingono questo indirizzo.
+    let (codice, tipo, testo) = if testata(&r, "Host").as_deref() != Some(&host) {
+        (403, "text/plain", "Indirizzo non consentito".to_string())
+    } else if r.method() == &Method::Get && via == "/" {
+        (200, "text/html", PAGINA.to_string())
+    } else if testata(&r, "X-Guardiano").as_deref() != Some(chiave()) {
+        (403, "text/plain", "Chiave non valida: riapri la plancia".to_string())
+    } else {
+        let mut corpo = String::new();
+        let _ = r.as_reader().take(100_000).read_to_string(&mut corpo);
+        match api(r.method(), &via, &corpo) {
+            Ok(v) => (200, "application/json", v.to_string()),
+            Err(e) => (400, "text/plain", e),
+        }
+    };
+    let mut risposta = Response::from_string(testo).with_status_code(codice);
+    for (n, v) in [
+        ("Content-Type", format!("{tipo}; charset=utf-8")),
+        ("Cache-Control", "no-store".into()),
+        ("X-Content-Type-Options", "nosniff".into()),
+        ("Referrer-Policy", "no-referrer".into()),
+        ("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'".into()),
+    ] {
+        if let Ok(h) = Header::from_bytes(n, v) {
+            risposta.add_header(h);
+        }
+    }
+    let _ = r.respond(risposta);
+}
+
+fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
+    let leggi = || serde_json::from_str::<Value>(corpo).map_err(|e| format!("Dati non validi: {e}"));
+    match (metodo, via) {
+        (Method::Get, "/api/stato") => stato(),
+        (Method::Get, "/api/config") => {
+            // Un file rovinato non deve impedire di aprire la plancia e correggerlo.
+            let (c, errore) = match config::leggi() {
+                Ok(c) => (c, None),
+                Err(e) => (Config::default(), Some(e)),
+            };
+            Ok(json!({"config": c, "consigli": consigli::all_avvio(&c), "errore": errore}))
+        }
+        (Method::Post, "/api/config") => {
+            let c: Config = serde_json::from_value(leggi()?).map_err(|e| format!("Dati non validi: {e}"))?;
+            config::scrivi(&c)?;
+            Ok(json!({"ok": true}))
+        }
+        (Method::Post, "/api/limiti") => {
+            let v = leggi()?;
+            let ora = limiti::adesso();
+            let f = |nome: &str, massimo: f64| -> Result<Option<Finestra>, String> {
+                let Some(percento) = v[nome]["percento"].as_f64() else { return Ok(None) };
+                let ore = v[nome]["ore"].as_f64().unwrap_or(massimo);
+                if !(0.0..=100.0).contains(&percento) || !(0.0..=massimo).contains(&ore) {
+                    return Err(format!("Percentuale tra 0 e 100, ore tra 0 e {massimo}."));
+                }
+                Ok(Some(Finestra { percento, azzeramento: ora + (ore * 3600.0) as u64, letto: ora, fonte: "a mano".into() }))
+            };
+            let vecchi = limiti::leggi();
+            limiti::scrivi(&Limiti {
+                cinque_ore: f("cinque_ore", 5.0)?.or(vecchi.cinque_ore),
+                settimana: f("settimana", 168.0)?.or(vecchi.settimana),
+            })?;
+            Ok(json!({"ok": true}))
+        }
+        _ => Err("Richiesta sconosciuta".into()),
+    }
+}
+
+fn stato() -> Result<Value, String> {
+    let c = config::leggi()?;
+    let in_uso = modello::prendi_turno()?.is_none();
+    let l = hardware::leggi();
+    let lim = limiti::leggi();
+    let mut d = decisione::decidi(&c, &l, &lim, in_uso);
+    let modello = match modello::pronto(&c) {
+        Ok((nome, contesto)) => json!({"nome": nome, "contesto": contesto, "in_uso": in_uso}),
+        Err(e) => {
+            d.senza_modello(&e);
+            json!({"errore": e})
+        }
+    };
+    Ok(json!({
+        "decisione": d, "hardware": l, "limiti": lim, "modello": modello,
+        "scrive": c.per_scrivere(), "legge": c.per_leggere(),
+        "registro": registro::ultimi(12), "ora": limiti::adesso(),
+    }))
+}

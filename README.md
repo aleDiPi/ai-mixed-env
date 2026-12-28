@@ -2,11 +2,12 @@
 
 Un ambiente per usare Claude insieme a un modello locale. Claude pianifica, integra e scrive il codice complesso. Il modello locale scrive porzioni di codice piccole e indipendenti, sul proprio PC.
 
-**Stato: bozza 0.1.0.** Il programma è stato provato solo con un modello finto. Mancano ancora la prova con Qwen vero, la prova sul PC Windows di destinazione e quella del team su un lavoro reale.
+**Stato: bozza 0.2.0.** Il Guardiano è stato provato solo con un modello finto, su Windows e Linux. Mancano ancora la prova con Qwen vero, la lettura dei sensori su una scheda AMD reale e la prova del team su un lavoro reale.
 
 ## Che cosa contiene
 
-- [`plugins/team-ai`](plugins/team-ai): il plugin per Claude, con le regole del team, gli agenti e il collegamento al modello locale. Il suo [README](plugins/team-ai/README.md) spiega dove funziona e come si configura.
+- [`plugins/team-ai`](plugins/team-ai): il plugin per Claude, con le regole del team, gli agenti e la configurazione del Guardiano. Il suo [README](plugins/team-ai/README.md) spiega dove funziona e come si configura.
+- [`guardiano`](guardiano): il programma in Rust che collega Claude al modello locale e controlla loop, hardware e limiti del piano. Comprende la plancia per impostare i parametri.
 - [`prove`](prove): le prove automatiche del programma, con un modello finto.
 
 ## Il team
@@ -18,7 +19,7 @@ Un ambiente per usare Claude insieme a un modello locale. Claude pianifica, inte
 | Modello locale | Qwen | Moduli indipendenti e testi semplici, uno alla volta |
 | Revisore | Opus | Controllo indipendente delle modifiche importanti |
 
-Un programma ferma il modello locale se entra in un loop e gli permette di leggere e scrivere solo nelle cartelle scelte.
+Il Guardiano consiglia il cloud se il PC è sotto sforzo e il locale se il piano Claude sta finendo. Ferma il modello locale se entra in un loop e gli permette di leggere e scrivere solo nelle cartelle scelte.
 
 ## Installazione
 
@@ -29,12 +30,25 @@ In Claude Code:
 /plugin install team-ai@ai-mixed-env
 ```
 
-Per il modello locale servono anche [Node.js](https://nodejs.org) 18 o successivo e [llama.cpp](https://github.com/ggml-org/llama.cpp/releases). Modelli ed eseguibili non sono inclusi: vanno scaricati dai rispettivi autori.
+Il plugin pronto, con l'eseguibile per Windows, sta nel ramo `pacchetto`: GitHub lo costruisce e lo prova a ogni pull request, e lo pubblica quando viene unita.
+
+Per il modello locale serve anche [llama.cpp](https://github.com/ggml-org/llama.cpp/releases). Il programma e i modelli non sono inclusi: vanno scaricati dai rispettivi autori.
 
 Il server del modello deve ascoltare solo su `127.0.0.1`. Non va esposto su internet.
 
 ## Eseguire le prove
 
+Servono [Rust](https://rustup.rs) 1.89 o successivo e [Node.js](https://nodejs.org) 22, solo per le prove:
+
 ```
-node prove/prova.mjs
+cd guardiano
+cargo test --release
+cargo build --release
+node ../prove/prova.mjs target/release/guardiano
 ```
+
+Su Windows il file si chiama `guardiano.exe`.
+
+## Licenza
+
+[MIT](LICENSE)

@@ -1,0 +1,21 @@
+[package]
+name = "guardiano"
+version = "0.2.0"
+edition = "2024"
+description = "Collega Claude a un modello locale, controlla loop, hardware e limiti del piano"
+license = "MIT"
+publish = false
+
+[dependencies]
+getrandom = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+tiny_http = { version = "0.12", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+libloading = "0.9"
+
+[profile.release]
+strip = true
+lto = true

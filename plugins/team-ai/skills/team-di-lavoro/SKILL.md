@@ -25,13 +25,37 @@ Usa la prima riga che corrisponde:
 4. Richiede il contesto del progetto, ma il risultato atteso è chiaro: `sviluppatore`.
 5. Altrimenti dividilo finché ogni parte rientra in un caso precedente.
 
+Prima di assegnare un gruppo di lavori chiama `stato`, se c'è: può spostare la scelta verso il locale o verso il cloud. La skill `team-ai:delega-locale` spiega come seguirlo.
+
 ## Lavoro in parallelo
 
 - Metti in parallelo solo parti che non toccano gli stessi file e non dipendono l'una dall'altra.
 - Prima scrivi le interfacce comuni e fanne un commit. Indica quel commit in ogni incarico: lo sviluppatore parte da lì.
 - Ogni incarico contiene: obiettivo, commit di partenza, file modificabili, interfaccia, comando di verifica.
+- Ogni sviluppatore lavora sul ramo della propria copia. Il modello locale non usa rami: scrive solo nelle cartelle consentite.
 - Parti con 2 o 3 sviluppatori al massimo. Ognuno consuma token propri.
 - Usa i subagenti quando le parti compongono un unico risultato che integri subito. Proponi sessioni separate quando un lavoro è lungo, ha una propria pull request, riguarda un altro repository o richiede decisioni dell'utente lungo la strada.
+
+## Rami e pull request
+
+1. Non lavorare su `main`. Crea un ramo per ogni funzione importante e unisci lì i rami degli sviluppatori.
+2. Apri una sola pull request per funzione, a lavoro finito e provato in locale. Raggruppa le modifiche piccole. Ogni push su una pull request aperta può far ripartire le build, quindi raggruppa anche le correzioni.
+3. Unisci la pull request a `main` da solo solo se i controlli sono superati, il revisore non ha lasciato problemi che bloccano e il ramo non ha conflitti. Se il progetto non ha controlli automatici, valgono i test che hai eseguito tu.
+4. Se `stato` dice di chiedere prima di unire, o se lo chiedono l'utente o le istruzioni del progetto, fermati alla pull request pronta e chiedi.
+5. Se una protezione del repository o un permesso negato blocca l'unione, chiedi all'utente. Non aggirarli.
+
+In un progetto nuovo, avvia le build di GitHub solo per le pull request verso `main` e annulla quelle superate:
+
+```yaml
+on:
+  pull_request:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+```
+
+Se il progetto ha già i suoi workflow, proponi la modifica e aspetta la risposta. Controlla prima che nessuna pubblicazione dipenda dai push su `main`.
 
 ## Integrazione e verifica
 

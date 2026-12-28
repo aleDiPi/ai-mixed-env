@@ -1,7 +1,13 @@
 name: Prove
-on: [push, pull_request]
+# Solo per le pull request verso main: i push sugli altri rami non avviano nulla.
+on:
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: prove-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   prove:
     strategy:
@@ -9,10 +15,28 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: guardiano
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - run: cargo clippy --release --locked --all-targets -- -D warnings
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: Prove con un modello finto
+        run: node ../prove/prova.mjs "$PWD/target/release/guardiano${{ runner.os == 'Windows' && '.exe' || '' }}"
+      - name: Prepara il plugin
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p ../plugins/team-ai/server
+          cp target/release/guardiano.exe ../plugins/team-ai/server/
+          cp ../LICENSE ../plugins/team-ai/
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
         with:
-          node-version: 22
-      - run: node prove/prova.mjs
+          name: team-ai
+          path: plugins/team-ai/
+          include-hidden-files: true
+          if-no-files-found: error

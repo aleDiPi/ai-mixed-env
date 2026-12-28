@@ -9,7 +9,16 @@ Il modello locale regge un compito alla volta, con un contesto totale di circa 8
 
 ## Se il modello locale non c'è
 
-Chiama `stato` una volta all'inizio. Se lo strumento manca (chat, sessioni in cloud) o dice NON DISPONIBILE, non insistere: affida il compito a `team-ai:sviluppatore`, oppure svolgilo tu se non puoi avviare subagenti. Le regole sull'incarico e sul controllo valgono comunque. Dillo all'utente in una riga, senza chiedergli di installare nulla.
+Chiama `stato` all'inizio e prima di ogni nuovo gruppo di compiti: dice se conviene il modello locale o il cloud. Se lo strumento manca (chat, sessioni in cloud) o dice NON DISPONIBILE, non insistere: affida il compito a `team-ai:sviluppatore`, oppure svolgilo tu se non puoi avviare subagenti. Le regole sull'incarico e sul controllo valgono comunque. Dillo all'utente in una riga, senza chiedergli di installare nulla.
+
+## Che cosa fare del consiglio di `stato`
+
+- **EQUILIBRIO:** segui le regole qui sotto.
+- **PREFERISCI LOCALE:** il piano Claude sta finendo. Dividi di più il lavoro, così che più parti rispettino le tre condizioni, e avvia meno sviluppatori in parallelo. Le tre condizioni restano valide.
+- **PREFERISCI CLOUD:** il PC è sotto sforzo, il modello è spento o l'utente ha scelto così. Passa i compiti a Sonnet.
+- **ASPETTA:** nessuna delle due strade è libera. Rimanda ciò che non è urgente e dillo all'utente con il motivo e l'orario di azzeramento, se c'è.
+
+I parametri li decide l'utente nella plancia. Aprila con `apri_plancia` solo se lo chiede.
 
 ## Quando delegare
 
@@ -31,7 +40,7 @@ Una libreria o un microservizio più grandi si dividono in moduli. Progetta tu i
 - **`rispondi`** per risposte brevi: riassunti, revisioni, conversioni.
 - In entrambi, passa i file da leggere con `file_contesto` invece di copiarne il testo.
 
-Legge e scrive solo nelle cartelle scelte dall'utente. Se un percorso viene rifiutato, usa una cartella consentita oppure chiedi all'utente. Non modificare tu il file di configurazione per aggirare il blocco.
+Legge e scrive solo nelle cartelle indicate da `stato`. Se l'utente non ne ha scelte, il Guardiano crea la sottocartella `bozze` nel progetto aperto, esclusa da git. Se un percorso viene rifiutato, usa una cartella consentita oppure chiedi all'utente. Non modificare tu i parametri del Guardiano per aggirare il blocco.
 
 ## Come scrivere l'incarico
 
@@ -47,9 +56,10 @@ Esempio di compito:
 
 ## Se si ferma
 
-Il programma controlla il testo mentre viene generato e lo ferma in caso di loop, di limite superato o di silenzio. In quei casi non salva nulla.
+Il programma controlla il testo mentre viene generato e lo ferma in caso di loop, limite superato, silenzio, PC sotto sforzo o arresto chiesto dall'utente. In quei casi non salva nulla.
 
-- **FERMATO:** riparti da capo con un compito più piccolo o più preciso. Non chiedere di continuare.
+- **FERMATO (hardware)** o **FERMATO (utente):** passa il compito a Sonnet.
+- **FERMATO**, altri casi: riparti da capo con un compito più piccolo o più preciso. Non chiedere di continuare.
 - **OCCUPATO:** un'altra sessione lo sta usando. Passa il compito a Sonnet invece di aspettare.
 - Dopo due tentativi falliti sullo stesso compito, passalo a Sonnet.
 

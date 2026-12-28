@@ -1,0 +1,40 @@
+name: Pubblica il plugin
+# Quando una pull request viene unita, pubblica nel ramo "pacchetto" il plugin
+# già costruito e provato da prove.yml. Non compila di nuovo.
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+permissions:
+  contents: write
+  actions: read
+concurrency: pubblica
+jobs:
+  pubblica:
+    if: github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      COMMIT: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Scarica il plugin provato
+        run: |
+          id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow prove.yml --commit "$COMMIT" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          test -n "$id" || { echo "Nessuna prova riuscita per $COMMIT"; exit 1; }
+          gh run download "$id" -R "$GITHUB_REPOSITORY" -n team-ai -D plugin
+          test -s plugin/server/guardiano.exe
+      - name: Aggiorna il ramo pacchetto
+        run: |
+          gh auth setup-git
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          git clone --depth 1 --branch pacchetto "$url" ramo || { git init -b pacchetto ramo; git -C ramo remote add origin "$url"; }
+          cd ramo
+          git rm -rfq --ignore-unmatch .
+          cp -a ../plugin/. .
+          git add -A
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Plugin costruito da $COMMIT"
+          git push origin pacchetto
