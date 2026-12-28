@@ -266,6 +266,9 @@ pub fn lavora(
         }
         let Some(id) = leggi().prossimo(ora, manca).filter(|l| l.progetto == qui).cloned() else { continue };
         let (id, tipo) = (id.id, id.tipo);
+        if modello::prenotato() {
+            continue;
+        }
         let Ok(Some(_turno)) = modello::prendi_turno() else { continue };
         if let Err(motivo) = pronto(tipo) {
             let _ = modifica(|c, ora| c.cerca(id).filter(|l| l.stato == Stato::Attesa).map(|l| (l.nota, l.dopo) = (motivo, ora + RIPROVA)));

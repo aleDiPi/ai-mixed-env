@@ -2,7 +2,7 @@
 use crate::config::Config;
 use crate::decisione::{self, Decisione, Scelta};
 use crate::modello::{self, Richiesta};
-use crate::{coda, config, conteggio, hardware, icona, immagini, isolato, limiti, motore, percorsi, plancia, registro, ruoli};
+use crate::{coda, collegamento, config, conteggio, hardware, icona, immagini, isolato, limiti, motore, percorsi, plancia, registro, ruoli};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -160,6 +160,7 @@ fn affida(nome: &str, argomenti: Value, annulla: &AtomicBool, avanza: impl FnMut
 
 /// A turno preso: il PC e le scelte dell'utente permettono di usare il modello locale?
 fn adatto(c: &Config) -> Result<Decisione, String> {
+    motore::nessun_generatore()?;
     let mut l = hardware::leggi_media();
     motore::completa(&mut l, modello::pronto(c).is_ok());
     let d = decisione::decidi(c, &l, &limiti::leggi(), false);
@@ -188,10 +189,10 @@ fn genera(
     file: Option<PathBuf>,
     d: &Decisione,
     annulla: &AtomicBool,
-    avanza: impl FnMut(u64),
+    mut avanza: impl FnMut(u64),
 ) -> Result<String, String> {
-    let livello = motore::prepara(c, d.livello, annulla).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None))?;
-    let r = modello::genera(c, a, annulla, avanza).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None));
+    let livello = motore::prepara(c, d.livello, true, annulla).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None))?;
+    let r = modello::genera(c, a, annulla, |n, _| if n.is_multiple_of(100) { avanza(n) }).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None));
     motore::usato();
     let r = r?;
     conteggio::locale(&r.consumo);
@@ -263,6 +264,7 @@ pub fn avvia() {
     std::thread::spawn(motore::sorveglia);
     // Anche senza aprire la plancia, prima che Claude Code cancelli i registri vecchi.
     std::thread::spawn(conteggio::aggiorna);
+    std::thread::spawn(collegamento::aggiorna);
     if cfg!(windows) && std::env::var_os("GUARDIANO_SENZA_ICONA").is_none() {
         let _ = plancia::a_parte(&["icona", "--con-claude"]);
     }

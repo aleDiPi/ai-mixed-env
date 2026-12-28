@@ -25,7 +25,10 @@ fn main() {
         } else if troppo_lungo {
             (400, "exceeds the available context size".to_string())
         } else if r.method() == &Method::Post {
-            let pezzo = serde_json::json!({"choices": [{"delta": {"content": format!("sono {nome}")}, "finish_reason": "stop"}], "timings": {"predicted_per_second": 50.0}});
+            // Per provare la chat: quanti messaggi ha ricevuto.
+            let quanti = serde_json::from_str::<serde_json::Value>(&corpo).ok().and_then(|v| v["messages"].as_array().map(Vec::len));
+            let coda = if corpo.contains("QUANTI") { format!(", {} messaggi", quanti.unwrap_or(0)) } else { String::new() };
+            let pezzo = serde_json::json!({"choices": [{"delta": {"content": format!("sono {nome}{coda}")}, "finish_reason": "stop"}], "timings": {"predicted_per_second": 50.0}});
             (200, format!("data: {pezzo}\n\ndata: [DONE]\n\n"))
         } else if r.url() == "/props" {
             (200, format!("{{\"default_generation_settings\":{{\"n_ctx\":{}}}}}", dopo("-c")))

@@ -54,6 +54,7 @@ pub fn pronto(c: &Config) -> Result<(), String> {
     if c.preferenza == Preferenza::Cloud {
         return Err("hai scelto Sempre cloud".into());
     }
+    motore::nessun_generatore()?;
     let acceso = modello::pronto(c).is_ok();
     if acceso && motore::caricato().is_none() {
         return Err("è acceso un modello avviato da un altro programma".into());

@@ -170,6 +170,9 @@ mod sistema {
 }
 
 #[cfg(windows)]
+pub use sistema::powershell;
+
+#[cfg(windows)]
 mod sistema {
     use serde_json::Value;
     use std::os::windows::process::CommandExt;
@@ -195,7 +198,7 @@ $programma=if($pid_){ (Get-Process -Id $pid_ -ErrorAction SilentlyContinue).Path
 "#;
 
     /// Percorso chiesto a Windows, non alle variabili d'ambiente.
-    fn powershell() -> String {
+    pub fn powershell() -> String {
         let mut b = [0u16; 260];
         // SAFETY: la lunghezza passata è quella del buffer.
         let n = unsafe { GetSystemDirectoryW(b.as_mut_ptr(), b.len() as u32) } as usize;

@@ -10,8 +10,9 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--fondo);color:var(--testo);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
 main{max-width:1120px;margin:0 auto;padding:20px}
-header{display:flex;gap:12px;justify-content:space-between;align-items:center;margin-bottom:14px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}
 h1{font-size:1rem;font-weight:600;margin:0}
+header .comandi:last-child{margin-left:auto}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:transparent;border:1px solid var(--linea);border-radius:6px;padding:6px 14px}
 button:hover{background:var(--sopra)}
@@ -22,6 +23,23 @@ button:hover{background:var(--sopra)}
 .esito strong{font-size:1.75rem;line-height:1.2;font-weight:600;color:var(--c)}
 .esito p{margin:4px 0 0}
 .comandi{display:flex;gap:12px;flex-wrap:wrap}
+.usa{background:var(--verde);color:var(--fondo);border-color:var(--verde);font-weight:600}
+.usa:hover{background:#7ad6a5}
+.usa:disabled{opacity:.5;cursor:default}
+dialog.largo{width:min(800px,calc(100vw - 24px))}
+.messaggi{height:min(46vh,520px);overflow:auto;margin-top:14px;padding:4px 14px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
+.messaggio{margin:14px 0;overflow-wrap:anywhere}
+.messaggio>b{display:block;font-size:.875rem;font-weight:600;color:var(--verde)}
+.messaggio.mio>b{color:var(--blu)}
+.messaggio div{white-space:pre-wrap}
+.codice{position:relative;margin:8px 0}
+.codice pre{margin:0;padding:12px;overflow-x:auto;background:var(--sopra);border-radius:6px;font:.875rem/1.5 Consolas,monospace;white-space:pre}
+.codice button{position:absolute;top:6px;right:6px;padding:2px 10px;font-size:.8rem;background:var(--riquadro)}
+.scritto{display:block;width:100%;margin-top:12px;min-height:76px;resize:vertical;padding:10px 12px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
+.riga{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:12px}
+.riga select{min-width:0;max-width:100%;padding:6px 8px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
+.riga .fine{margin-left:auto;display:flex;gap:10px}
+.creata{display:block;max-width:100%;max-height:50vh;margin:14px auto 0;border-radius:6px}
 .scelta{display:flex;border:1px solid var(--linea);border-radius:6px;overflow:hidden}
 .scelta button{border:0;border-radius:0}
 .scelta button[aria-pressed=true]{background:var(--testo);color:var(--fondo);font-weight:600}
@@ -75,7 +93,7 @@ th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--linea
 </head>
 <body>
 <main>
-<header><h1>Guardiano</h1><div class="comandi"><button type="button" id="token">Token usati</button><button type="button" id="compiti">Ultimi compiti</button></div></header>
+<header><h1>Guardiano</h1><div class="comandi"><button type="button" class="usa" id="chat">Chatta con Qwen</button><button type="button" class="usa" id="crea">Crea immagine</button></div><div class="comandi"><button type="button" id="token">Token usati</button><button type="button" id="compiti">Ultimi compiti</button></div></header>
 <section class="esito" id="esito">
 <div aria-live="polite"><strong>Lettura in corso</strong><p></p></div>
 <div class="comandi"><button type="button" id="ferma" hidden>Ferma Qwen</button><div class="scelta" role="group" aria-label="Chi preferire" id="preferenza"></div></div>
@@ -94,6 +112,8 @@ const FIREWALL={attiva:'bloccato dal firewall',assente:'regola assente','da aggi
 const nomeModello=p=>p.split(/[\\/]/).pop().replace(/(-0+1-of-\d+)?\.(gguf|safetensors)$/i,'');
 // Il nome del file dice se al modello sono stati tolti i rifiuti.
 const libero=p=>/abliterat|uncensored|heretic/i.test(p)?', uncensored':'';
+// L'immagine in lavorazione, chiesta da Claude o da questa pagina.
+const disegnando=()=>stato.coda.find(x=>x.in_corso&&x.tipo==='immagine')||(stato.diretto.in_corso&&stato.diretto.immagine?stato.diretto:null);
 function resta(f){const m=Math.max(0,Math.round((f.azzeramento-stato.ora)/60));return m>=1440?Math.round(m/1440)+' giorni':m>=60?Math.floor(m/60)+' h '+m%60+' min':m+' min'}
 function piano(quale,nome,ore,soglia){return {
  nome,spiega:'Si aggiorna da solo con la barra di stato di Claude Code. Altrimenti copia qui i valori che vedi in Claude.',
@@ -109,7 +129,7 @@ const CASELLE=[
  leggi:()=>({v:h().gpu_carico,u:'%',max:100,limite:stato.modello.in_uso?0:config.gpu_carico_max,nota:stato.modello.in_uso?'Qwen al lavoro, limite sospeso':'limite '+(config.gpu_carico_max||'spento')}),
  campi:[perc('gpu_carico_max','Non avviare Qwen oltre',{a:SPENTO})]},
 {nome:'Memoria GPU usata',spiega:'Conta solo quella degli altri programmi: oltre il limite manca lo spazio per il modello principale.',
- leggi(){const a=stato.coda.some(x=>x.in_corso&&x.tipo==='immagine')?null:h().vram_altri_mb;return {v:h().vram_usata_mb==null?null:h().vram_usata_mb/1024,u:' GB',max:h().vram_totale_mb/1024||16,oltre:!stato.modello.in_uso&&config.vram_altri_max_mb>0&&a>=config.vram_altri_max_mb,nota:(a==null?'':`altri programmi ${num(a/1024)} GB, `)+'limite '+(config.vram_altri_max_mb?num(config.vram_altri_max_mb/1024)+' GB':'spento')}},
+ leggi(){const a=disegnando()?null:h().vram_altri_mb;return {v:h().vram_usata_mb==null?null:h().vram_usata_mb/1024,u:' GB',max:h().vram_totale_mb/1024||16,oltre:!stato.modello.in_uso&&config.vram_altri_max_mb>0&&a>=config.vram_altri_max_mb,nota:(a==null?'':`altri programmi ${num(a/1024)} GB, `)+'limite '+(config.vram_altri_max_mb?num(config.vram_altri_max_mb/1024)+' GB':'spento')}},
  campi:[{n:'vram_altri_max_mb',t:'Altri programmi, al massimo',u:'MB',min:0,max:()=>h().vram_totale_mb||16384,passo:128,a:SPENTO}]},
 {nome:'RAM libera',taratura:true,spiega:'Sotto il minimo si ferma anche il compito in corso.',
  leggi:()=>({v:h().ram_libera_gb,u:' GB',max:h().ram_totale_gb||32,limite:config.ram_libera_min_gb,sotto:true,nota:`su ${num(h().ram_totale_gb||0,0)} GB, minimo ${config.ram_libera_min_gb?num(config.ram_libera_min_gb)+' GB':'spento'}`}),
@@ -123,7 +143,7 @@ piano('settimana','Piano Claude, settimana',168,'token_settimana_max'),
  leggi:()=>({p:{leggero:config.modello_leggero?'Modello leggero':'Solo cloud',cloud:'Solo cloud'}[config.quando_grafica],nota:'se PC e piano sono al limite: '+{aspetta:'aspetta',cloud:'usa il cloud'}[config.se_entrambi]}),
  campi:[{n:'quando_grafica',t:'Con giochi e programmi grafici',s:{leggero:'Usa il modello leggero',cloud:'Usa solo il cloud'},a:'Li riconosce da schermo intero, carico e memoria della GPU. Senza un modello leggero usa il cloud.'},{n:'schermo_intero',t:'Riconosci i programmi a schermo intero',s:{true:'Sì',false:'No'},b:1,a:'Un video a schermo intero non conta.'},{n:'attesa_cambio_min',t:'Torna al modello principale dopo',u:'min',min:0,max:60},{n:'se_entrambi',t:'Se il PC è sotto sforzo e il piano sta finendo',s:{aspetta:'Aspetta e avvisa',cloud:'Usa il cloud'}},perc('token_esauriti','Considera il piano esaurito oltre',{a:'Oltre questa quota il cloud non viene più consigliato. '+SPENTO})]},
 {nome:'Qwen',spiega:'Il Guardiano lo avvia al primo compito e lo spegne quando non serve.',
- leggi(){const m=stato.modello,img=stato.coda.find(x=>x.in_corso&&x.tipo==='immagine'),nome=nomeModello,v=stato.token_s,u=stato.registro.find(r=>r.token_s)?.token_s,media=!v&&u?`. Ultimo compito ${num(u)} token/s`:'';return {p:stato.taratura.in_corso?'In prova':img?'Crea un\'immagine':m.errore?'Spento':v?num(v)+' token/s':m.riposo?'A riposo':m.in_uso?'Al lavoro':'Pronto',oltre:!!m.errore&&!img,nota:img?nomeModello(config.modello_immagini)+(img.nota?', '+img.nota:''):m.errore?'avvia llama.cpp o indica qui i file':(m.riposo?'parte da solo al primo compito':(m.livello==='leggero'?'leggero: ':'')+(p=>nome(p)+libero(p))(m.livello?config['modello_'+m.livello]:m.nome))+media}},
+ leggi(){const m=stato.modello,img=disegnando(),nome=nomeModello,v=stato.token_s,u=stato.registro.find(r=>r.token_s)?.token_s,media=!v&&u?`. Ultimo compito ${num(u)} token/s`:'';return {p:stato.taratura.in_corso?'In prova':img?'Crea un\'immagine':m.errore?'Spento':v?num(v)+' token/s':m.riposo?'A riposo':m.in_uso?'Al lavoro':'Pronto',oltre:!!m.errore&&!img,nota:img?nomeModello(config.modello_immagini)+(img.nota?', '+img.nota:''):m.errore?'avvia llama.cpp o indica qui i file':(m.riposo?'parte da solo al primo compito':(m.livello==='leggero'?'leggero: ':'')+(p=>nome(p)+libero(p))(m.livello?config['modello_'+m.livello]:m.nome))+media}},
  campi:[{n:'modello_normale',f:1,t:'Modello principale',a:'Percorso del file .gguf. Se è diviso in parti, indica la prima.'},{n:'modello_leggero',f:1,t:'Modello leggero, per quando giochi',a:'Percorso del file .gguf.'},{n:'llama_server',f:1,t:'Programma llama-server',a:'Se è vuoto, il Guardiano usa il server già acceso.'},{n:'spegni_dopo_min',t:'Spegni se non lavora da',u:'min',min:0,max:120,a:'0 lo lascia sempre acceso.'},
  {n:'contesto',x:1,t:'Contesto totale',u:'token',min:1024,max:32768,passo:1024},{n:'max_token',x:1,t:'Risposta massima',u:'token',min:100,max:8000,passo:100},{n:'temperatura',x:1,t:'Creatività',u:'',min:0,max:1.5,passo:.1,a:'Bassa per il codice, più alta per le idee.'},{n:'modello',x:1,t:'Nome del modello',a:'Serve solo con un server avviato da te. Vuoto usa quello attivo.'},{n:'indirizzo',x:1,t:'Indirizzo',a:'Accetta solo indirizzi di questo PC.'},
  {n:'programma_immagini',y:1,f:1,t:'Programma sd-cli',a:'Quello di stable-diffusion.cpp. Le immagini funzionano quando ci sono tutti e quattro i file.'},{n:'modello_immagini',y:1,f:1,t:'Modello per le immagini',a:'File .gguf o .safetensors.'},{n:'encoder_immagini',y:1,f:1,t:'Lettore delle descrizioni',a:'Il file chiamato text encoder.'},{n:'vae_immagini',y:1,f:1,t:'Decodificatore',a:'Il file chiamato vae.'},{n:'passi_immagini',y:1,t:'Passi per immagine',u:'',min:1,max:50,a:'Più passi, più tempo.'},{n:'ram_immagini_gb',y:1,t:'Tetto di RAM',u:'GB',min:1,max:24,passo:.5}]},
@@ -219,15 +239,15 @@ function taratura(){
  };
  aggiornaPopup=mostra;mostra();return nodo;
 }
-function apri(titolo,spiega,...f){$('titolo').textContent=titolo;$('corpo').replaceChildren(el('p',{className:'spiega',textContent:spiega}),...f.filter(Boolean));$('popup').open||$('popup').showModal();aggiornaPopup?.()}
-function apriCasella(c){aggiornaPopup=null;apri(c.nome,c.spiega,c.consumo&&consumo(c.consumo),c.firewall&&firewall(),...c.campi.filter(x=>!x.x&&!x.y).map(parametro),c.taratura&&taratura(),c.campi.some(x=>x.x)&&el('details',{},el('summary',{textContent:'Altre opzioni'}),...c.campi.filter(x=>x.x).map(parametro)),c.campi.some(x=>x.y)&&el('details',{},el('summary',{textContent:'Immagini'}),...c.campi.filter(x=>x.y).map(parametro)))}
+function apri(titolo,spiega,...f){$('popup').classList.remove('largo');$('titolo').textContent=titolo;$('corpo').replaceChildren(el('p',{className:'spiega',textContent:spiega}),...f.filter(Boolean));$('popup').open||$('popup').showModal();aggiornaPopup?.()}
+function apriCasella(c){aggiornaPopup=null;apri(c.nome,c.spiega,c.consumo&&consumo(c.consumo),c.firewall&&firewall(),c.nome==='Qwen'&&menuStart(),...c.campi.filter(x=>!x.x&&!x.y).map(parametro),c.taratura&&taratura(),c.campi.some(x=>x.x)&&el('details',{},el('summary',{textContent:'Altre opzioni'}),...c.campi.filter(x=>x.x).map(parametro)),c.campi.some(x=>x.y)&&el('details',{},el('summary',{textContent:'Immagini'}),...c.campi.filter(x=>x.y).map(parametro)))}
 const migliaia=v=>v.toLocaleString('it-IT',{useGrouping:'always'});
 async function leggiToken(){const g=new Date();g.setHours(0,0,0,0);const oggi=g/1000;g.setDate(g.getDate()-6);token=await api('/api/token',{oggi,settimana:g/1000});scrivi($('token'),token.cloud?`Scritti oggi: Claude ${migliaia(token.cloud.oggi.uscita)}, Qwen ${migliaia(token.locale.oggi.uscita)} token`:'Conteggio dei token in corso')}
 function apriToken(){
  const corpo=el('div'),VOCI=[['entrata','Letti, nuovi'],['cache_letta','Letti dalla cache'],['cache_scritta','Salvati nella cache'],['uscita','Scritti']];
  const blocco=(nome,t,voci)=>el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...[nome,'Oggi','7 giorni','Totale'].map(x=>el('th',{textContent:x})))),el('tbody',{},...voci.map(([v,n])=>el('tr',{},el('td',{textContent:n}),...['oggi','settimana','totale'].map(p=>el('td',{textContent:migliaia(t[p][v])})))))),t.dal&&el('p',{className:'sotto',textContent:'Totale dal '+new Date(t.dal*1000).toLocaleDateString('it-IT')+'.'}));
  aggiornaPopup=()=>{const c=token.cloud?blocco('Claude Code',token.cloud,VOCI):el('p',{className:'sotto',textContent:'Lettura dei registri di Claude Code in corso.'}),n=el('div',{},c,blocco('Qwen',token.locale,VOCI.filter(x=>x[0]!=='cache_scritta')));if(n.innerHTML!==corpo.innerHTML)corpo.replaceChildren(...n.childNodes)};
- apri('Token usati','Le righe non vanno sommate: un token preso dalla cache pesa molto meno di uno nuovo o scritto.',corpo,el('p',{className:'sotto',textContent:'Claude: solo Claude Code su questo PC. Restano fuori le chat sul web, i thread in cloud e gli altri computer. Qwen: solo i compiti affidati da Claude. Un token di Qwen non equivale a uno di Claude, quindi non è un risparmio.'}))}
+ apri('Token usati','Le righe non vanno sommate: un token preso dalla cache pesa molto meno di uno nuovo o scritto.',corpo,el('p',{className:'sotto',textContent:'Claude: solo Claude Code su questo PC. Restano fuori le chat sul web, i thread in cloud e gli altri computer. Qwen: i compiti affidati da Claude e la chat di questa pagina. Un token di Qwen non equivale a uno di Claude, quindi non è un risparmio.'}))}
 function inCoda(){
  const corpo=el('div');let prima;
  aggiornaPopup=()=>{const q=stato.coda,s=JSON.stringify(q);if(s===prima)return;prima=s;
@@ -236,7 +256,97 @@ function inCoda(){
 }
 function apriCompiti(){aggiornaPopup=null;
  const r=stato.registro;
- apri('Compiti in locale','Ne gira uno alla volta e le immagini passano avanti. '+(r.length?'Gli ultimi compiti finiti sono in fondo.':'Ancora nessun compito finito.'),inCoda(),r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token','Secondi','Token/s'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file',immagine:'immagine'}[x.strumento]||x.strumento,x.esito,x.token,num(x.secondi),x.token_s?num(x.token_s):''].map(t=>el('td',{textContent:t}))))))):'');
+ apri('Compiti in locale','Ne gira uno alla volta e le immagini passano avanti. '+(r.length?'Gli ultimi compiti finiti sono in fondo.':'Ancora nessun compito finito.'),inCoda(),r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token','Secondi','Token/s'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file',chat:'chat',immagine:'immagine'}[x.strumento]||x.strumento,x.esito,x.token,num(x.secondi),x.token_s?num(x.token_s):''].map(t=>el('td',{textContent:t}))))))):'');
+}
+
+// --- Uso diretto, senza Claude. La conversazione resta solo in questa pagina. ---
+let messaggi=[],numero=null,seguiti=null,foto='',ultimaDescrizione='';
+const chatta={bozza:'',modello:'',ragiona:false};
+// Segue la richiesta in corso, anche se la finestra è chiusa.
+async function segui(){
+ let d;try{d=await api('/api/diretto')}catch{return setTimeout(segui,2000)}
+ if(d.numero!==numero)return;
+ seguiti=d;
+ if(!d.immagine){
+  const r=messaggi.at(-1);r.testo=d.testo;r.nome=nomeModello(d.modello);r.nota=d.nota;r.errore=d.errore;
+  // Senza risposta la domanda torna nella casella, pronta da rimandare.
+  if(!d.in_corso&&!d.testo){messaggi.pop();const m=messaggi.pop();chatta.bozza=chatta.bozza||m.testo;chatta.errore=d.errore}
+ }else if(!d.in_corso&&!d.errore){
+  try{const r=await fetch('/api/immagine',{headers:{'X-Guardiano':chiave}});if(r.ok){URL.revokeObjectURL(foto);foto=URL.createObjectURL(await r.blob())}}catch{}
+ }
+ aggiornaDiretto?.();
+ if(d.in_corso)setTimeout(segui,300);
+}
+let aggiornaDiretto=null;
+const lavora=()=>!!seguiti?.in_corso;
+async function chiedi(via,dati){const r=await api(via,dati);numero=r.numero;seguiti={in_corso:true,immagine:via==='/api/immagine',nota:''};segui()}
+function testoRicco(t){
+ // I blocchi tra ``` diventano riquadri di codice; il resto è testo semplice, mai HTML.
+ return t.split(/^```/m).map((p,i)=>{
+  if(!(i%2))return p.trim()&&document.createTextNode(p.trim());
+  const codice=p.replace(/^[^\n]*\n?/,'').replace(/\n$/,''),b=el('button',{type:'button',textContent:'Copia',onclick:async()=>{try{await navigator.clipboard.writeText(codice);b.textContent='Copiato'}catch{b.textContent='Non riuscito'}setTimeout(()=>b.textContent='Copia',1500)}});
+  return el('div',{className:'codice'},el('pre',{textContent:codice}),b);
+ }).filter(Boolean);
+}
+function apriChat(){
+ aggiornaPopup=null;
+ const elenco=el('div',{className:'messaggi',tabIndex:0}),t=el('textarea',{className:'scritto',value:chatta.bozza,placeholder:'Scrivi a Qwen'}),esito=el('p',{className:'sotto errore',role:'status'});
+ elenco.setAttribute('aria-label','Conversazione');t.setAttribute('aria-label','Messaggio');
+ const m=el('select',{},el('option',{value:'',textContent:config.modello_normale?nomeModello(config.modello_normale):'Modello acceso'}),config.modello_leggero&&config.modello_normale?el('option',{value:'leggero',textContent:nomeModello(config.modello_leggero)+', leggero'}):null);
+ m.value=chatta.modello;m.onchange=()=>chatta.modello=m.value;m.setAttribute('aria-label','Modello');
+ const r=el('input',{type:'checkbox',checked:chatta.ragiona});r.onchange=()=>chatta.ragiona=r.checked;
+ const nuova=el('button',{type:'button',textContent:'Nuova chat'}),ferma=el('button',{type:'button',textContent:'Ferma'}),invia=el('button',{type:'button',className:'usa',textContent:'Invia'});
+ let mostrati=[];
+ aggiornaDiretto=()=>{
+  if(!elenco.isConnected&&mostrati.length)return;
+  const inFondo=elenco.scrollHeight-elenco.scrollTop-elenco.clientHeight<40;
+  // Si ridisegna solo ciò che cambia: la selezione del testo più vecchio resta.
+  messaggi.forEach((x,i)=>{
+   const s=JSON.stringify(x);if(mostrati[i]===s)return;mostrati[i]=s;
+   const n=el('div',{className:'messaggio'+(x.mio?' mio':'')},el('b',{textContent:x.mio?'Tu':x.nome||'Qwen'}),el('div',{},...testoRicco(x.testo)),x.nota?el('p',{className:'sotto',textContent:x.nota}):null,x.errore?el('p',{className:'sotto errore',textContent:x.errore}):null);
+   elenco.children[i]?elenco.children[i].replaceWith(n):elenco.append(n);
+  });
+  while(elenco.children.length>messaggi.length)elenco.lastChild.remove();
+  mostrati.length=messaggi.length;
+  if(inFondo)elenco.scrollTop=elenco.scrollHeight;
+  if(chatta.errore){esito.textContent=chatta.errore;chatta.errore='';t.value=chatta.bozza}
+  ferma.hidden=!(lavora()&&!seguiti.immagine);invia.hidden=!ferma.hidden;invia.disabled=lavora();nuova.disabled=lavora()||!messaggi.length;
+ };
+ t.oninput=()=>chatta.bozza=t.value;
+ const manda=async()=>{
+  const testo=t.value.trim();if(!testo||lavora())return;
+  esito.textContent='';messaggi.push({mio:true,testo},{mio:false,testo:'',nota:'In attesa.'});
+  try{await chiedi('/api/chat',{messaggi:messaggi.slice(0,-1).map(x=>({mio:x.mio,testo:x.testo})),leggero:m.value==='leggero',ragiona:r.checked});t.value=chatta.bozza=''}
+  catch(x){messaggi.splice(-2);esito.textContent=x.message}
+  aggiornaDiretto();elenco.scrollTop=elenco.scrollHeight;
+ };
+ t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();manda()}};
+ invia.onclick=manda;ferma.onclick=()=>api('/api/ferma',{}).catch(()=>{});nuova.onclick=()=>{messaggi=[];esito.textContent='';aggiornaDiretto();t.focus()};
+ apri('Chatta con Qwen','Risponde solo da questo PC, senza internet. La conversazione non viene salvata: sparisce quando chiudi la pagina.',elenco,t,el('div',{className:'riga'},m,el('label',{},r,' Ragiona prima, più lento'),el('div',{className:'fine'},nuova,ferma,invia)),esito);
+ $('popup').classList.add('largo');aggiornaDiretto();elenco.scrollTop=elenco.scrollHeight;t.focus();
+}
+const FORMATI={'1024x1024':'Quadrata','1024x640':'Orizzontale','640x1024':'Verticale','512x512':'Piccola, più veloce'};
+function apriCrea(){
+ aggiornaPopup=null;
+ const t=el('textarea',{className:'scritto',value:ultimaDescrizione,placeholder:'Soggetto, stile, luce, colori, inquadratura'}),f=el('select',{},...Object.entries(FORMATI).map(([v,n])=>el('option',{value:v,textContent:n}))),esito=el('p',{className:'sotto',role:'status'}),img=el('img',{className:'creata',alt:'Immagine creata'});
+ t.setAttribute('aria-label','Descrizione');f.setAttribute('aria-label','Formato');f.value=apriCrea.formato||'1024x1024';f.onchange=()=>apriCrea.formato=f.value;
+ const crea=el('button',{type:'button',className:'usa',textContent:'Crea'}),ferma=el('button',{type:'button',textContent:'Ferma'}),cartella=el('button',{type:'button',textContent:'Apri la cartella',onclick:()=>api('/api/apri_immagini',{}).catch(x=>scrivi(esito,x.message))});
+ aggiornaDiretto=()=>{
+  const mia=seguiti?.immagine;
+  ferma.hidden=!(lavora()&&mia);crea.hidden=!ferma.hidden;crea.disabled=lavora();cartella.hidden=!foto;
+  if(foto&&img.src!==foto)img.src=foto;img.hidden=!foto;
+  if(mia){esito.className='sotto'+(seguiti.errore?' errore':'');scrivi(esito,seguiti.errore||(seguiti.in_corso?'In lavorazione'+(seguiti.nota?': '+seguiti.nota:'')+'. Può servire più di un minuto.':'Fatto. Premi di nuovo Crea per avere una versione diversa.'))}
+ };
+ t.oninput=()=>ultimaDescrizione=t.value;
+ crea.onclick=async()=>{const [larghezza,altezza]=f.value.split('x').map(Number);try{await chiedi('/api/immagine',{descrizione:t.value,larghezza,altezza});aggiornaDiretto()}catch(x){esito.className='sotto errore';esito.textContent=x.message}};
+ ferma.onclick=()=>api('/api/ferma',{}).catch(()=>{});
+ apri('Crea immagine','Una descrizione lunga e precisa, meglio se in inglese. Le scritte grandi riescono, quelle piccole no.',t,el('div',{className:'riga'},f,el('div',{className:'fine'},cartella,ferma,crea)),esito,img);
+ $('popup').classList.add('largo');aggiornaDiretto();t.focus();
+}
+function menuStart(){
+ if(!stato.windows||stato.collegamento)return null;
+ const n=el('p',{className:'sotto',role:'status'}),b=el('button',{type:'button',textContent:'Aggiungi',onclick:async()=>{b.disabled=true;try{await api('/api/collegamento',{});b.hidden=true;scrivi(n,'Fatto: cerca Guardiano nel menu Start.')}catch(x){b.disabled=false;n.className='sotto errore';scrivi(n,x.message)}}});
+ return el('div',{className:'parametro'},el('label',{textContent:'Guardiano nel menu Start'}),el('div',{className:'scatola'},el('span',{style:'flex:1',textContent:'Per aprirlo anche senza Claude'}),b),n);
 }
 
 // Chiusa la pagina, si spegne anche il programma che la serve.
@@ -271,6 +381,8 @@ for(const [v,t] of [['automatico','Automatico'],['locale','Sempre locale'],['clo
 $('ferma').onclick=()=>preferisci('cloud');
 $('ferma').title='Ferma il compito e passa a Sempre cloud';
 $('token').onclick=()=>token&&apriToken();
+$('chat').onclick=()=>stato&&apriChat();
+$('crea').onclick=()=>stato&&apriCrea();
 $('compiti').onclick=()=>stato&&apriCompiti();
 $('chiudi').onclick=()=>$('popup').close();
 $('popup').onclick=e=>{if(e.target===$('popup')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}};

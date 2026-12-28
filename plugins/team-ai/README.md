@@ -46,6 +46,17 @@ In locale gira un solo compito alla volta, di testo o di immagini. Il Regista me
 
 In alto a destra la plancia mostra quanti compiti sono in coda. Con un clic vedi perché aspettano e puoi toglierli. Il testo delle richieste resta sul PC solo finché il compito non finisce.
 
+## Uso diretto, senza Claude
+
+In alto nella plancia ci sono due pulsanti:
+
+- **Chatta con Qwen:** scegli il modello e scrivi. La conversazione resta solo nella pagina e sparisce quando la chiudi.
+- **Crea immagine:** scrivi la descrizione e scegli il formato. L'immagine appare nella pagina e resta in `.guardiano/immagini`, nella tua cartella utente.
+
+Valgono gli stessi limiti dei compiti di Claude. Se il modello è occupato aspetti la fine del compito in corso, poi passi davanti alla coda. Con **Sempre cloud** Qwen resta spento anche per te. Il diario registra solo ora, durata ed esito.
+
+Per aprire il Guardiano senza Claude, premi **Aggiungi** alla voce **Guardiano nel menu Start**, nella casella **Qwen**. Se nessuna sessione di Claude è aperta, Qwen si spegne quando chiudi la pagina.
+
 ## Immagini
 
 Servono `sd-cli` di [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/releases) e tre file: modello, text encoder e vae. I percorsi si indicano nella casella **Qwen**, alla voce **Immagini**. Provato con FLUX 3 klein: controlla la sua licenza prima di un uso commerciale.

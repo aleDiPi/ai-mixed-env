@@ -237,14 +237,24 @@ fn livello_adatto(voluto: Livello, ultima_grafica: u64, ora: u64, attesa_min: u3
     if voluto == Livello::Normale && recente && leggero_pronto { Livello::Leggero } else { voluto }
 }
 
+/// A turno preso: un generatore di immagini aperto da un altro programma riempirebbe la scheda video.
+pub fn nessun_generatore() -> Result<(), String> {
+    let mut s = System::new().map_err(|e| e.to_string())?;
+    s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    let aperto = s.processes().values().any(|p| {
+        p.name().to_string_lossy().to_lowercase().starts_with("sd-cli") && !matches!(p.status(), ProcessStatus::Zombie | ProcessStatus::Dead)
+    });
+    if aperto { Err("Un altro programma sta creando un'immagine".into()) } else { Ok(()) }
+}
+
 /// Da chiamare col turno preso: prepara il modello giusto per il prossimo compito.
-pub fn prepara(c: &Config, voluto: Livello, annulla: &AtomicBool) -> Result<Option<Livello>, String> {
+pub fn prepara(c: &Config, voluto: Livello, per_grafica: bool, annulla: &AtomicBool) -> Result<Option<Livello>, String> {
     if !gestito(c) {
         return Ok(None);
     }
     let mut m = leggi();
     let ora = limiti::adesso();
-    if voluto == Livello::Leggero {
+    if voluto == Livello::Leggero && per_grafica {
         m.ultima_grafica = ora;
     }
     let livello = livello_adatto(voluto, m.ultima_grafica, ora, c.attesa_cambio_min, decisione::usa_leggero(c));

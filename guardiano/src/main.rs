@@ -1,8 +1,10 @@
 mod coda;
+mod collegamento;
 mod config;
 mod consigli;
 mod conteggio;
 mod decisione;
+mod diretto;
 mod firewall;
 mod hardware;
 mod icona;
@@ -21,9 +23,12 @@ mod taratura;
 
 use std::io::Read;
 
-const AIUTO: &str = "Uso: guardiano [icona | plancia | firewall | mcp | barra | ruoli | taratura]
+const AIUTO: &str = "Uso: guardiano [apri | icona | plancia | collegamento | firewall | mcp | barra | ruoli | taratura]
   icona    mostra l'icona vicino all'orologio e apre la plancia (predefinito)
   plancia  apre la pagina di controllo
+  apri     come plancia, ma lascia libera questa finestra
+  collegamento
+           mette il Guardiano nel menu Start, per usarlo senza Claude
   firewall [aggiungi | togli | mostra]
            verifica la regola che toglie internet a Qwen, la aggiunge, la toglie
            o mostra i comandi senza eseguirli
@@ -74,6 +79,8 @@ fn main() {
             println!("Regola del firewall: {}. {}", testo("stato"), testo("testo"));
             riferisci(if v["errore"].is_null() { Ok(()) } else { Err(testo("errore")) });
         }
+        Some("apri") => riferisci(plancia::apri_a_parte().map(drop)),
+        Some("collegamento") => riferisci(collegamento::crea(false)),
         Some("plancia") => riferisci(plancia::avvia()),
         Some("icona") => riferisci(icona::avvia(std::env::args().any(|a| a == "--con-claude"))),
         // Doppio clic: i due programmi restano aperti senza finestra nera.

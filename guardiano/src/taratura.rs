@@ -144,7 +144,7 @@ impl Prova<'_> {
     }
 
     fn genera(&self, c: &Config, riempi: bool) -> Result<Esito, String> {
-        let e = modello::genera(c, &richiesta(c.contesto, riempi), self.annulla, |_| ())?;
+        let e = modello::genera(c, &richiesta(c.contesto, riempi), self.annulla, |_, _| ())?;
         match &e.fermata {
             // La risposta è tagliata di proposito; un testo ripetitivo dà comunque la velocità.
             Some(f) if !["tagliato", "loop", "vuoto"].contains(&f.tipo) => Err(format!("Prova fermata: {}.", f.testo)),
