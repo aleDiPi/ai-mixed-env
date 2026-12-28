@@ -13,6 +13,8 @@ description: "Divide un lavoro di programmazione tra Regista (Opus), sviluppator
 
 **Revisore: subagente `team-ai:revisore`, Opus, contesto pulito.** Controlla le modifiche importanti e non modifica nulla.
 
+Se `stato` indica un modello per un ruolo, è una scelta dell'utente: rispettala. Se dice "a tua scelta", usa il modello previsto qui sopra e passane un altro con il parametro `model` solo quando il compito lo giustifica: Haiku per modifiche ripetitive, Opus per parti difficili.
+
 Se qui non puoi avviare subagenti, per esempio in una chat, svolgi tu i ruoli uno dopo l'altro: piano, interfacce, scrittura, poi una rilettura critica separata.
 
 ## A chi va il lavoro

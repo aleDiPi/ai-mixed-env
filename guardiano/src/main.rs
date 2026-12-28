@@ -13,17 +13,19 @@ mod percorsi;
 mod plancia;
 mod registro;
 mod ripetizioni;
+mod ruoli;
 
 use std::io::Read;
 
-const AIUTO: &str = "Uso: guardiano [icona | plancia | firewall | mcp | barra]
+const AIUTO: &str = "Uso: guardiano [icona | plancia | firewall | mcp | barra | ruoli]
   icona    mostra l'icona vicino all'orologio e apre la plancia (predefinito)
   plancia  apre la pagina di controllo
   firewall [aggiungi | togli | mostra]
            verifica la regola che toglie internet a Qwen, la aggiunge, la toglie
            o mostra i comandi senza eseguirli
   mcp      collega Claude al modello locale
-  barra    riceve i limiti del piano dalla barra di stato di Claude Code";
+  barra    riceve i limiti del piano dalla barra di stato di Claude Code
+  ruoli    applica agli agenti il modello scelto nella plancia";
 
 /// Claude Code invia i dati della sessione e mostra la riga stampata qui.
 fn barra() {
@@ -50,6 +52,7 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("mcp") => mcp::avvia(),
         Some("barra") => barra(),
+        Some("ruoli") => ruoli::applica(),
         Some("firewall") if std::env::args().nth(2).as_deref() == Some("mostra") => {
             riferisci(firewall::mostra().map(|c| println!("{c}")));
         }

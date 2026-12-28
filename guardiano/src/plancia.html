@@ -96,6 +96,7 @@ function piano(quale,nome,ore,soglia){return {
  nome,spiega:'Si aggiorna da solo con la barra di stato di Claude Code. Altrimenti copia qui i valori che vedi in Claude.',
  leggi(){const f=stato.limiti[quale];return f?{v:f.percento,u:'%',max:100,limite:config[soglia],nota:`preferisce il locale da ${config[soglia]}%, si azzera tra ${resta(f)}`}:{v:null,nota:'dato mancante, inseriscilo qui'}},
  consumo:{quale,ore},campi:[perc(soglia,'Preferisci il locale oltre',{a:SPENTO})]}}
+const CLAUDE={automatico:'Automatico',haiku:'Haiku',sonnet:'Sonnet',opus:'Opus',fable:'Fable'};
 // Ogni casella mostra un valore e, aperta, i parametri che lo riguardano.
 const CASELLE=[
 {nome:'Temperatura GPU',spiega:'Oltre il limite si ferma anche il compito in corso.',
@@ -122,15 +123,16 @@ piano('settimana','Piano Claude, settimana',168,'token_settimana_max'),
  leggi(){const m=stato.modello,nome=p=>p.split(/[\\/]/).pop().replace(/(-0+1-of-\d+)?\.gguf$/i,'');return {p:m.errore?'Spento':m.riposo?'A riposo':m.in_uso?'Al lavoro':'Pronto',oltre:!!m.errore,nota:m.errore?'avvia llama.cpp o indica qui i file':m.riposo?'parte da solo al primo compito':(m.livello==='leggero'?'leggero: ':'')+(m.livello?nome(config['modello_'+m.livello]):nome(m.nome))}},
  campi:[{n:'modello_normale',f:1,t:'Modello principale',a:'Percorso del file .gguf. Se è diviso in parti, indica la prima.'},{n:'modello_leggero',f:1,t:'Modello leggero, per quando giochi',a:'Percorso del file .gguf.'},{n:'llama_server',f:1,t:'Programma llama-server',a:'Se è vuoto, il Guardiano usa il server già acceso.'},{n:'spegni_dopo_min',t:'Spegni se non lavora da',u:'min',min:0,max:120,a:'0 lo lascia sempre acceso.'},
  {n:'contesto',x:1,t:'Contesto totale',u:'token',min:1024,max:32768,passo:1024},{n:'max_token',x:1,t:'Risposta massima',u:'token',min:100,max:8000,passo:100},{n:'temperatura',x:1,t:'Creatività',u:'',min:0,max:1.5,passo:.1,a:'Bassa per il codice, più alta per le idee.'},{n:'modello',x:1,t:'Nome del modello',a:'Serve solo con un server avviato da te. Vuoto usa quello attivo.'},{n:'indirizzo',x:1,t:'Indirizzo',a:'Accetta solo indirizzi di questo PC.'}]},
+{nome:'Team',spiega:'Il modello di ogni ruolo. Con Automatico sceglie il Regista, compito per compito.',
+ leggi(){const s=[['ruolo_regista','Regista'],['ruolo_sviluppatore','sviluppatori'],['ruolo_revisore','revisore']].filter(([n])=>config[n]!=='automatico').map(([n,t])=>`${t} ${CLAUDE[config[n]]}`);if(config.ruolo_locale!=='automatico')s.push('Qwen leggero');return {p:s.length?s.length===1?'1 modello scelto da te':s.length+' modelli scelti da te':'Modelli automatici',nota:(s.length?s.join(', ')+'. ':'')+{automatica:'Unisce le pull request da solo',chiedi:'Chiede prima di unire le pull request'}[config.unione_pr]}},
+ campi:[{n:'ruolo_regista',t:'Regista',s:CLAUDE,a:'Qui è solo un promemoria: il Regista usa il modello della sessione, che cambi in Claude con /model.'},{n:'ruolo_sviluppatore',t:'Sviluppatori',s:CLAUDE,a:'In automatico partono da Sonnet.'},{n:'ruolo_revisore',t:'Revisore',s:CLAUDE,a:'In automatico parte da Opus.'},{n:'ruolo_locale',t:'Modello locale',s:{automatico:'Automatico',leggero:'Sempre il leggero'},a:'In automatico usa il principale, e il leggero mentre giochi. I file si scelgono nella casella Qwen. Per le immagini non c\'è ancora un modello.'},
+ {n:'unione_pr',t:'Unione delle pull request a main',s:{automatica:'Automatica',chiedi:'Chiedi prima a me'},a:'Una per ogni funzione importante, a lavoro finito e con i test superati.'}]},
 {nome:'Loop e tempi',spiega:'Quando fermare un compito che non porta a nulla.',
  leggi:()=>{const f=stato.registro.filter(r=>r.esito==='loop').length;return {p:f?f===1?'1 loop fermato':`${f} loop fermati`:'Nessun loop',nota:`negli ultimi ${stato.registro.length} compiti, al massimo ${config.secondi_massimi} s ciascuno`}},
  campi:[{n:'loop_ripetizioni',t:'Ferma lo stesso blocco ripetuto',u:'volte',min:3,max:50},perc('loop_novita_minima','Ferma se il testo nuovo è meno del',{max:80,a:'Più è alto, più il controllo è severo.'}),{n:'secondi_massimi',t:'Durata massima di un compito',u:'s',min:30,max:1800,passo:30},{n:'secondi_senza_risposta',t:'Silenzio massimo',u:'s',min:10,max:600,passo:10}]},
 {nome:'Accessi di Qwen',spiega:'Le sole cartelle che può leggere e scrivere, e il blocco di internet per il suo programma.',firewall:true,
  leggi:()=>({p:config.cartelle_scrittura.length?config.cartelle_scrittura.length+' scelte da te':config.sottocartella,oltre:['spento','da aggiornare'].includes(stato.firewall?.stato),nota:'internet: '+(FIREWALL[stato.firewall?.stato]||'verifica in corso')}),
- campi:[{n:'sottocartella',t:'Cartella creata nel progetto aperto',a:'Vale quando gli elenchi qui sotto sono vuoti.'},{n:'cartelle_scrittura',t:'Può scrivere solo in',l:1,a:'Una cartella per riga, con il percorso completo.'},{n:'cartelle_lettura',t:'Può leggere solo da',l:1,a:'Una cartella per riga, con il percorso completo.'}]},
-{nome:'Pull request',spiega:'Una per ogni funzione importante, a lavoro finito. Vale per tutti i progetti.',
- leggi:()=>({p:{automatica:'Unione automatica',chiedi:'Chiede a te'}[config.unione_pr],nota:'solo con i test superati'}),
- campi:[{n:'unione_pr',t:'Unione a main',s:{automatica:'Automatica',chiedi:'Chiedi prima a me'}}]}];
+ campi:[{n:'sottocartella',t:'Cartella creata nel progetto aperto',a:'Vale quando gli elenchi qui sotto sono vuoti.'},{n:'cartelle_scrittura',t:'Può scrivere solo in',l:1,a:'Una cartella per riga, con il percorso completo.'},{n:'cartelle_lettura',t:'Può leggere solo da',l:1,a:'Una cartella per riga, con il percorso completo.'}]}];
 
 async function api(via,dati){
  const r=await fetch(via,{method:dati?'POST':'GET',headers:{'X-Guardiano':chiave},body:dati&&JSON.stringify(dati)});

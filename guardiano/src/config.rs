@@ -26,6 +26,24 @@ pub enum QuandoGrafica {
     Cloud,
 }
 
+/// Modello di Claude per un ruolo del team. Con Automatico sceglie il Regista.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ModelloClaude {
+    Automatico,
+    Haiku,
+    Sonnet,
+    Opus,
+    Fable,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RuoloLocale {
+    Automatico,
+    Leggero,
+}
+
 /// Chi unisce a `main` le pull request pronte.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -55,6 +73,11 @@ pub struct Config {
     pub quando_grafica: QuandoGrafica,
     pub attesa_cambio_min: u32,
     pub schermo_intero: bool,
+    // Modello per ruolo
+    pub ruolo_regista: ModelloClaude,
+    pub ruolo_sviluppatore: ModelloClaude,
+    pub ruolo_revisore: ModelloClaude,
+    pub ruolo_locale: RuoloLocale,
     // Loop
     pub loop_ripetizioni: u32,
     pub loop_novita_minima: u32,
@@ -98,6 +121,10 @@ impl Default for Config {
             quando_grafica: QuandoGrafica::Leggero,
             attesa_cambio_min: 3,
             schermo_intero: true,
+            ruolo_regista: ModelloClaude::Automatico,
+            ruolo_sviluppatore: ModelloClaude::Automatico,
+            ruolo_revisore: ModelloClaude::Automatico,
+            ruolo_locale: RuoloLocale::Automatico,
             loop_ripetizioni: 6,
             loop_novita_minima: 30,
             sottocartella: "bozze".into(),

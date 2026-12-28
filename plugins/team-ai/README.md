@@ -38,6 +38,17 @@ Il modello cambia solo tra un compito e l'altro. Se il principale è fermo in me
 
 Se non indichi i percorsi, il Guardiano usa il server già in ascolto su `127.0.0.1:8091` e non lo avvia né lo ferma. Lo stesso vale per un server che hai acceso tu. Il tetto di RAM vale solo per i modelli avviati dal Guardiano.
 
+## Modelli per ruolo
+
+La casella **Team** della plancia permette di fissare il modello di ogni ruolo. Con **Automatico** decide il Regista.
+
+| Ruolo | Che cosa fa la scelta |
+| --- | --- |
+| Sviluppatori e revisore | Viene applicata a ogni avvio dell'agente, anche se il Regista ne chiede un altro. |
+| Modello locale | Può restare sempre sul leggero. |
+| Regista | È un promemoria: usa il modello della sessione, che si cambia con `/model`. |
+| Immagini | Non ancora disponibile. |
+
 ## Togliere internet al programma di Qwen
 
 Il Guardiano può aggiungere al firewall di Windows una regola che blocca `llama-server.exe`, in entrata e in uscita. Il collegamento con Claude resta attivo, perché avviene dentro il PC.

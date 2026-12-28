@@ -1,0 +1,13 @@
+{
+  "description": "Applica agli agenti del team il modello scelto nella plancia del Guardiano",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Agent",
+        "hooks": [
+          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/server/guardiano.exe", "args": ["ruoli"], "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

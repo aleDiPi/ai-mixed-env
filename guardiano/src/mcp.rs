@@ -1,7 +1,7 @@
 //! Strumenti offerti a Claude: un messaggio JSON per riga su stdin e stdout.
 use crate::decisione::{self, Decisione, Scelta};
 use crate::modello::{self, Richiesta};
-use crate::{config, hardware, icona, isolato, limiti, motore, percorsi, plancia, registro};
+use crate::{config, hardware, icona, isolato, limiti, motore, percorsi, plancia, registro, ruoli};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -87,7 +87,7 @@ fn stato() -> Result<String, String> {
     };
     let v = |x: Option<u32>, u: &str| x.map_or("n.d.".into(), |x| format!("{x}{u}"));
     Ok(format!(
-        "{}\n{modello}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta.\nPull request: {}.",
+        "{}\n{modello}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta.\nPull request: {}.\n{}",
         consiglio(&d),
         if d.livello == decisione::Livello::Leggero {
             " LIVELLO LEGGERO: affida solo testi e codice semplice, il resto a Sonnet."
@@ -109,6 +109,7 @@ fn stato() -> Result<String, String> {
             config::UnionePr::Automatica => "unione automatica a main, quando i controlli sono superati",
             config::UnionePr::Chiedi => "chiedi all'utente prima di unire a main",
         },
+        ruoli::riepilogo(&c),
     ))
 }
 
