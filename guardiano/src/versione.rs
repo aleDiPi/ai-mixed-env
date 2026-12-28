@@ -1,6 +1,6 @@
 //! Versione in uso e versione installata. Claude Code scarica gli aggiornamenti in una cartella
 //! nuova, ma le sessioni già aperte continuano con il programma di prima.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const QUESTA: &str = env!("CARGO_PKG_VERSION");
 
@@ -41,18 +41,38 @@ pub fn pubblicata() -> Option<String> {
     dal_marketplace(&std::env::current_exe().ok()?)
 }
 
-/// Da `plugins/cache/<marketplace>/<plugin>/<versione>/server/guardiano.exe`.
-fn dal_marketplace(programma: &Path) -> Option<String> {
+/// Cartella dei plugin, marketplace e plugin,
+/// da `plugins/cache/<marketplace>/<plugin>/<versione>/server/guardiano.exe`.
+fn posto(programma: &Path) -> Option<(PathBuf, String, String)> {
+    let nome = |p: &Path| p.file_name()?.to_str().map(String::from);
     let plugin = programma.ancestors().nth(3)?;
     let marketplace = plugin.parent()?;
-    let plugins = marketplace.ancestors().nth(2)?;
-    let file = plugins
-        .join("marketplaces")
-        .join(marketplace.file_name()?)
-        .join("plugins")
-        .join(plugin.file_name()?)
-        .join(".claude-plugin")
-        .join("plugin.json");
+    let cache = marketplace.parent()?;
+    numeri(&nome(programma.ancestors().nth(2)?)?)?;
+    (nome(cache)? == "cache").then_some(())?;
+    Some((cache.parent()?.into(), nome(marketplace)?, nome(plugin)?))
+}
+
+/// Come lo chiama Claude Code: `plugin@marketplace`. Manca se il programma non è installato come plugin.
+pub fn nome_del_plugin() -> Option<String> {
+    let (_, marketplace, plugin) = posto(&std::env::current_exe().ok()?)?;
+    Some(format!("{plugin}@{marketplace}"))
+}
+
+/// L'utente ha acceso in Claude Code gli aggiornamenti automatici di questo marketplace?
+pub fn automatici() -> bool {
+    std::env::current_exe().is_ok_and(|p| accesi(&p) == Some(true))
+}
+
+fn accesi(programma: &Path) -> Option<bool> {
+    let (plugins, marketplace, _) = posto(programma)?;
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(plugins.join("known_marketplaces.json")).ok()?).ok()?;
+    v[marketplace]["autoUpdate"].as_bool()
+}
+
+fn dal_marketplace(programma: &Path) -> Option<String> {
+    let (plugins, marketplace, plugin) = posto(programma)?;
+    let file = plugins.join("marketplaces").join(marketplace).join("plugins").join(plugin).join(".claude-plugin").join("plugin.json");
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
     v["version"].as_str().filter(|v| numeri(v).is_some()).map(String::from)
 }
@@ -81,6 +101,15 @@ mod prove {
         assert_eq!(dal_marketplace(&exe).as_deref(), Some("0.5.0"));
         std::fs::write(m.join("plugin.json"), r#"{"version": "<b>"}"#).unwrap();
         assert_eq!(dal_marketplace(&exe), None);
+        // Gli aggiornamenti automatici valgono solo se accesi per questo marketplace.
+        assert_eq!(accesi(&exe), None);
+        for (testo, atteso) in [(r#"{"mio": {"autoUpdate": true}}"#, Some(true)), (r#"{"altro": {"autoUpdate": true}, "mio": {}}"#, None)] {
+            std::fs::write(d.join("known_marketplaces.json"), testo).unwrap();
+            assert_eq!(accesi(&exe), atteso);
+        }
+        let (_, marketplace, plugin) = posto(&exe).unwrap();
+        assert_eq!((marketplace.as_str(), plugin.as_str()), ("mio", "team"));
+        assert!(posto(Path::new("/progetto/guardiano/target/release/g")).is_none());
         std::fs::remove_dir_all(&d).unwrap();
     }
 

@@ -333,14 +333,22 @@ function inCoda(){
  aggiornaPopup();return corpo;
 }
 function piuNuova(a,b){if(!a)return false;const x=a.split('.'),y=b.split('.');for(let i=0;i<3;i++)if(+x[i]!==+y[i])return +x[i]>+y[i];return false}
-function apriVersione(){aggiornaPopup=null;
- const {versione:usata,versione_nuova:pronta,versione_pubblicata:uscita}=stato,installata=pronta||usata;
- const che=pronta?'La versione nuova è già sul PC. Apri una nuova sessione di Claude, poi chiudi questa pagina e riaprila dall\'icona.'
-  :piuNuova(uscita,usata)?'È uscita una versione nuova. Se gli aggiornamenti automatici sono accesi la scarica Claude Code; altrimenti aggiorna il plugin da lì.'
-  :uscita?'Stai usando la versione più recente che Claude Code conosce.':'Non trovo la copia del marketplace, quindi non so se c\'è una versione più recente.';
- const riga=(t,v)=>el('div',{className:'scatola modello'},el('span',{textContent:t}),el('b',{textContent:v}));
- apri('Versione',che,riga('In uso in questa pagina',usata),riga('Installata sul PC',installata),riga('Pubblicata',uscita||'non nota'),
-  el('p',{className:'sotto',textContent:'Il Guardiano non si collega a internet: la versione pubblicata è quella dell\'ultimo controllo di Claude Code.'}))}
+function apriVersione(){
+ const corpo=el('div'),riga=(t,v)=>el('div',{className:'scatola modello'},el('span',{textContent:t}),el('b',{textContent:v}));let prima,rifiuto='';
+ const aggiornaOra=async()=>{rifiuto='';try{await api('/api/aggiorna',{});stato.aggiornamenti.in_corso=true}catch(x){rifiuto=x.message}mostra()};
+ const mostra=()=>{
+  const {versione:usata,versione_nuova:pronta,versione_pubblicata:uscita,aggiornamenti:g}=stato,errore=rifiuto||g.errore,chiave=JSON.stringify([pronta,uscita,g,rifiuto]);
+  if(chiave===prima)return;prima=chiave;
+  const che=pronta?'La versione nuova è già sul PC. Apri una nuova sessione di Claude, poi chiudi questa pagina e riaprila dall\'icona.'
+   :piuNuova(uscita,usata)?'È uscita una versione nuova.'
+   :uscita?'Stai usando la versione più recente che Claude Code conosce.':'Non trovo la copia del marketplace, quindi non so se c\'è una versione più recente.';
+  const quando=g.chiesto?`Ultimo controllo: ${new Date(g.chiesto*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}. `:'';
+  corpo.replaceChildren(el('p',{className:'spiega',textContent:che}),riga('In uso in questa pagina',usata),riga('Installata sul PC',pronta||usata),riga('Pubblicata',uscita||'non nota'),
+   ...g.possibili?[el('div',{className:'scatola modello'},el('span',{textContent:g.in_corso?'Claude Code sta controllando':g.automatici?'Controllo automatico ogni 6 ore':'Controllo automatico spento'}),el('button',{type:'button',textContent:'Aggiorna ora',disabled:g.in_corso,onclick:aggiornaOra}))]:[],
+   ...errore?[el('p',{className:'sotto errore',textContent:errore})]:[],
+   el('p',{className:'sotto',textContent:quando+'Gli aggiornamenti li scarica Claude Code: il Guardiano glielo chiede e non si collega a internet.'}));
+ };
+ aggiornaPopup=mostra;apri('Versione','',corpo)}
 function apriCompiti(){aggiornaPopup=null;
  const r=stato.registro;
  apri('Compiti in locale','Ne gira uno alla volta e le immagini passano avanti. '+(r.length?'Gli ultimi compiti finiti sono in fondo.':'Ancora nessun compito finito.'),inCoda(),r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token','Secondi','Token/s'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file',chat:'chat',immagine:'immagine'}[x.strumento]||x.strumento,x.esito,x.token,num(x.secondi),x.token_s?num(x.token_s):''].map(t=>el('td',{textContent:t}))))))):'');

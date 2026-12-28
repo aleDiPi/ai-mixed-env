@@ -172,9 +172,14 @@ fn nell_app(d: &Path, livelli: u8, trovati: &mut Vec<(SystemTime, PathBuf)>) {
 
 /// Chiede a Claude Code il consumo, come farebbe l'utente scrivendo /usage.
 fn chiedi() -> Result<String, String> {
-    let mut c = Command::new(claude().ok_or("Claude Code non trovato su questo PC")?);
     // safe-mode non carica i plugin: il Guardiano non richiama sé stesso.
-    c.args(["-p", "/usage", "--safe-mode", "--no-session-persistence"]).current_dir(config::cartella()).env("TZ", "UTC");
+    esegui_claude(&["-p", "/usage", "--safe-mode", "--no-session-persistence"], 60)
+}
+
+/// Esegue Claude Code senza finestra e restituisce ciò che scrive.
+pub fn esegui_claude(argomenti: &[&str], secondi: u64) -> Result<String, String> {
+    let mut c = Command::new(claude().ok_or("Claude Code non trovato su questo PC")?);
+    c.args(argomenti).current_dir(config::cartella()).env("TZ", "UTC");
     for (n, _) in std::env::vars_os() {
         let t = n.to_string_lossy().to_uppercase();
         if t == "CLAUDECODE" || t.starts_with("ANTHROPIC_") || t.starts_with("CLAUDE_CODE_") && t != "CLAUDE_CODE_GIT_BASH_PATH" {
@@ -197,10 +202,10 @@ fn chiedi() -> Result<String, String> {
     });
     let inizio = Instant::now();
     while p.try_wait().map_err(|e| e.to_string())?.is_none() {
-        if inizio.elapsed() > Duration::from_secs(60) {
+        if inizio.elapsed() > Duration::from_secs(secondi) {
             let _ = p.kill();
             let _ = p.wait();
-            return Err("Claude Code non ha risposto entro un minuto".into());
+            return Err(format!("Claude Code non ha risposto entro {secondi} secondi"));
         }
         std::thread::sleep(Duration::from_millis(200));
     }

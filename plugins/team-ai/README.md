@@ -1,6 +1,6 @@
 # Team AI
 
-Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.5.1.
+Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.5.2.
 
 ## Che cosa funziona dove
 
@@ -151,7 +151,11 @@ Il Guardiano non si collega a internet, quindi gli aggiornamenti li scarica Clau
 }
 ```
 
-poi chiudi e riapri Claude. La riga `env` serve nell'app desktop, che altrimenti blocca gli aggiornamenti automatici. Claude Code controlla entro una decina di minuti dal primo messaggio di una sessione. La versione nuova vale dalla sessione successiva, o subito con `/reload-plugins`: da quel momento anche l'icona vecchia lascia il posto alla nuova. Accanto al titolo la plancia mostra la versione in uso e avvisa se ce n'è una più recente; con un clic vedi anche quella installata e quella pubblicata.
+poi chiudi e riapri Claude. La riga `env` serve nell'app desktop, che altrimenti blocca gli aggiornamenti automatici di Claude Code.
+
+Con `autoUpdate` acceso, ogni 6 ore anche il Guardiano chiede a Claude Code di aggiornare questo plugin, con il comando `claude plugin update`. Lo fa finché è aperta una sessione o la plancia, e riprova dopo mezz'ora se non riesce. Senza `autoUpdate` non chiede nulla da solo, ma puoi usare **Aggiorna ora**: si trova nella plancia, con un clic sulla versione.
+
+La versione nuova vale dalla sessione successiva, o subito con `/reload-plugins`: da quel momento anche l'icona vecchia lascia il posto alla nuova. Accanto al titolo la plancia mostra la versione in uso e avvisa se ce n'è una più recente; con un clic vedi anche quella installata e quella pubblicata.
 
 ## Consumo del piano Claude
 
