@@ -45,7 +45,7 @@ La casella **Qwen** mostra i token al secondo durante il lavoro e, a riposo, que
 In **RAM libera** scegli quale modello provare. La prova parte solo da lì, o con `guardiano.exe taratura normale`, e dura alcuni minuti:
 
 1. abbassa il tetto di RAM da 10 a 2 GB e si ferma quando il modello rallenta di oltre il 5% o legge più di 500 MB dall'SSD ogni 1000 token;
-2. con il tetto trovato prova contesti da 16384 e 32768 token, finché la memoria video basta.
+2. con il tetto trovato prova contesti da 16384 e 32768 token, finché la memoria video basta e la lettura del testo resta sotto il silenzio massimo.
 
 Non parte se il PC è in uso intenso, si ferma se la scheda video scalda troppo e puoi interromperla. I risultati restano salvati per modello e diventano i valori consigliati: si applicano solo se li confermi. Le letture contano tutti i programmi che usano lo stesso disco. Con molta RAM libera Windows tiene una copia del modello in memoria e nasconde le letture: per un valore prudente ripeti la prova con i tuoi programmi aperti, oppure resta su 4 GB.
 

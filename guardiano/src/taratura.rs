@@ -20,6 +20,8 @@ const TOKEN_DI_PROVA: u32 = 300;
 const VELOCITA_MINIMA: f64 = 0.95;
 /// Letture dall'SSD accettate, in MB ogni 1000 token.
 const LETTURE_MASSIME: f64 = 500.0;
+/// Quota del contesto occupata dal testo di prova.
+const RIEMPIMENTO: f64 = 0.6;
 /// Memoria video da lasciare libera, in MB.
 const VRAM_DI_RISERVA: u32 = 512;
 
@@ -32,6 +34,8 @@ pub struct Misura {
     pub letture_mb: Option<f64>,
     pub vram_mb: Option<u32>,
     pub gpu_temp: Option<u32>,
+    /// Secondi per leggere la richiesta, prima di cominciare a scrivere.
+    pub attesa_s: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -148,14 +152,15 @@ impl Prova<'_> {
         }
     }
 
-    /// Velocità e letture dal disco, in MB ogni 1000 token.
-    fn cronometra(&self, c: &Config, riempi: bool) -> Result<(f64, Option<f64>), String> {
+    /// Velocità, letture dal disco in MB ogni 1000 token e secondi di attesa.
+    fn cronometra(&self, c: &Config, riempi: bool) -> Result<(f64, Option<f64>, f64), String> {
         let prima = letti(Path::new(self.modello()));
         let e = self.genera(c, riempi)?;
         let dopo = letti(Path::new(self.modello()));
         let token_s = e.token_s.filter(|v| *v > 0.0).ok_or("La velocità non è misurabile: risposta troppo breve.")?;
         let token = e.token.max(1) as f64;
-        Ok((token_s, prima.zip(dopo).map(|(a, b)| b.saturating_sub(a) as f64 / 1_048_576.0 / token * 1000.0)))
+        let letture = prima.zip(dopo).map(|(a, b)| b.saturating_sub(a) as f64 / 1_048_576.0 / token * 1000.0);
+        Ok((token_s, letture, (e.secondi - token / token_s).max(0.0)))
     }
 
     /// Nessuna misura se il modello non parte con questo contesto.
@@ -177,10 +182,10 @@ impl Prova<'_> {
         };
         // La prima risposta carica il modello: si misura la seconda.
         self.genera(&c, false)?;
-        let (mut token_s, mut letture_mb) = self.cronometra(&c, riempi)?;
+        let (mut token_s, mut letture_mb, attesa_s) = self.cronometra(&c, riempi)?;
         // Le letture possono essere di un altro programma: contano solo se si ripetono.
         if letture_mb.is_some_and(|l| l > LETTURE_MASSIME) {
-            let (v, l) = self.cronometra(&c, riempi)?;
+            let (v, l, _) = self.cronometra(&c, riempi)?;
             token_s = token_s.max(v);
             letture_mb = l.zip(letture_mb).map(|(a, b)| a.min(b));
         }
@@ -191,6 +196,7 @@ impl Prova<'_> {
             letture_mb,
             vram_mb,
             gpu_temp: hardware::leggi().gpu_temp,
+            attesa_s,
         }))
     }
 
@@ -227,7 +233,9 @@ impl Prova<'_> {
             let l = hardware::leggi();
             let entra = l.vram_usata_mb.zip(l.vram_totale_mb).is_none_or(|(u, t)| u + VRAM_DI_RISERVA <= t);
             prove.push(m);
-            if !entra || m.letture_mb.is_some_and(|l| l > LETTURE_MASSIME) {
+            // Con il contesto pieno l'attesa cresce: oltre il silenzio massimo il compito verrebbe fermato.
+            let in_tempo = m.attesa_s / RIEMPIMENTO < self.c.secondi_senza_risposta as f64;
+            if !entra || !in_tempo || m.letture_mb.is_some_and(|l| l > LETTURE_MASSIME) {
                 break;
             }
             contesto_massimo = contesto;
@@ -308,7 +316,7 @@ mod prove {
     use super::*;
 
     fn m(ram_gb: f64, token_s: f64, letture: f64) -> Misura {
-        Misura { ram_gb, contesto: 8192, token_s, letture_mb: Some(letture), vram_mb: None, gpu_temp: None }
+        Misura { ram_gb, contesto: 8192, token_s, letture_mb: Some(letture), vram_mb: None, gpu_temp: None, attesa_s: 0.0 }
     }
 
     #[test]
