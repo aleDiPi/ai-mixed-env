@@ -433,6 +433,12 @@ function apriChat(){
 const FORMATI={'1':'Quadrata','16/9':'Orizzontale 16:9','3/2':'Orizzontale 3:2','2/3':'Verticale 2:3','9/16':'Verticale 9:16'},RISOLUZIONI={512:'Piccola',1024:'Normale',1280:'Grande',1536:'Molto grande'};
 // Stessi pixel per ogni formato, in multipli di 16.
 function misure(formato,base){const [a,b=1]=formato.split('/').map(Number),r=Math.sqrt(a/b),m=x=>Math.floor(x/16+1e-6)*16;return [m(base*r),m(base/r)]}
+// Se il testo sembra italiano si caricherà il modello che traduce: meglio farlo mentre si scrive.
+let preparato=0;
+function prepara(testo){
+ if(!stato.azioni.chat||lavora()||Date.now()-preparato<15000||!/\b(un|una|uno|il|gli|la|con|di|che|del|della|nel|nella|sul|sulla|alla|dei|delle)\s/i.test(testo))return;
+ preparato=Date.now();api('/api/scalda',{}).catch(()=>{});
+}
 function apriCrea(){
  aggiornaPopup=null;
  const t=el('textarea',{className:'scritto',value:ultimaDescrizione,placeholder:'Soggetto, stile, luce, colori, inquadratura'}),f=el('select',{},...Object.entries(FORMATI).map(([v,n])=>el('option',{value:v,textContent:n}))),esito=el('p',{className:'sotto',role:'status'}),img=el('img',{className:'creata',alt:'Immagine creata'});
@@ -455,7 +461,7 @@ function apriCrea(){
   if(foto&&img.src!==foto.src)img.src=foto.src;
   if(mia){esito.className='sotto'+(seguiti.errore?' errore':'');scrivi(esito,seguiti.errore||(seguiti.traduce?(tr?'Traduzione: '+(seguiti.nota||'in corso')+' La prima volta il modello deve caricarsi.':originale?'Tradotta. Controllala, poi premi '+crea.textContent+'.':''):seguiti.in_corso?'In lavorazione'+(seguiti.nota?': '+seguiti.nota:'')+'. Può servire più di un minuto.':'Fatto. Premi Scarica per tenerla: sparisce se ne crei un\'altra o chiudi la pagina.'))}
  };
- t.oninput=()=>{ultimaDescrizione=t.value;if(originale){originale='';aggiornaDiretto()}};
+ t.oninput=()=>{ultimaDescrizione=t.value;prepara(t.value);if(originale){originale='';aggiornaDiretto()}};
  crea.onclick=async()=>{const [larghezza,altezza]=misure(f.value,+ris.value);try{await chiedi('/api/immagine',{descrizione:t.value,larghezza,altezza,modello:m?(apriCrea.modello=m.value):'',modifica:vuole()});aggiornaDiretto()}catch(x){esito.className='sotto errore';esito.textContent=x.message}};
  ferma.onclick=()=>api('/api/ferma',{}).catch(()=>{});
  apri('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',el('div',{className:'traducibile'},t,trad),el('div',{className:'riga'},m,f,ris,el('div',{className:'fine'},scarica,ferma,crea)),lenta,esito,parti,img);

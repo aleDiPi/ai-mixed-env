@@ -53,9 +53,10 @@ fn somma(diario: &str, oggi: u64, settimana: u64) -> Value {
         .filter(|r| r["strumento"] == "immagine" && r["esito"] == "riuscito")
         .filter_map(|r| Some((r["ora"].as_u64()?, r["secondi"].as_f64()?)))
         .collect();
+    // Senza righe la somma vale -0: aggiungere 0 toglie il segno.
     let da = |inizio: u64| {
         let v: Vec<f64> = righe.iter().filter(|r| r.0 >= inizio).map(|r| r.1).collect();
-        json!({"create": v.len(), "secondi": v.iter().sum::<f64>().round()})
+        json!({"create": v.len(), "secondi": v.iter().sum::<f64>().round() + 0.0})
     };
     json!({"oggi": da(oggi), "settimana": da(settimana), "totale": da(0), "dal": righe.iter().map(|r| r.0).min()})
 }
@@ -72,6 +73,6 @@ mod prove {
         assert_eq!(s["oggi"], json!({"create": 1, "secondi": 60.0}));
         assert_eq!(s["settimana"], json!({"create": 2, "secondi": 121.0}));
         assert_eq!(s["dal"], 100);
-        assert_eq!(somma("", 0, 0)["totale"]["create"], 0);
+        assert_eq!(somma("", 0, 0)["totale"].to_string(), r#"{"create":0,"secondi":0.0}"#);
     }
 }

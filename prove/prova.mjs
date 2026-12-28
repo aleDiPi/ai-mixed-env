@@ -197,6 +197,10 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  // Sopra la misura normale il calcolo va diviso in parti.
  await q('/api/immagine',{descrizione:'grande',larghezza:2048,altezza:1152});d1=await esito();assert.equal(d1.errore,null);assert.match(await q('/api/immagine'),/^grande 2048x1152 seme \d+ a pezzi$/);
  assert.ok(!fs.readdirSync(G).some(x=>/^immagine/.test(x)));
+ // Mentre si scrive si carica il modello leggero, ma un'immagine lo interrompe. Poi traduce il modello già acceso.
+ assert.ok(!pid());await q('/api/scalda',{});await q('/api/immagine',{descrizione:'x',larghezza:256,altezza:256});d1=await esito();assert.equal(d1.errore,null);assert.ok(!pid());
+ await q('/api/scalda',{});for(let k=0;k<100&&!pid();k++)await new Promise(z=>setTimeout(z,100));const caldo=pid();assert.ok(vivo(caldo));
+ await q('/api/traduci',{testo:'una volpe'});d1=await esito();assert.equal(d1.errore,null);assert.equal(d1.testo,'sono piccolo');assert.equal(pid(),caldo);
  // Il ruolo fissato dall'utente vince sulla richiesta di Claude. Un file sparito non impedisce di cambiare il resto.
  await salvaC({...e,ruolo_locale:piccolo});assert.match((await c.t('rispondi',{compito:'x',modello:'terzo'})).x,/sono piccolo/);fs.rmSync(terzo);await salvaC({...e,modelli:e.modelli.map(x=>x.file===grande?{...x,nome:'Grande'}:x)});
  await salvaC({...e,modelli:e.modelli.filter(x=>x.tipo==='testo'&&x.file!==terzo),modello_immagini:''});assert.equal((await q('/api/stato')).azioni.immagine,false);assert.ok(fs.existsSync(disegno));
