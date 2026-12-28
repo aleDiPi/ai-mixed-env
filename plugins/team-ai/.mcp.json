@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "modello-locale": {
-      "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/server/modello-locale.mjs"]
+    "guardiano": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/server/guardiano.exe",
+      "args": ["mcp"]
     }
   }
 }

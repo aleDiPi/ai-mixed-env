@@ -6,8 +6,10 @@ models/
 tools/
 results/
 bozze/
+# Compilazione
+target/
 # Configurazione personale e chiavi
-.modello-locale.json
+.guardiano/
 .env*
 .claude/settings.local.json
 .claude/worktrees/

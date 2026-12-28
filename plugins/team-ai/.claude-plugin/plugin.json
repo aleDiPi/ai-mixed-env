@@ -1,7 +1,8 @@
 {
   "name": "team-ai",
   "displayName": "Team AI",
-  "version": "0.1.0",
-  "description": "Regista Opus, sviluppatori Sonnet e modello locale: ruoli, regole di delega e controllo dei loop.",
-  "author": { "name": "aleDiPi" }
+  "version": "0.2.0",
+  "description": "Regista Opus, sviluppatori Sonnet e modello locale, con un Guardiano che controlla loop, hardware e limiti del piano.",
+  "author": { "name": "aleDiPi" },
+  "license": "MIT"
 }

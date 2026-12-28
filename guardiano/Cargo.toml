@@ -1,0 +1,22 @@
+[package]
+name = "guardiano"
+version = "0.2.0"
+edition = "2024"
+description = "Collega Claude a un modello locale, controlla loop, hardware e limiti del piano"
+license = "MIT"
+publish = false
+
+[dependencies]
+getrandom = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
+tiny_http = { version = "0.12", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+libloading = "0.9"
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_System_Console", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Memory"] }
+
+[profile.release]
+strip = true
+lto = true

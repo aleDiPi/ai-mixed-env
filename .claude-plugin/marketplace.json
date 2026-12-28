@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "team-ai",
-      "source": "./plugins/team-ai",
+      "source": { "source": "github", "repo": "aleDiPi/ai-mixed-env", "ref": "pacchetto" },
       "description": "Regista Opus, sviluppatori Sonnet e modello locale"
     }
   ]

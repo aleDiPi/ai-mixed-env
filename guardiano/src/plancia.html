@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guardiano</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1.5 28.5 6v9.5c0 7.6-5.2 12.6-12.5 15-7.3-2.4-12.5-7.4-12.5-15V6Z' fill='%234cc383'/%3E%3Cpath d='M9.5 16.5l4.6 4.6 8.6-9.6' fill='none' stroke='%23101412' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:dark;--fondo:#121614;--riquadro:#1c221f;--sopra:#262e2a;--campo:#111513;--testo:#e8ede9;--tenue:#9eaaa2;--linea:#3a453f;--verde:#62c892;--ambra:#ebaa4d;--rosso:#f4897f;--blu:#8fb8f7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--testo);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:20px}
+header{display:flex;gap:12px;justify-content:space-between;align-items:center;margin-bottom:14px}
+h1{font-size:1rem;font-weight:600;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:transparent;border:1px solid var(--linea);border-radius:6px;padding:6px 14px}
+button:hover{background:var(--sopra)}
+:focus-visible{outline:2px solid var(--blu);outline-offset:2px}
+[hidden]{display:none!important}
+.esito{display:flex;justify-content:space-between;align-items:center;gap:16px 28px;flex-wrap:wrap;background:var(--riquadro);border-left:6px solid var(--c,var(--linea));padding:16px 20px;margin-bottom:14px}
+.esito>div:first-child{flex:1 1 340px}
+.esito strong{font-size:1.75rem;line-height:1.2;font-weight:600;color:var(--c)}
+.esito p{margin:4px 0 0}
+.comandi{display:flex;gap:12px;flex-wrap:wrap}
+.scelta{display:flex;border:1px solid var(--linea);border-radius:6px;overflow:hidden}
+.scelta button{border:0;border-radius:0}
+.scelta button[aria-pressed=true]{background:var(--testo);color:var(--fondo);font-weight:600}
+.griglia{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.casella{display:flex;flex-direction:column;text-align:left;background:var(--riquadro);border-color:transparent;padding:14px 16px;min-height:142px;min-width:0}
+.casella:hover{border-color:var(--tenue)}
+.casella span,.casella b{overflow-wrap:anywhere}
+.casella .nome,.casella .nota{color:var(--tenue);font-size:.875rem}
+.casella b{font-size:1.5rem;line-height:1.3;font-weight:600;font-variant-numeric:tabular-nums}
+.casella b.parole{font-size:1.1rem;line-height:1.6}
+.casella .nota{margin-top:auto}
+.oltre b,.oltre .nota{color:var(--rosso)}
+.livello{position:relative;height:6px;border-radius:3px;background:var(--linea);margin:8px 0}
+.livello i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--verde)}
+.oltre .livello i{background:var(--rosso)}
+.livello u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--testo)}
+dialog{width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 32px);overflow:auto;padding:20px 22px;background:var(--riquadro);color:var(--testo);border:1px solid var(--linea);border-radius:10px}
+dialog::backdrop{background:#000a}
+dialog h2{font-size:1.2rem;margin:0}
+.testa{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.spiega{color:var(--tenue);margin:4px 0 0}
+.parametro{margin-top:18px}
+.parametro label{display:block;margin-bottom:5px}
+.scatola{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 6px 4px 12px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
+.scatola:focus-within{border-color:var(--blu)}
+.scatola.sporca{border-color:var(--ambra)}
+.scatola input,.scatola select,.scatola textarea{min-width:0;border:0;background:transparent;outline:0;padding:4px 0}
+.scatola [type=text],.scatola [type=url],.scatola select,.scatola textarea{flex:1}
+.scatola select option{background:var(--campo)}
+.scatola textarea{resize:vertical;min-height:34px;height:34px}
+.scatola [type=range]{flex:1;accent-color:var(--verde)}
+.scatola [type=number]{width:72px;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield}
+.scatola [type=number]::-webkit-inner-spin-button{display:none}
+.unita{color:var(--tenue);min-width:2.2em}
+.conferma{display:flex;gap:4px}
+.conferma button{width:34px;height:34px;padding:0;font-size:1.05rem}
+.conferma .si{background:var(--verde);color:var(--fondo);border-color:var(--verde);font-weight:700}
+.sotto{font-size:.875rem;color:var(--tenue);margin:5px 0 0}
+.sotto button{border:0;padding:0 2px;color:var(--verde);text-decoration:underline}
+.sotto button:hover{background:transparent}
+.errore{color:var(--rosso)}
+.fatto{color:var(--verde)}
+.parametro+details,details+details{margin-top:20px}
+summary{cursor:pointer}
+.tabella{overflow-x:auto;margin-top:14px}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--linea);white-space:nowrap}
+@media(max-width:900px){.griglia{grid-template-columns:1fr 1fr}}
+@media(max-width:420px){main{padding:12px}.griglia{gap:8px}.casella{padding:12px;min-height:128px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Guardiano</h1><div class="comandi"><button type="button" id="token">Token usati</button><button type="button" id="compiti">Ultimi compiti</button></div></header>
+<section class="esito" id="esito">
+<div aria-live="polite"><strong>Lettura in corso</strong><p></p></div>
+<div class="comandi"><button type="button" id="ferma" hidden>Ferma Qwen</button><div class="scelta" role="group" aria-label="Chi preferire" id="preferenza"></div></div>
+</section>
+<div class="griglia" id="griglia"></div>
+</main>
+<dialog id="popup" aria-labelledby="titolo"><div class="testa"><h2 id="titolo"></h2><button type="button" id="chiudi">Chiudi</button></div><div id="corpo"></div></dialog>
+<script>
+'use strict';
+const $=i=>document.getElementById(i), chiave=location.hash.slice(1);
+let config,consigli,stato,token,aggiornaPopup;
+const num=(v,d=1)=>v.toLocaleString('it-IT',{maximumFractionDigits:d,useGrouping:false});
+const perc=(n,t,x)=>({n,t,u:'%',min:0,max:100,...x}), SPENTO='0 disattiva il controllo.';
+const h=()=>stato.hardware;
+const FIREWALL={attiva:'bloccato dal firewall',assente:'regola assente','da aggiornare':'regola da aggiornare',spento:'firewall di Windows spento',sconosciuto:'non verificato'};
+const nomeModello=p=>p.split(/[\\/]/).pop().replace(/(-0+1-of-\d+)?\.(gguf|safetensors)$/i,'');
+// Il nome del file dice se al modello sono stati tolti i rifiuti.
+const libero=p=>/abliterat|uncensored|heretic/i.test(p)?', uncensored':'';
+function resta(f){const m=Math.max(0,Math.round((f.azzeramento-stato.ora)/60));return m>=1440?Math.round(m/1440)+' giorni':m>=60?Math.floor(m/60)+' h '+m%60+' min':m+' min'}
+function piano(quale,nome,ore,soglia){return {
+ nome,spiega:'Si aggiorna da solo con la barra di stato di Claude Code. Altrimenti copia qui i valori che vedi in Claude.',
+ leggi(){const f=stato.limiti[quale];return f?{v:f.percento,u:'%',max:100,limite:config[soglia],nota:`preferisce il locale da ${config[soglia]}%, si azzera tra ${resta(f)}`}:{v:null,nota:'dato mancante, inseriscilo qui'}},
+ consumo:{quale,ore},campi:[perc(soglia,'Preferisci il locale oltre',{a:SPENTO})]}}
+const CLAUDE={automatico:'Automatico',haiku:'Haiku',sonnet:'Sonnet',opus:'Opus',fable:'Fable'};
+// Ogni casella mostra un valore e, aperta, i parametri che lo riguardano.
+const CASELLE=[
+{nome:'Temperatura GPU',spiega:'Oltre il limite si ferma anche il compito in corso.',
+ leggi:()=>({v:h().gpu_temp,u:' °C',max:110,limite:config.gpu_temp_max,oltre:config.gpu_hotspot_max&&h().gpu_hotspot>=config.gpu_hotspot_max,nota:`limite ${config.gpu_temp_max||'spento'}`+(h().gpu_hotspot==null?'':`, punto più caldo ${h().gpu_hotspot} su ${config.gpu_hotspot_max||'nessun limite'}`)}),
+ campi:[{n:'gpu_temp_max',t:'Temperatura massima',u:'°C',min:0,max:100,a:SPENTO},{n:'gpu_hotspot_max',t:'Massimo nel punto più caldo',u:'°C',min:0,max:110,a:SPENTO},{n:'margine_ripresa',t:'Riparte quando scende sotto il limite di',u:'°C',min:0,max:40}]},
+{nome:'Carico GPU',spiega:'Conta solo quando Qwen è fermo: così riconosce un gioco o un altro programma.',
+ leggi:()=>({v:h().gpu_carico,u:'%',max:100,limite:stato.modello.in_uso?0:config.gpu_carico_max,nota:stato.modello.in_uso?'Qwen al lavoro, limite sospeso':'limite '+(config.gpu_carico_max||'spento')}),
+ campi:[perc('gpu_carico_max','Non avviare Qwen oltre',{a:SPENTO})]},
+{nome:'Memoria GPU usata',spiega:'Conta solo quella degli altri programmi: oltre il limite manca lo spazio per il modello principale.',
+ leggi(){const a=stato.coda.some(x=>x.in_corso&&x.tipo==='immagine')?null:h().vram_altri_mb;return {v:h().vram_usata_mb==null?null:h().vram_usata_mb/1024,u:' GB',max:h().vram_totale_mb/1024||16,oltre:!stato.modello.in_uso&&config.vram_altri_max_mb>0&&a>=config.vram_altri_max_mb,nota:(a==null?'':`altri programmi ${num(a/1024)} GB, `)+'limite '+(config.vram_altri_max_mb?num(config.vram_altri_max_mb/1024)+' GB':'spento')}},
+ campi:[{n:'vram_altri_max_mb',t:'Altri programmi, al massimo',u:'MB',min:0,max:()=>h().vram_totale_mb||16384,passo:128,a:SPENTO}]},
+{nome:'RAM libera',taratura:true,spiega:'Sotto il minimo si ferma anche il compito in corso.',
+ leggi:()=>({v:h().ram_libera_gb,u:' GB',max:h().ram_totale_gb||32,limite:config.ram_libera_min_gb,sotto:true,nota:`su ${num(h().ram_totale_gb||0,0)} GB, minimo ${config.ram_libera_min_gb?num(config.ram_libera_min_gb)+' GB':'spento'}`}),
+ campi:[{n:'ram_libera_min_gb',t:'Lascia sempre liberi almeno',u:'GB',min:0,max:16,passo:.5,a:SPENTO},{n:'ram_normale_gb',t:'Tetto per il modello principale',u:'GB',min:1,max:24,passo:.5,a:'Vale dal prossimo avvio del modello.'},{n:'ram_leggero_gb',t:'Tetto per il modello leggero',u:'GB',min:1,max:24,passo:.5,a:'Vale dal prossimo avvio del modello.'}]},
+{nome:'Carico CPU',spiega:'Conta solo quando Qwen è fermo.',
+ leggi:()=>({v:h().cpu_carico,u:'%',max:100,limite:stato.modello.in_uso?0:config.cpu_carico_max,nota:stato.modello.in_uso?'Qwen al lavoro, limite sospeso':'limite '+(config.cpu_carico_max||'spento')}),
+ campi:[perc('cpu_carico_max','Non avviare Qwen oltre',{a:SPENTO})]},
+piano('cinque_ore','Piano Claude, 5 ore',5,'token_5_ore_max'),
+piano('settimana','Piano Claude, settimana',168,'token_settimana_max'),
+{nome:'Quando giochi',spiega:'Il modello cambia solo tra un compito e l\'altro.',
+ leggi:()=>({p:{leggero:config.modello_leggero?'Modello leggero':'Solo cloud',cloud:'Solo cloud'}[config.quando_grafica],nota:'se PC e piano sono al limite: '+{aspetta:'aspetta',cloud:'usa il cloud'}[config.se_entrambi]}),
+ campi:[{n:'quando_grafica',t:'Con giochi e programmi grafici',s:{leggero:'Usa il modello leggero',cloud:'Usa solo il cloud'},a:'Li riconosce da schermo intero, carico e memoria della GPU. Senza un modello leggero usa il cloud.'},{n:'schermo_intero',t:'Riconosci i programmi a schermo intero',s:{true:'Sì',false:'No'},b:1,a:'Un video a schermo intero non conta.'},{n:'attesa_cambio_min',t:'Torna al modello principale dopo',u:'min',min:0,max:60},{n:'se_entrambi',t:'Se il PC è sotto sforzo e il piano sta finendo',s:{aspetta:'Aspetta e avvisa',cloud:'Usa il cloud'}},perc('token_esauriti','Considera il piano esaurito oltre',{a:'Oltre questa quota il cloud non viene più consigliato. '+SPENTO})]},
+{nome:'Qwen',spiega:'Il Guardiano lo avvia al primo compito e lo spegne quando non serve.',
+ leggi(){const m=stato.modello,img=stato.coda.find(x=>x.in_corso&&x.tipo==='immagine'),nome=nomeModello,v=stato.token_s,u=stato.registro.find(r=>r.token_s)?.token_s,media=!v&&u?`. Ultimo compito ${num(u)} token/s`:'';return {p:stato.taratura.in_corso?'In prova':img?'Crea un\'immagine':m.errore?'Spento':v?num(v)+' token/s':m.riposo?'A riposo':m.in_uso?'Al lavoro':'Pronto',oltre:!!m.errore&&!img,nota:img?nomeModello(config.modello_immagini)+(img.nota?', '+img.nota:''):m.errore?'avvia llama.cpp o indica qui i file':(m.riposo?'parte da solo al primo compito':(m.livello==='leggero'?'leggero: ':'')+(p=>nome(p)+libero(p))(m.livello?config['modello_'+m.livello]:m.nome))+media}},
+ campi:[{n:'modello_normale',f:1,t:'Modello principale',a:'Percorso del file .gguf. Se è diviso in parti, indica la prima.'},{n:'modello_leggero',f:1,t:'Modello leggero, per quando giochi',a:'Percorso del file .gguf.'},{n:'llama_server',f:1,t:'Programma llama-server',a:'Se è vuoto, il Guardiano usa il server già acceso.'},{n:'spegni_dopo_min',t:'Spegni se non lavora da',u:'min',min:0,max:120,a:'0 lo lascia sempre acceso.'},
+ {n:'contesto',x:1,t:'Contesto totale',u:'token',min:1024,max:32768,passo:1024},{n:'max_token',x:1,t:'Risposta massima',u:'token',min:100,max:8000,passo:100},{n:'temperatura',x:1,t:'Creatività',u:'',min:0,max:1.5,passo:.1,a:'Bassa per il codice, più alta per le idee.'},{n:'modello',x:1,t:'Nome del modello',a:'Serve solo con un server avviato da te. Vuoto usa quello attivo.'},{n:'indirizzo',x:1,t:'Indirizzo',a:'Accetta solo indirizzi di questo PC.'},
+ {n:'programma_immagini',y:1,f:1,t:'Programma sd-cli',a:'Quello di stable-diffusion.cpp. Le immagini funzionano quando ci sono tutti e quattro i file.'},{n:'modello_immagini',y:1,f:1,t:'Modello per le immagini',a:'File .gguf o .safetensors.'},{n:'encoder_immagini',y:1,f:1,t:'Lettore delle descrizioni',a:'Il file chiamato text encoder.'},{n:'vae_immagini',y:1,f:1,t:'Decodificatore',a:'Il file chiamato vae.'},{n:'passi_immagini',y:1,t:'Passi per immagine',u:'',min:1,max:50,a:'Più passi, più tempo.'},{n:'ram_immagini_gb',y:1,t:'Tetto di RAM',u:'GB',min:1,max:24,passo:.5}]},
+{nome:'Team',spiega:'Il modello di ogni ruolo. Con Automatico sceglie il Regista, compito per compito.',
+ leggi(){const s=[['ruolo_regista','Regista'],['ruolo_sviluppatore','sviluppatori'],['ruolo_revisore','revisore']].filter(([n])=>config[n]!=='automatico').map(([n,t])=>`${t} ${CLAUDE[config[n]]}`);if(config.ruolo_locale!=='automatico')s.push('Qwen leggero');return {p:s.length?s.length===1?'1 modello scelto da te':s.length+' modelli scelti da te':'Modelli automatici',nota:(s.length?s.join(', ')+'. ':'')+{automatica:'Unisce le pull request da solo',chiedi:'Chiede prima di unire le pull request'}[config.unione_pr]}},
+ campi:[{n:'ruolo_regista',t:'Regista',s:CLAUDE,a:'Qui è solo un promemoria: il Regista usa il modello della sessione, che cambi in Claude con /model.'},{n:'ruolo_sviluppatore',t:'Sviluppatori',s:CLAUDE,a:'In automatico partono da Sonnet.'},{n:'ruolo_revisore',t:'Revisore',s:CLAUDE,a:'In automatico parte da Opus.'},{n:'ruolo_locale',t:'Modello locale',s:{automatico:'Automatico',leggero:'Sempre il leggero'},a:'In automatico usa il principale, e il leggero mentre giochi. I file si scelgono nella casella Qwen.'},
+ {fisso:()=>config.modello_immagini?nomeModello(config.modello_immagini):'Nessun modello installato',t:'Immagini',a:'Claude non le genera, quindi vanno sempre in locale. Qwen si spegne prima e riparte quando serve. I file si scelgono nella casella Qwen.'},
+ {n:'unione_pr',t:'Unione delle pull request a main',s:{automatica:'Automatica',chiedi:'Chiedi prima a me'},a:'Una per ogni funzione importante, a lavoro finito e con i test superati.'}]},
+{nome:'Loop e tempi',spiega:'Quando fermare un compito che non porta a nulla.',
+ leggi:()=>{const f=stato.registro.filter(r=>r.esito==='loop').length;return {p:f?f===1?'1 loop fermato':`${f} loop fermati`:'Nessun loop',nota:`negli ultimi ${stato.registro.length} compiti, al massimo ${config.secondi_massimi} s ciascuno`}},
+ campi:[{n:'loop_ripetizioni',t:'Ferma lo stesso blocco ripetuto',u:'volte',min:3,max:50},perc('loop_novita_minima','Ferma se il testo nuovo è meno del',{max:80,a:'Più è alto, più il controllo è severo.'}),{n:'secondi_massimi',t:'Durata massima di un compito',u:'s',min:30,max:1800,passo:30},{n:'secondi_senza_risposta',t:'Silenzio massimo',u:'s',min:10,max:600,passo:10}]},
+{nome:'Accessi di Qwen',spiega:'Le sole cartelle che può leggere e scrivere, e il blocco di internet per il suo programma.',firewall:true,
+ leggi:()=>({p:config.cartelle_scrittura.length?config.cartelle_scrittura.length+' scelte da te':config.sottocartella,oltre:['spento','da aggiornare'].includes(stato.firewall?.stato),nota:'internet: '+(FIREWALL[stato.firewall?.stato]||'verifica in corso')}),
+ campi:[{n:'sottocartella',t:'Cartella creata nel progetto aperto',a:'Vale quando gli elenchi qui sotto sono vuoti.'},{n:'cartelle_scrittura',t:'Può scrivere solo in',l:1,a:'Una cartella per riga, con il percorso completo.'},{n:'cartelle_lettura',t:'Può leggere solo da',l:1,a:'Una cartella per riga, con il percorso completo.'}]}];
+
+async function api(via,dati){
+ const r=await fetch(via,{method:dati?'POST':'GET',headers:{'X-Guardiano':chiave},body:dati&&JSON.stringify(dati)});
+ if(!r.ok)throw new Error(await r.text());
+ return r.json();
+}
+function el(t,p={},...f){const e=Object.assign(document.createElement(t),p);e.append(...f.filter(x=>x!=null));return e}
+function scrivi(e,t){if(e.textContent!==t)e.textContent=t}
+async function salva(n,v){const c={...config,[n]:v};await api('/api/config',c);config=c;disegna()}
+
+// Casella di modifica: conferma e annulla compaiono dentro, appena cambi qualcosa.
+function scatola(id,etichetta,controlli,leggi,imposta,originale,conferma){
+ const si=el('button',{type:'button',className:'si',textContent:'✓',title:'Conferma'}),no=el('button',{type:'button',textContent:'✕',title:'Annulla la modifica'});
+ si.setAttribute('aria-label','Conferma '+etichetta);no.setAttribute('aria-label','Annulla '+etichetta);
+ const due=el('span',{className:'conferma',hidden:true},si,no),b=el('div',{className:'scatola'},...controlli,due),esito=el('p',{className:'sotto',role:'status'});
+ const cambia=()=>{const s=JSON.stringify(leggi())!==JSON.stringify(originale());due.hidden=!s;b.classList.toggle('sporca',s);esito.textContent=''};
+ const annulla=()=>{imposta(originale());cambia()};
+ const ok=async()=>{if(due.hidden)return;si.disabled=true;try{await conferma(leggi());annulla();esito.className='sotto fatto';esito.textContent='Salvato.';}catch(x){esito.className='sotto errore';esito.textContent=x.message}si.disabled=false};
+ b.addEventListener('input',cambia);si.onclick=ok;no.onclick=annulla;
+ b.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input')){e.preventDefault();ok()}});
+ imposta(originale());
+ return {nodo:el('div',{className:'parametro'},el('label',{htmlFor:id,textContent:etichetta}),b),esito,prova(v){imposta(v);cambia()}};
+}
+function parametro(c){
+ if(c.fisso){const e=el('select',{id:'p-fisso',disabled:true},el('option',{textContent:c.fisso()}));return el('div',{className:'parametro'},el('label',{htmlFor:'p-fisso',textContent:c.t}),el('div',{className:'scatola'},e),el('p',{className:'sotto',textContent:c.a}))}
+ const id='p-'+c.n;let controlli,leggi,imposta;
+ if(c.s){const e=el('select',{id},...Object.entries(c.s).map(([v,t])=>el('option',{value:v,textContent:t})));controlli=[e];leggi=()=>c.b?e.value==='true':e.value;imposta=v=>e.value=v}
+ else if(c.l){const e=el('textarea',{id,spellcheck:false});controlli=[e];leggi=()=>e.value.split('\n').map(x=>x.trim()).filter(Boolean);imposta=v=>e.value=v.join('\n')}
+ else if(c.u===undefined){const e=el('input',{id,type:'text',spellcheck:false});controlli=[e];leggi=()=>e.value.trim();imposta=v=>e.value=v}
+ else{
+  const max=typeof c.max==='function'?c.max():c.max,r=el('input',{type:'range',min:c.min,max,step:c.passo||1}),e=el('input',{id,type:'number',step:'any'});
+  r.setAttribute('aria-label',c.t+', cursore');
+  r.oninput=()=>e.value=r.value;e.oninput=()=>r.value=e.value;
+  controlli=[r,e,c.u?el('span',{className:'unita',textContent:c.u}):null];leggi=()=>e.value===''?null:Number(e.value);imposta=v=>{e.value=v;r.value=v};
+ }
+ const s=scatola(id,c.t,controlli,leggi,imposta,()=>config[c.n],v=>{if(v===null)throw new Error('Scrivi un numero.');return salva(c.n,v)});
+ const {valore,motivo}=consigli[c.n],mostra=c.s?c.s[valore]:typeof valore==='number'?num(valore,2)+(c.u&&c.u!=='%'?' ':'')+c.u:valore.length?valore:'vuoto';
+ const usa=el('button',{type:'button',textContent:mostra,title:'Metti questo valore'});usa.onclick=()=>s.prova(valore);
+ // Per i percorsi non c'è un valore da consigliare.
+ s.nodo.append(c.f?el('p',{className:'sotto',textContent:(libero(config[c.n])?'Modello uncensored. ':'')+c.a}):el('p',{className:'sotto'},'Consigliato: ',usa,motivo?', '+motivo+'.':' (predefinito).',c.a?' '+c.a:''),s.esito);
+ return s.nodo;
+}
+function consumo({quale,ore}){
+ const campo=(id,max)=>el('input',{id,type:'number',min:0,max,step:'any'}),p=campo('consumo',100),o=campo('azzera',ore);
+ o.setAttribute('aria-label','Si azzera tra, in ore');
+ const adesso=()=>{const f=stato.limiti[quale];return f?[Math.round(f.percento),Math.round((f.azzeramento-stato.ora)/360)/10]:[null,null]};
+ let prima=adesso();
+ const v=e=>e.value===''?null:Number(e.value);
+ const s=scatola('consumo','Usato finora',[p,el('span',{className:'unita',textContent:'%'}),el('span',{className:'unita',textContent:'si azzera tra'}),o,el('span',{className:'unita',textContent:'ore'})],()=>[v(p),v(o)],x=>{p.value=x[0]??'';o.value=x[1]??''},()=>prima,
+  async([percento,tra])=>{if(percento===null)throw new Error('Scrivi la percentuale.');await api('/api/limiti',{[quale]:{percento,ore:tra}});stato=await api('/api/stato');prima=adesso();disegna()});
+ s.nodo.append(s.esito);return s.nodo;
+}
+function firewall(){
+ const testo=el('span',{style:'flex:1'}),nota=el('p',{className:'sotto',role:'status'}),b=(t,azione)=>el('button',{type:'button',textContent:t,onclick:async()=>{try{await api('/api/firewall',{azione});stato.firewall={...stato.firewall,in_corso:true,errore:null,azione};mostra()}catch(x){nota.className='sotto errore';nota.textContent=x.message}}});
+ const metti=b('Aggiungi','aggiungi'),togli=b('Togli','togli'),verifica=b('Verifica','verifica');
+ const nodo=el('div',{className:'parametro'},el('label',{textContent:'Internet per il programma di Qwen'}),el('div',{className:'scatola',style:'flex-wrap:wrap;padding:8px 8px 8px 12px'},testo,verifica,metti,togli),nota,el('p',{className:'sotto',textContent:'Per aggiungere o togliere la regola Windows chiede la conferma di amministratore. Il collegamento con Claude resta attivo.'}));
+ const mostra=()=>{
+  const f=stato.firewall||{in_corso:true},s=f.stato,fermo=!f.in_corso;
+  scrivi(testo,fermo?(FIREWALL[s]||'non verificato').replace(/^./,x=>x.toUpperCase()):f.azione&&f.azione!=='verifica'?'Rispondi alla finestra di Windows':'Verifica in corso');
+  verifica.hidden=!fermo;metti.hidden=!fermo||!['assente','da aggiornare'].includes(s);metti.textContent=s==='assente'?'Aggiungi':'Aggiorna';togli.hidden=!fermo||!['attiva','spento','da aggiornare'].includes(s);
+  nota.className='sotto'+(f.errore?' errore':'');scrivi(nota,f.errore||f.testo||'');
+ };
+ aggiornaPopup=mostra;mostra();return nodo;
+}
+function taratura(){
+ const testo=el('span',{style:'flex:1'}),nota=el('p',{className:'sotto',role:'status'}),b=(t,azione)=>el('button',{type:'button',textContent:t,onclick:async()=>{try{await api('/api/taratura',{azione});stato.taratura={...stato.taratura,in_corso:true,errore:null,testo:azione==='ferma'?'si sta fermando':'preparazione',passo:null};mostra()}catch(x){nota.className='sotto errore';nota.textContent=x.message}}});
+ const p=b('Principale','normale'),l=b('Leggero','leggero'),f=b('Ferma','ferma');let prima;
+ const riga=(t,r)=>r&&`${t}: ${num(r.ram_gb)} GB, ${num(r.token_s)} token/s, contesto fino a ${r.contesto_massimo} token.`;
+ const nodo=el('div',{className:'parametro'},el('label',{textContent:'Prova i limiti di un modello'}),el('div',{className:'scatola',style:'flex-wrap:wrap;padding:8px 8px 8px 12px'},testo,p,l,f),nota,el('p',{className:'sotto',textContent:'Dura alcuni minuti e intanto Qwen non accetta compiti. Il risultato diventa il valore consigliato: per usarlo lo confermi tu.'}));
+ const mostra=()=>{
+  const t=stato.taratura;
+  scrivi(testo,t.in_corso?(t.passo?`Passo ${t.passo} di ${t.totale}: `:'In corso: ')+t.testo:'Quale modello?');
+  p.hidden=t.in_corso||!config.modello_normale;l.hidden=t.in_corso||!config.modello_leggero;f.hidden=!t.in_corso;
+  nota.className='sotto'+(t.errore?' errore':'');scrivi(nota,t.errore||[riga('Principale',t.normale),riga('Leggero',t.leggero)].filter(Boolean).join(' ')||(config.modello_normale?'Nessun modello ancora provato.':'Prima indica il modello nella casella Qwen.'));
+  // A prova finita cambiano i valori consigliati: si ridisegna la finestra.
+  const fine=JSON.stringify([t.normale,t.leggero]);
+  if(prima!==undefined&&prima!==fine)api('/api/config').then(r=>{consigli=r.consigli;if($('popup').open)apriCasella(CASELLE.find(c=>c.taratura))});
+  prima=fine;
+ };
+ aggiornaPopup=mostra;mostra();return nodo;
+}
+function apri(titolo,spiega,...f){$('titolo').textContent=titolo;$('corpo').replaceChildren(el('p',{className:'spiega',textContent:spiega}),...f.filter(Boolean));$('popup').open||$('popup').showModal();aggiornaPopup?.()}
+function apriCasella(c){aggiornaPopup=null;apri(c.nome,c.spiega,c.consumo&&consumo(c.consumo),c.firewall&&firewall(),...c.campi.filter(x=>!x.x&&!x.y).map(parametro),c.taratura&&taratura(),c.campi.some(x=>x.x)&&el('details',{},el('summary',{textContent:'Altre opzioni'}),...c.campi.filter(x=>x.x).map(parametro)),c.campi.some(x=>x.y)&&el('details',{},el('summary',{textContent:'Immagini'}),...c.campi.filter(x=>x.y).map(parametro)))}
+const migliaia=v=>v.toLocaleString('it-IT',{useGrouping:'always'});
+async function leggiToken(){const g=new Date();g.setHours(0,0,0,0);const oggi=g/1000;g.setDate(g.getDate()-6);token=await api('/api/token',{oggi,settimana:g/1000});scrivi($('token'),token.cloud?`Scritti oggi: Claude ${migliaia(token.cloud.oggi.uscita)}, Qwen ${migliaia(token.locale.oggi.uscita)} token`:'Conteggio dei token in corso')}
+function apriToken(){
+ const corpo=el('div'),VOCI=[['entrata','Letti, nuovi'],['cache_letta','Letti dalla cache'],['cache_scritta','Salvati nella cache'],['uscita','Scritti']];
+ const blocco=(nome,t,voci)=>el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...[nome,'Oggi','7 giorni','Totale'].map(x=>el('th',{textContent:x})))),el('tbody',{},...voci.map(([v,n])=>el('tr',{},el('td',{textContent:n}),...['oggi','settimana','totale'].map(p=>el('td',{textContent:migliaia(t[p][v])})))))),t.dal&&el('p',{className:'sotto',textContent:'Totale dal '+new Date(t.dal*1000).toLocaleDateString('it-IT')+'.'}));
+ aggiornaPopup=()=>{const c=token.cloud?blocco('Claude Code',token.cloud,VOCI):el('p',{className:'sotto',textContent:'Lettura dei registri di Claude Code in corso.'}),n=el('div',{},c,blocco('Qwen',token.locale,VOCI.filter(x=>x[0]!=='cache_scritta')));if(n.innerHTML!==corpo.innerHTML)corpo.replaceChildren(...n.childNodes)};
+ apri('Token usati','Le righe non vanno sommate: un token preso dalla cache pesa molto meno di uno nuovo o scritto.',corpo,el('p',{className:'sotto',textContent:'Claude: solo Claude Code su questo PC. Restano fuori le chat sul web, i thread in cloud e gli altri computer. Qwen: solo i compiti affidati da Claude. Un token di Qwen non equivale a uno di Claude, quindi non è un risparmio.'}))}
+function inCoda(){
+ const corpo=el('div');let prima;
+ aggiornaPopup=()=>{const q=stato.coda,s=JSON.stringify(q);if(s===prima)return;prima=s;
+  corpo.replaceChildren(...(q.length?[el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['In coda','Tipo','Stato',''].map(t=>el('th',{textContent:t})))),el('tbody',{},...q.map(x=>{const b=el('button',{type:'button',textContent:'Togli',onclick:async()=>{b.disabled=true;try{await api('/api/coda',{annulla:x.id})}catch(e){b.textContent=e.message}}});b.setAttribute('aria-label','Togli '+x.titolo);return el('tr',{},el('td',{textContent:x.titolo}),el('td',{textContent:x.tipo}),el('td',{style:'white-space:normal',textContent:(x.in_corso?'in corso':'aspetta')+(x.nota?': '+x.nota:'')}),el('td',{},b))}))))]:[]))};
+ aggiornaPopup();return corpo;
+}
+function apriCompiti(){aggiornaPopup=null;
+ const r=stato.registro;
+ apri('Compiti in locale','Ne gira uno alla volta e le immagini passano avanti. '+(r.length?'Gli ultimi compiti finiti sono in fondo.':'Ancora nessun compito finito.'),inCoda(),r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token','Secondi','Token/s'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file',immagine:'immagine'}[x.strumento]||x.strumento,x.esito,x.token,num(x.secondi),x.token_s?num(x.token_s):''].map(t=>el('td',{textContent:t}))))))):'');
+}
+
+// Chiusa la pagina, si spegne anche il programma che la serve.
+addEventListener('pagehide',()=>fetch('/api/chiusa',{method:'POST',keepalive:true,headers:{'X-Guardiano':chiave}}));
+
+const NOMI={equilibrio:['Equilibrio','--verde','Ogni compito va a chi è più adatto'],locale:['Preferisce il locale','--blu',''],cloud:['Preferisce il cloud','--ambra',''],aspetta:['In attesa','--rosso','']};
+function avviso(nome,colore,testo){$('esito').style.setProperty('--c',`var(${colore})`);const d=$('esito').firstElementChild;scrivi(d.children[0],nome);scrivi(d.children[1],testo)}
+function disegna(){
+ const [nome,colore,testo]=NOMI[stato.decisione.scelta];
+ avviso(nome,colore,[...stato.decisione.motivi,testo].filter(Boolean).join('. ')+'.');
+ scrivi($('compiti'),stato.coda.length?`In coda: ${stato.coda.length}`:'Ultimi compiti');
+ $('ferma').hidden=!stato.modello.in_uso;
+ for(const b of $('preferenza').children)b.setAttribute('aria-pressed',b.value===config.preferenza);
+ for(const c of CASELLE){
+  const l=c.leggi(),oltre=l.oltre||(l.v!=null&&l.limite>0&&(l.sotto?l.v<l.limite:l.v>=l.limite));
+  c.nodo.classList.toggle('oltre',!!oltre);
+  const [,b,liv,nota]=c.nodo.children;
+  b.classList.toggle('parole',!!l.p);
+  scrivi(b,l.p||(l.v==null?'n.d.':num(l.v)+l.u));
+  liv.hidden=l.v==null;
+  if(l.v!=null){const x=v=>Math.min(100,v/l.max*100)+'%';liv.children[0].style.width=x(l.v);liv.children[1].hidden=!l.limite;liv.children[1].style.left=x(l.limite)}
+  scrivi(nota,(oltre&&l.v!=null?'Oltre il limite: ':'')+l.nota);
+ }
+}
+async function aggiorna(){
+ try{stato=await api('/api/stato');await leggiToken();disegna();aggiornaPopup?.()}
+ catch(x){avviso('Plancia scollegata','--rosso',x instanceof TypeError?'Il Guardiano è spento. Riapri la plancia.':x.message)}
+ setTimeout(aggiorna,3000);
+}
+async function preferisci(v){try{await salva('preferenza',v);stato=await api('/api/stato');disegna()}catch(x){avviso('Non salvato','--rosso',x.message)}}
+for(const [v,t] of [['automatico','Automatico'],['locale','Sempre locale'],['cloud','Sempre cloud']])$('preferenza').append(el('button',{type:'button',value:v,textContent:t,onclick:()=>preferisci(v)}));
+$('ferma').onclick=()=>preferisci('cloud');
+$('ferma').title='Ferma il compito e passa a Sempre cloud';
+$('token').onclick=()=>token&&apriToken();
+$('compiti').onclick=()=>stato&&apriCompiti();
+$('chiudi').onclick=()=>$('popup').close();
+$('popup').onclick=e=>{if(e.target===$('popup')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}};
+(async()=>{try{
+ const r=await api('/api/config');config=r.config;consigli=r.consigli;
+ for(const c of CASELLE){c.nodo=el('button',{type:'button',className:'casella',onclick:()=>stato&&apriCasella(c)},el('span',{className:'nome',textContent:c.nome}),el('b',{textContent:'…'}),el('span',{className:'livello',hidden:true},el('i'),el('u')),el('span',{className:'nota'}));c.nodo.setAttribute('aria-haspopup','dialog');$('griglia').append(c.nodo)}
+ await aggiorna();
+}catch(x){avviso('Accesso negato','--rosso',x.message)}})();
+</script>
+</body>
+</html>
