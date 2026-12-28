@@ -9,7 +9,7 @@ description: "Divide un lavoro di programmazione tra Regista (Opus), sviluppator
 
 **Sviluppatore: subagente `team-ai:sviluppatore`, Sonnet.** Realizza una parte ben definita che richiede di conoscere il progetto. Lavora in una copia separata (git worktree) e fa commit sul proprio ramo. Possono lavorarne più d'uno in parallelo.
 
-**Modello locale: skill `team-ai:delega-locale`.** Scrive codice indipendente dal progetto e testi semplici, un compito alla volta.
+**Modello locale: skill `team-ai:delega-locale`.** Scrive codice e testi ben definiti, anche a partire da qualche file del progetto, un compito alla volta.
 
 **Revisore: subagente `team-ai:revisore`, Opus, contesto pulito.** Controlla le modifiche importanti e non modifica nulla.
 
@@ -23,8 +23,8 @@ Usa la prima riga che corrisponde:
 
 1. È più veloce farlo che spiegarlo: lo fai tu.
 2. Contiene decisioni di architettura o ha una causa ancora ignota: lo fai tu.
-3. Si descrive per intero in un messaggio, senza conoscere il progetto, e un test dice se è giusto: modello locale. Se è occupato, spento o assente, `sviluppatore`.
-4. Richiede il contesto del progetto, ma il risultato atteso è chiaro: `sviluppatore`.
+3. Si descrive per intero in un messaggio più pochi file del progetto, produce un solo file e un test o una lettura veloce dice se è giusto: modello locale. Se è occupato, spento o assente, `sviluppatore`.
+4. Tocca più file o richiede di esplorare il progetto, ma il risultato atteso è chiaro: `sviluppatore`.
 5. Altrimenti dividilo finché ogni parte rientra in un caso precedente.
 
 Prima di assegnare un gruppo di lavori chiama `stato`, se c'è: può spostare la scelta verso il locale o verso il cloud. La skill `team-ai:delega-locale` spiega come seguirlo.
