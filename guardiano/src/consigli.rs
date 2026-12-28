@@ -75,7 +75,8 @@ fn calcola(l: &Letture, contesto_server: Option<u64>, velocita: Option<f64>, vra
                 let valore = if *nome == "ram_normale_gb" { &mut c.ram_normale_gb } else { &mut c.ram_leggero_gb };
                 *valore = r.ram_gb;
                 let letture = r.letture_mb.map_or(String::new(), |l| format!(" e {l:.0} MB letti dall'SSD ogni 1000 token"));
-                motivi.insert(nome, format!("misurato: {:.0} token/s{letture}", r.token_s));
+                let libera = r.ram_libera_gb.map_or(String::new(), |l| format!(", con {l:.0} GB di RAM libera"));
+                motivi.insert(nome, format!("misurato: {:.0} token/s{letture}{libera}", r.token_s));
             }
             None if *scelto => {
                 motivi.insert(nome, "stima: modello non ancora provato".into());

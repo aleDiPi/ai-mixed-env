@@ -42,6 +42,8 @@ pub struct Risultato {
     pub letture_mb: Option<f64>,
     pub vram_mb: Option<u32>,
     pub quando: u64,
+    /// All'inizio della prova. Con molta RAM libera Windows vi tiene una copia del modello.
+    pub ram_libera_gb: Option<f64>,
     /// Dimensione del file: se cambia, il modello non è più quello provato.
     byte: u64,
     prove: Vec<Misura>,
@@ -114,8 +116,8 @@ fn tetto_consigliato(prove: &[Misura]) -> Option<Misura> {
 }
 
 fn richiesta(contesto: u32, riempi: bool) -> Richiesta {
-    // Circa 6 token a riga: il contesto si riempie per metà, senza superare la stima prudente.
-    let righe = if riempi { contesto / 12 } else { 0 };
+    // Le cifre valgono un token ciascuna, quindi circa 13 a riga: si riempie il 60% del contesto.
+    let righe = if riempi { contesto / 22 } else { 0 };
     let contesto = (0..righe).map(|i| format!("Voce {i}: {}\n", i * 7919 % 9973)).collect();
     Richiesta {
         compito: "Scrivi un racconto lungo e vario su un viaggio in montagna, senza ripeterti.".into(),
@@ -146,7 +148,18 @@ impl Prova<'_> {
         }
     }
 
-    fn misura(&self, ram_gb: f64, contesto: u32, riempi: bool) -> Result<Misura, String> {
+    /// Velocità e letture dal disco, in MB ogni 1000 token.
+    fn cronometra(&self, c: &Config, riempi: bool) -> Result<(f64, Option<f64>), String> {
+        let prima = letti(Path::new(self.modello()));
+        let e = self.genera(c, riempi)?;
+        let dopo = letti(Path::new(self.modello()));
+        let token_s = e.token_s.filter(|v| *v > 0.0).ok_or("La velocità non è misurabile: risposta troppo breve.")?;
+        let token = e.token.max(1) as f64;
+        Ok((token_s, prima.zip(dopo).map(|(a, b)| b.saturating_sub(a) as f64 / 1_048_576.0 / token * 1000.0)))
+    }
+
+    /// Nessuna misura se il modello non parte con questo contesto.
+    fn misura(&self, ram_gb: f64, contesto: u32) -> Result<Option<Misura>, String> {
         motore::spegni();
         thread::sleep(Duration::from_secs(1));
         let mut l = hardware::leggi_media();
@@ -157,48 +170,60 @@ impl Prova<'_> {
             return Err(format!("Il PC è in uso, riprova più tardi. {}.", occupato.join("; ")));
         }
         let c = Config { ram_normale_gb: ram_gb, ram_leggero_gb: ram_gb, contesto, ..self.c.clone() };
-        let vram_mb = motore::accendi_per_prova(&c, self.livello, self.annulla)?;
+        let riempi = contesto > CONTESTI[0];
+        let vram_mb = match motore::accendi_per_prova(&c, self.livello, self.annulla) {
+            Err(_) if riempi && !self.annulla.load(Ordering::Relaxed) => return Ok(None),
+            v => v?,
+        };
         // La prima risposta carica il modello: si misura la seconda.
         self.genera(&c, false)?;
-        let prima = letti(Path::new(self.modello()));
-        let e = self.genera(&c, riempi)?;
-        let dopo = letti(Path::new(self.modello()));
-        let token_s = e.token_s.filter(|v| *v > 0.0).ok_or("La velocità non è misurabile: risposta troppo breve.")?;
-        let token = e.token.max(1) as f64;
-        Ok(Misura {
+        let (mut token_s, mut letture_mb) = self.cronometra(&c, riempi)?;
+        // Le letture possono essere di un altro programma: contano solo se si ripetono.
+        if letture_mb.is_some_and(|l| l > LETTURE_MASSIME) {
+            let (v, l) = self.cronometra(&c, riempi)?;
+            token_s = token_s.max(v);
+            letture_mb = l.zip(letture_mb).map(|(a, b)| a.min(b));
+        }
+        Ok(Some(Misura {
             ram_gb,
             contesto,
             token_s,
-            letture_mb: prima.zip(dopo).map(|(a, b)| b.saturating_sub(a) as f64 / 1_048_576.0 / token * 1000.0),
+            letture_mb,
             vram_mb,
             gpu_temp: hardware::leggi().gpu_temp,
-        })
+        }))
     }
 
     fn esegui(&self) -> Result<Risultato, String> {
-        let libera = hardware::leggi().ram_libera_gb.unwrap_or(f64::MAX) - self.c.ram_libera_min_gb;
+        let ram_libera_gb = hardware::leggi().ram_libera_gb;
+        let libera = ram_libera_gb.unwrap_or(f64::MAX) - self.c.ram_libera_min_gb;
         let tetti: Vec<f64> = TETTI_GB.into_iter().filter(|t| *t <= libera).collect();
         let totale = tetti.len() + CONTESTI.len() - 1;
         let nome = if self.livello == Livello::Leggero { "leggero" } else { "normale" };
         let passo = |n: usize, testo: String| {
             segna(json!({"in_corso": true, "modello": nome, "passo": n, "totale": totale, "testo": testo, "ora": limiti::adesso()}));
         };
+        if tetti.is_empty() {
+            return Err("Non c'è abbastanza RAM libera per la prova.".into());
+        }
         let mut prove = vec![];
         for (i, ram) in tetti.iter().enumerate() {
             passo(i + 1, format!("tetto di {ram} GB"));
-            prove.push(self.misura(*ram, CONTESTI[0], false)?);
+            prove.extend(self.misura(*ram, CONTESTI[0])?);
             // Se questo tetto rallenta, quelli più bassi non servono.
             let migliore = prove.iter().map(|m| m.token_s).fold(0.0, f64::max);
             if !regge(&prove[i], migliore) {
                 break;
             }
         }
-        let scelto = tetto_consigliato(&prove).ok_or("Manca la RAM libera per la prova, o il modello legge troppo dall'SSD.")?;
+        let scelto = tetto_consigliato(&prove).ok_or_else(|| {
+            let letture = prove.first().and_then(|m| m.letture_mb).unwrap_or(0.0);
+            format!("Troppe letture dall'SSD: {letture:.0} MB ogni 1000 token. Chiudi i programmi che usano il disco e riprova.")
+        })?;
         let mut contesto_massimo = CONTESTI[0];
         for (i, contesto) in CONTESTI.into_iter().enumerate().skip(1) {
             passo(tetti.len() + i, format!("contesto di {contesto} token"));
-            // Un contesto troppo grande può impedire l'avvio: è un esito della prova, non un errore.
-            let Ok(m) = self.misura(scelto.ram_gb, contesto, true) else { break };
+            let Some(m) = self.misura(scelto.ram_gb, contesto)? else { break };
             let l = hardware::leggi();
             let entra = l.vram_usata_mb.zip(l.vram_totale_mb).is_none_or(|(u, t)| u + VRAM_DI_RISERVA <= t);
             prove.push(m);
@@ -218,6 +243,7 @@ impl Prova<'_> {
             letture_mb: scelto.letture_mb,
             vram_mb: scelto.vram_mb,
             quando: limiti::adesso(),
+            ram_libera_gb,
             byte: peso(self.modello()),
             prove,
         })
@@ -299,8 +325,9 @@ mod prove {
     fn la_richiesta_entra_nel_contesto() {
         for c in CONTESTI {
             let r = richiesta(c, true);
-            assert!(r.contesto.len() / 3 + (TOKEN_DI_PROVA as usize) < c as usize - 100, "{c}");
-            assert!(r.contesto.len() / 3 > c as usize / 3, "{c}");
+            // 13,1 token a riga, misurati con Qwen 4 e Qwen3.5.
+            let token = r.contesto.lines().count() as f64 * 13.1 + f64::from(TOKEN_DI_PROVA);
+            assert!((0.5..0.8).contains(&(token / f64::from(c))), "{c}: {token}");
         }
     }
 }

@@ -14,10 +14,16 @@ fn main() {
     }
     let s = Server::http(format!("127.0.0.1:{}", dopo("--port"))).unwrap();
     let nato = Instant::now();
-    for r in s.incoming_requests() {
+    for mut r in s.incoming_requests() {
+        // Come i modelli veri: un testo fatto di cifre vale quasi un token per carattere.
+        let mut corpo = String::new();
+        let _ = r.as_reader().read_to_string(&mut corpo);
+        let troppo_lungo = corpo.len() as f64 * 0.87 > dopo("-c").parse().unwrap_or(8192.0);
         let nome = std::path::Path::new(&modello).file_stem().unwrap().to_string_lossy().into_owned();
         let (codice, testo) = if nato.elapsed() < Duration::from_millis(700) {
             (503, "{}".to_string())
+        } else if troppo_lungo {
+            (400, "exceeds the available context size".to_string())
         } else if r.method() == &Method::Post {
             let pezzo = serde_json::json!({"choices": [{"delta": {"content": format!("sono {nome}")}, "finish_reason": "stop"}], "timings": {"predicted_per_second": 50.0}});
             (200, format!("data: {pezzo}\n\ndata: [DONE]\n\n"))

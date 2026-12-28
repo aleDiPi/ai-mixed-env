@@ -86,7 +86,7 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  await fine(c);assert.ok(!vivo(p3));c=cliente();
  // Taratura: una alla volta, si interrompe, e un contesto che non parte è solo un limite.
  const prova=(x,poi)=>new Promise(z=>{const p=spawn(BIN,['taratura',x],{env:ENV});let o='';for(const s of [p.stdout,p.stderr])s.on('data',d=>o+=d);p.on('close',()=>z(o));poi?.();});
- M({preferenza:'cloud'});assert.match(await prova('leggero'),/Sempre cloud/);M({ram_libera_min_gb:4000});assert.match(await prova('leggero'),/Manca la RAM|in uso/);
+ M({preferenza:'cloud'});assert.match(await prova('leggero'),/Sempre cloud/);M({ram_libera_min_gb:4000});assert.match(await prova('leggero'),/abbastanza RAM/);
  M();const ferma=prova('normale',async()=>{await new Promise(z=>setTimeout(z,5000));assert.match((await c.t('rispondi',{compito:'x'})).x,/OCCUPATO/);fs.writeFileSync(path.join(G,'taratura.ferma'),'');});assert.match(await ferma,/annullata/);assert.ok(!fs.existsSync(path.join(G,'modelli-provati.json')));
  M();r=await prova('leggero');console.log('  ',r.trim());assert.match(r,/contesto fino a 16384 token, 50 token/);assert.equal(JSON.parse(fs.readFileSync(path.join(G,'motore.json'))).processo,null);
  assert.equal(JSON.parse(fs.readFileSync(path.join(G,'modelli-provati.json')))[piccolo].contesto_massimo,16384);
