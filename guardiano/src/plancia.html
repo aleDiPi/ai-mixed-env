@@ -423,15 +423,22 @@ function apriChat(){
  apri('Chat','Risponde solo da questo PC, senza internet. La conversazione non viene salvata: sparisce quando chiudi la pagina.',elenco,t,el('div',{className:'riga'},m||null,el('label',{},r,' Ragiona prima, più lento'),el('div',{className:'fine'},nuova,ferma,invia)),esito);
  $('popup').classList.add('largo');aggiornaDiretto();elenco.scrollTop=elenco.scrollHeight;t.focus();
 }
-const FORMATI={'1024x1024':'Quadrata','1024x640':'Orizzontale','640x1024':'Verticale','512x512':'Piccola, più veloce'};
+const FORMATI={'1':'Quadrata','16/9':'Orizzontale 16:9','3/2':'Orizzontale 3:2','2/3':'Verticale 2:3','9/16':'Verticale 9:16'},RISOLUZIONI={512:'Piccola',1024:'Normale',1280:'Grande',1536:'Molto grande'};
+// Stessi pixel per ogni formato, in multipli di 16.
+function misure(formato,base){const [a,b=1]=formato.split('/').map(Number),r=Math.sqrt(a/b),m=x=>Math.floor(x/16+1e-6)*16;return [m(base*r),m(base/r)]}
 function apriCrea(){
  aggiornaPopup=null;
  const t=el('textarea',{className:'scritto',value:ultimaDescrizione,placeholder:'Soggetto, stile, luce, colori, inquadratura'}),f=el('select',{},...Object.entries(FORMATI).map(([v,n])=>el('option',{value:v,textContent:n}))),esito=el('p',{className:'sotto',role:'status'}),img=el('img',{className:'creata',alt:'Immagine creata'});
- t.setAttribute('aria-label','Descrizione');f.setAttribute('aria-label','Formato');f.value=apriCrea.formato||'1024x1024';f.onchange=()=>apriCrea.formato=f.value;
+ t.setAttribute('aria-label','Descrizione');f.setAttribute('aria-label','Formato');f.value=apriCrea.formato||'1';
+ const ris=el('select',{}),lenta=el('p',{className:'sotto'});ris.setAttribute('aria-label','Risoluzione');
+ // Quando si modifica, anche l'immagine di partenza occupa memoria video.
+ const scegli=()=>{apriCrea.formato=f.value;const v=vuole()?Math.min(apriCrea.base||1024,1024):apriCrea.base||1024;ris.replaceChildren(...Object.entries(RISOLUZIONI).map(([b,n])=>el('option',{value:b,textContent:`${n}, ${misure(f.value,+b).join('x')}`,disabled:vuole()&&b>1024})));ris.value=v;lenta.hidden=!(vuole()||v>1024);scrivi(lenta,vuole()?'Per le modifiche la risoluzione arriva a Normale.':'Richiede diversi minuti e quasi tutta la memoria video.')};
+ f.onchange=scegli;ris.onchange=()=>{apriCrea.base=+ris.value;scegli()};
  const m=scegliModello('immagini');if(m)m.value=trova(apriCrea.modello)?apriCrea.modello:config.modello_immagini;
  const crea=el('button',{type:'button',className:'usa',textContent:'Crea'}),ferma=el('button',{type:'button',textContent:'Ferma'}),scarica=el('button',{type:'button',textContent:'Scarica',onclick:()=>el('a',{href:foto.src,download:foto.nome}).click()});
  const mod=el('input',{type:'checkbox'}),parti=el('label',{},mod,' Modifica questa immagine'),vuole=()=>mod.checked&&!!foto;
- mod.onchange=()=>{t.placeholder=vuole()?'Che cosa cambiare e che cosa lasciare uguale':'Soggetto, stile, luce, colori, inquadratura';crea.textContent=vuole()?'Modifica':'Crea';if(vuole()){t.value=ultimaDescrizione='';t.focus()}};
+ mod.onchange=()=>{t.placeholder=vuole()?'Che cosa cambiare e che cosa lasciare uguale':'Soggetto, stile, luce, colori, inquadratura';crea.textContent=vuole()?'Modifica':'Crea';scegli();if(vuole()){t.value=ultimaDescrizione='';t.focus()}};
+ scegli();
  aggiornaDiretto=()=>{
   const mia=seguiti?.immagine;
   ferma.hidden=!(lavora()&&mia);crea.hidden=!ferma.hidden;crea.disabled=lavora();scarica.hidden=img.hidden=parti.hidden=!foto;
@@ -439,9 +446,9 @@ function apriCrea(){
   if(mia){esito.className='sotto'+(seguiti.errore?' errore':'');scrivi(esito,seguiti.errore||(seguiti.in_corso?'In lavorazione'+(seguiti.nota?': '+seguiti.nota:'')+'. Può servire più di un minuto.':'Fatto. Premi Scarica per tenerla: sparisce se ne crei un\'altra o chiudi la pagina.'))}
  };
  t.oninput=()=>ultimaDescrizione=t.value;
- crea.onclick=async()=>{const [larghezza,altezza]=f.value.split('x').map(Number);try{await chiedi('/api/immagine',{descrizione:t.value,larghezza,altezza,modello:m?(apriCrea.modello=m.value):'',modifica:vuole()});aggiornaDiretto()}catch(x){esito.className='sotto errore';esito.textContent=x.message}};
+ crea.onclick=async()=>{const [larghezza,altezza]=misure(f.value,+ris.value);try{await chiedi('/api/immagine',{descrizione:t.value,larghezza,altezza,modello:m?(apriCrea.modello=m.value):'',modifica:vuole()});aggiornaDiretto()}catch(x){esito.className='sotto errore';esito.textContent=x.message}};
  ferma.onclick=()=>api('/api/ferma',{}).catch(()=>{});
- apri('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',t,el('div',{className:'riga'},m,f,el('div',{className:'fine'},scarica,ferma,crea)),esito,parti,img);
+ apri('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',t,el('div',{className:'riga'},m,f,ris,el('div',{className:'fine'},scarica,ferma,crea)),lenta,esito,parti,img);
  $('popup').classList.add('largo');aggiornaDiretto();t.focus();
 }
 function menuStart(){

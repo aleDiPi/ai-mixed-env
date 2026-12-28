@@ -1,6 +1,6 @@
 # Team AI
 
-Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.5.4.
+Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.5.5.
 
 ## Che cosa funziona dove
 
@@ -78,7 +78,7 @@ In alto a destra la plancia mostra quanti compiti sono in coda. Con un clic vedi
 In alto nella plancia compaiono i pulsanti per i modelli che hai:
 
 - **Chat:** scegli il modello e scrivi. La conversazione resta solo nella pagina e sparisce quando la chiudi.
-- **Crea immagine:** scrivi la descrizione e scegli il formato. L'immagine resta in memoria: premi **Scarica** per salvarla. Sparisce quando ne crei un'altra e quando chiudi o ricarichi la pagina. Con **Modifica questa immagine** parti da quella che vedi e scrivi solo che cosa cambiare, se il modello lo sa fare. Quelle create prima della versione 0.5.4 restano in `.guardiano/immagini`, nella tua cartella utente.
+- **Crea immagine:** scrivi la descrizione e scegli formato e risoluzione, fino a 1536x1536 o 2048x1152. Oltre la misura normale servono diversi minuti. L'immagine resta in memoria: premi **Scarica** per salvarla. Sparisce quando ne crei un'altra e quando chiudi o ricarichi la pagina. Con **Modifica questa immagine** parti da quella che vedi e scrivi solo che cosa cambiare, se il modello lo sa fare. Quelle create prima della versione 0.5.4 restano in `.guardiano/immagini`, nella tua cartella utente.
 
 Valgono gli stessi limiti dei compiti di Claude. Se il modello è occupato aspetti la fine del compito in corso, poi passi davanti alla coda. Con **Solo cloud** i modelli locali restano spenti anche per te. Il diario registra solo ora, durata ed esito.
 
