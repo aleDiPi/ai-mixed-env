@@ -1,6 +1,6 @@
 # Team AI
 
-Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.5.3.
+Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.5.4.
 
 ## Che cosa funziona dove
 
@@ -65,7 +65,7 @@ Se non indichi i percorsi, il Guardiano usa il server già in ascolto su `127.0.
 
 La casella **Modelli** mostra i token al secondo durante il lavoro e, a riposo, quelli dell'ultimo compito. Se il nome del file lo dichiara, segnala anche che un modello è uncensored. È solo un'etichetta: non cambia i compiti che riceve.
 
-Per i modelli di immagini la scheda contiene anche lettore delle descrizioni, decodificatore, passi e aderenza alla descrizione. Certi modelli rapidi vogliono inoltre una **sequenza dei passi**, che chi li pubblica chiama *sigmas*: scrivi i numeri separati da virgole, oppure il nome che `sd-cli --help` elenca per quel modello.
+Per i modelli di immagini la scheda contiene anche lettore delle descrizioni, decodificatore, passi e aderenza alla descrizione. Alcuni, per modificare un'immagine, hanno bisogno anche del file **Visione**, di solito chiamato *mmproj*. Certi modelli rapidi vogliono inoltre una **sequenza dei passi**, che chi li pubblica chiama *sigmas*: scrivi i numeri separati da virgole, oppure il nome che `sd-cli --help` elenca per quel modello.
 
 ## La coda
 
@@ -78,7 +78,7 @@ In alto a destra la plancia mostra quanti compiti sono in coda. Con un clic vedi
 In alto nella plancia compaiono i pulsanti per i modelli che hai:
 
 - **Chat:** scegli il modello e scrivi. La conversazione resta solo nella pagina e sparisce quando la chiudi.
-- **Crea immagine:** scrivi la descrizione e scegli il formato. L'immagine appare nella pagina e resta in `.guardiano/immagini`, nella tua cartella utente.
+- **Crea immagine:** scrivi la descrizione e scegli il formato. L'immagine resta in memoria: premi **Scarica** per salvarla. Sparisce quando ne crei un'altra e quando chiudi o ricarichi la pagina. Con **Modifica questa immagine** parti da quella che vedi e scrivi solo che cosa cambiare, se il modello lo sa fare. Quelle create prima della versione 0.5.4 restano in `.guardiano/immagini`, nella tua cartella utente.
 
 Valgono gli stessi limiti dei compiti di Claude. Se il modello è occupato aspetti la fine del compito in corso, poi passi davanti alla coda. Con **Solo cloud** i modelli locali restano spenti anche per te. Il diario registra solo ora, durata ed esito.
 
