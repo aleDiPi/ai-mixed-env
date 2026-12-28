@@ -38,6 +38,9 @@ dialog.largo{width:min(800px,calc(100vw - 24px))}
 .codice{position:relative;margin:8px 0}
 .codice pre{margin:0;padding:12px;overflow-x:auto;background:var(--sopra);border-radius:6px;font:.875rem/1.5 Consolas,monospace;white-space:pre}
 .codice button{position:absolute;top:6px;right:6px;padding:2px 10px;font-size:.8rem;background:var(--riquadro)}
+.traducibile{position:relative}
+.traducibile .scritto{padding-bottom:48px;min-height:120px}
+.traducibile button{position:absolute;right:14px;bottom:8px;padding:5px 12px}
 .scritto{display:block;width:100%;margin-top:12px;min-height:76px;resize:vertical;padding:10px 12px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
 .riga{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:12px}
 .riga select{min-width:0;max-width:100%;padding:6px 8px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
@@ -355,7 +358,7 @@ function apriCompiti(){aggiornaPopup=null;
 }
 
 // --- Uso diretto, senza Claude. Conversazione e immagini restano solo in questa pagina. ---
-let messaggi=[],numero=null,seguiti=null,foto=null,ultimaDescrizione='';
+let messaggi=[],numero=null,seguiti=null,foto=null,ultimaDescrizione='',traduce=false,originale='';
 const chatta={bozza:'',modello:'',ragiona:false};
 // Con un solo modello non c'è nulla da scegliere.
 function scegliModello(tipo,vuoto){const v=delTipo(tipo);if(v.length<2)return null;const s=el('select',{},vuoto&&el('option',{value:'',textContent:vuoto}),...v.map(m=>el('option',{value:m.file,textContent:m.nome+libero(m.file)})));s.setAttribute('aria-label','Modello');return s}
@@ -363,8 +366,11 @@ function scegliModello(tipo,vuoto){const v=delTipo(tipo);if(v.length<2)return nu
 async function segui(){
  let d;try{d=await api('/api/diretto')}catch{return setTimeout(segui,2000)}
  if(d.numero!==numero)return;
- seguiti=d;
- if(!d.immagine){
+ d.traduce=traduce;seguiti=d;
+ if(d.traduce){
+  // Il testo scritto dall'utente resta a portata di clic.
+  if(!d.in_corso&&!d.errore&&d.testo.trim()){originale=ultimaDescrizione;ultimaDescrizione=d.testo.trim()}
+ }else if(!d.immagine){
   const r=messaggi.at(-1);r.testo=d.testo;r.nome=d.modello;r.nota=d.nota;r.errore=d.errore;
   // Senza risposta la domanda torna nella casella, pronta da rimandare.
   if(!d.in_corso&&!d.testo){messaggi.pop();const m=messaggi.pop();chatta.bozza=chatta.bozza||m.testo;chatta.errore=d.errore}
@@ -377,7 +383,7 @@ async function segui(){
 let aggiornaDiretto=null;
 function nomeFoto(){const d=new Date(),n=x=>String(x).padStart(2,'0');return `immagine-${d.getFullYear()}-${n(d.getMonth()+1)}-${n(d.getDate())}-${n(d.getHours())}${n(d.getMinutes())}${n(d.getSeconds())}.png`}
 const lavora=()=>!!seguiti?.in_corso;
-async function chiedi(via,dati){const r=await api(via,dati);numero=r.numero;seguiti={in_corso:true,immagine:via==='/api/immagine',nota:''};segui()}
+async function chiedi(via,dati){const r=await api(via,dati);numero=r.numero;traduce=via==='/api/traduci';seguiti={in_corso:true,immagine:via==='/api/immagine',traduce,nota:''};segui()}
 function testoRicco(t){
  // I blocchi tra ``` diventano riquadri di codice; il resto è testo semplice, mai HTML.
  return t.split(/^```/m).map((p,i)=>{
@@ -437,18 +443,21 @@ function apriCrea(){
  const m=scegliModello('immagini');if(m)m.value=trova(apriCrea.modello)?apriCrea.modello:config.modello_immagini;
  const crea=el('button',{type:'button',className:'usa',textContent:'Crea'}),ferma=el('button',{type:'button',textContent:'Ferma'}),scarica=el('button',{type:'button',textContent:'Scarica',onclick:()=>el('a',{href:foto.src,download:foto.nome}).click()});
  const mod=el('input',{type:'checkbox'}),parti=el('label',{},mod,' Modifica questa immagine'),vuole=()=>mod.checked&&!!foto;
- mod.onchange=()=>{t.placeholder=vuole()?'Che cosa cambiare e che cosa lasciare uguale':'Soggetto, stile, luce, colori, inquadratura';crea.textContent=vuole()?'Modifica':'Crea';scegli();if(vuole()){t.value=ultimaDescrizione='';t.focus()}};
+ mod.onchange=()=>{t.placeholder=vuole()?'Che cosa cambiare e che cosa lasciare uguale':'Soggetto, stile, luce, colori, inquadratura';crea.textContent=vuole()?'Modifica':'Crea';scegli();if(vuole()){t.value=ultimaDescrizione=originale='';aggiornaDiretto();t.focus()}};
  scegli();
+ const trad=el('button',{type:'button',onclick:async()=>{if(originale){t.value=ultimaDescrizione=originale;originale='';return aggiornaDiretto()}try{await chiedi('/api/traduci',{testo:t.value});aggiornaDiretto()}catch(x){esito.className='sotto errore';esito.textContent=x.message}}});
  aggiornaDiretto=()=>{
-  const mia=seguiti?.immagine;
+  const mia=seguiti?.immagine||seguiti?.traduce,tr=lavora()&&seguiti.traduce;
+  if(t.disabled&&!tr)t.value=ultimaDescrizione;t.disabled=!!tr;
+  trad.hidden=!stato.azioni.chat;trad.disabled=lavora();trad.textContent=tr?'Traduco':originale?'Torna all\'originale':'Traduci in inglese';
   ferma.hidden=!(lavora()&&mia);crea.hidden=!ferma.hidden;crea.disabled=lavora();scarica.hidden=img.hidden=parti.hidden=!foto;
   if(foto&&img.src!==foto.src)img.src=foto.src;
-  if(mia){esito.className='sotto'+(seguiti.errore?' errore':'');scrivi(esito,seguiti.errore||(seguiti.in_corso?'In lavorazione'+(seguiti.nota?': '+seguiti.nota:'')+'. Può servire più di un minuto.':'Fatto. Premi Scarica per tenerla: sparisce se ne crei un\'altra o chiudi la pagina.'))}
+  if(mia){esito.className='sotto'+(seguiti.errore?' errore':'');scrivi(esito,seguiti.errore||(seguiti.traduce?(tr?'Traduzione: '+(seguiti.nota||'in corso')+' La prima volta il modello deve caricarsi.':originale?'Tradotta. Controllala, poi premi '+crea.textContent+'.':''):seguiti.in_corso?'In lavorazione'+(seguiti.nota?': '+seguiti.nota:'')+'. Può servire più di un minuto.':'Fatto. Premi Scarica per tenerla: sparisce se ne crei un\'altra o chiudi la pagina.'))}
  };
- t.oninput=()=>ultimaDescrizione=t.value;
+ t.oninput=()=>{ultimaDescrizione=t.value;if(originale){originale='';aggiornaDiretto()}};
  crea.onclick=async()=>{const [larghezza,altezza]=misure(f.value,+ris.value);try{await chiedi('/api/immagine',{descrizione:t.value,larghezza,altezza,modello:m?(apriCrea.modello=m.value):'',modifica:vuole()});aggiornaDiretto()}catch(x){esito.className='sotto errore';esito.textContent=x.message}};
  ferma.onclick=()=>api('/api/ferma',{}).catch(()=>{});
- apri('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',t,el('div',{className:'riga'},m,f,ris,el('div',{className:'fine'},scarica,ferma,crea)),lenta,esito,parti,img);
+ apri('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',el('div',{className:'traducibile'},t,trad),el('div',{className:'riga'},m,f,ris,el('div',{className:'fine'},scarica,ferma,crea)),lenta,esito,parti,img);
  $('popup').classList.add('largo');aggiornaDiretto();t.focus();
 }
 function menuStart(){

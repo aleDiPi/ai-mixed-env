@@ -163,6 +163,8 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:512,altezza:512,modifica:true}),/Nessuna immagine/);
  let d1=await chat(['PRIVATO QUANTI']);assert.equal(d1.testo,'sono grande, 1 messaggi');assert.equal(d1.errore,null);assert.equal(d1.modello,'grande');
  d1=await chat(['PRIVATO','sono grande','QUANTI'],{modello:piccolo});assert.equal(d1.testo,'sono piccolo, 3 messaggi');assert.match((await c.t('rispondi',{compito:'x'})).x,/sono grande/);
+ // La traduzione usa il modello già acceso, con le istruzioni a parte dal testo.
+ await assert.rejects(q('/api/traduci',{testo:' '}),/Scrivi/);await q('/api/traduci',{testo:'PRIVATO QUANTI'});d1=await esito();assert.equal(d1.errore,null);assert.match(d1.testo,/^sono (grande|piccolo), 2 messaggi$/);
  await assert.rejects(chat([' ']),/Scrivi/);await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:500,altezza:512}),/multipli/);await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:2048,altezza:2048}),/troppo grande/);
  // Un'immagine di Claude in corso: la chat aspetta, poi passa davanti agli altri compiti.
  await m('immagine','w1.png');await new Promise(z=>setTimeout(z,1200));await m('immagine','w2.png');await q('/api/chat',{messaggi:[{mio:true,testo:'PRIVATO'}]});await assert.rejects(chat(['x']),/in corso/);assert.match((await q('/api/diretto')).nota,/tocca a te/);
