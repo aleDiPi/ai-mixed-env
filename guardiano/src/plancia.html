@@ -59,6 +59,20 @@ dialog.largo{width:min(800px,calc(100vw - 24px))}
 #vista.presa{cursor:grabbing}
 #vista img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;user-select:none;-webkit-user-drag:none}
 .creata{display:block;max-width:100%;max-height:50vh;margin:14px auto 0;border-radius:6px}
+.palco{position:relative;margin:14px 0 0;background:#000;border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+.palco .scena{position:relative;aspect-ratio:1024/688;max-height:46vh;display:flex;align-items:center;justify-content:center;min-height:0}
+.palco img{display:block;max-width:100%;max-height:100%;cursor:zoom-in}
+.palco .vuota{color:#bbb;padding:20px;text-align:center}
+.palco .frase{margin:0;padding:10px 16px;min-height:2.9em;color:#eee;text-align:center;overflow-wrap:anywhere}
+.palco .gira{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;padding:0;font-size:1.6rem;background:#000a;color:#fff;border:0}
+.palco .gira:disabled{opacity:.25}
+.palco .gira.prima{left:0;border-radius:0 6px 6px 0}
+.palco .gira.dopo{right:0;border-radius:6px 0 0 6px}
+.palco.pieno{position:fixed;inset:0;z-index:1;border-radius:0;margin:0}
+.palco .esci{position:absolute;top:10px;right:10px;background:#000a;color:#fff}
+.palco:not(.pieno) .esci{display:none}
+.palco.pieno .scena{flex:1;aspect-ratio:auto;max-height:none}
+.palco.pieno .scena img{width:100%;height:100%;object-fit:contain}
 .scelta{display:flex;border:1px solid var(--linea);border-radius:6px;overflow:hidden}
 .scelta button{border:0;border-radius:0}
 .scelta button:disabled{opacity:.5;cursor:default}
@@ -117,7 +131,7 @@ th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--linea
 </head>
 <body>
 <main>
-<header><!--cavaliere--><h1>Guardiano</h1><button type="button" class="versione" id="versione" hidden></button><div class="comandi"><button type="button" class="usa" id="chat" hidden>Chat</button><button type="button" class="usa" id="crea" hidden>Crea immagine</button></div><div class="comandi"><button type="button" id="token">Token usati</button><button type="button" id="compiti">Ultimi compiti</button></div></header>
+<header><!--cavaliere--><h1>Guardiano</h1><button type="button" class="versione" id="versione" hidden></button><div class="comandi"><button type="button" class="usa" id="chat" hidden>Chat</button><button type="button" class="usa" id="crea" hidden>Crea immagine</button><button type="button" class="usa" id="storia" hidden>Crea storia</button></div><div class="comandi"><button type="button" id="token">Token usati</button><button type="button" id="compiti">Ultimi compiti</button></div></header>
 <section class="esito" id="esito">
 <div aria-live="polite"><strong>Lettura in corso</strong><p></p></div>
 <div class="comandi"><button type="button" id="ferma" hidden>Ferma i modelli locali</button><div class="scelta" role="group" aria-label="Chi preferire" id="preferenza"></div></div>
@@ -364,7 +378,7 @@ function apriVersione(){
  aggiornaPopup=mostra;apri('Versione','',corpo)}
 function apriCompiti(){aggiornaPopup=null;
  const r=stato.registro;
- apri('Compiti in locale','Ne gira uno alla volta e le immagini passano avanti. '+(r.length?'Gli ultimi compiti finiti sono in fondo.':'Ancora nessun compito finito.'),inCoda(),r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token o misura','Secondi','Token/s'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file',chat:'chat',immagine:'immagine',traduzione:'traduzione'}[x.strumento]||x.strumento,x.esito,x.strumento==='immagine'?x.misura||'':x.token,num(x.secondi),x.token_s?num(x.token_s):''].map(t=>el('td',{textContent:t}))))))):'');
+ apri('Compiti in locale','Ne gira uno alla volta e le immagini passano avanti. '+(r.length?'Gli ultimi compiti finiti sono in fondo.':'Ancora nessun compito finito.'),inCoda(),r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token o misura','Secondi','Token/s'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file',chat:'chat',immagine:'immagine',traduzione:'traduzione',storia:'sceneggiatura'}[x.strumento]||x.strumento,x.esito,x.strumento==='immagine'?x.misura||'':x.token,num(x.secondi),x.token_s?num(x.token_s):''].map(t=>el('td',{textContent:t}))))))):'');
 }
 
 // --- Uso diretto, senza Claude. Conversazione e immagini restano solo in questa pagina. ---
@@ -377,7 +391,9 @@ async function segui(){
  let d;try{d=await api('/api/diretto')}catch{return setTimeout(segui,2000)}
  if(d.numero!==numero)return;
  d.traduce=traduce;seguiti=d;
- if(d.traduce){
+ if(d.storia){
+  try{await racconto.leggi()}catch(x){if(!d.in_corso)d.errore=d.errore||x.message}
+ }else if(d.traduce){
   // Il testo scritto dall'utente resta a portata di clic.
   if(!d.in_corso&&!d.errore&&d.testo.trim()){originale=ultimaDescrizione;ultimaDescrizione=d.testo.trim()}
  }else if(!d.immagine){
@@ -393,7 +409,7 @@ async function segui(){
 let aggiornaDiretto=null;
 function nomeFoto(){const d=new Date(),n=x=>String(x).padStart(2,'0');return `immagine-${d.getFullYear()}-${n(d.getMonth()+1)}-${n(d.getDate())}-${n(d.getHours())}${n(d.getMinutes())}${n(d.getSeconds())}.png`}
 const lavora=()=>!!seguiti?.in_corso;
-async function chiedi(via,dati){const r=await api(via,dati);numero=r.numero;traduce=via==='/api/traduci';seguiti={in_corso:true,immagine:via==='/api/immagine',traduce,nota:''};segui()}
+async function chiedi(via,dati){const r=await api(via,dati);numero=r.numero;traduce=via==='/api/traduci';seguiti={in_corso:true,immagine:via==='/api/immagine',storia:via==='/api/storia'||via==='/api/prosegui',traduce,nota:''};segui()}
 function testoRicco(t){
  // I blocchi tra ``` diventano riquadri di codice; il resto è testo semplice, mai HTML.
  return t.split(/^```/m).map((p,i)=>{
@@ -424,7 +440,7 @@ function apriChat(){
   mostrati.length=messaggi.length;
   if(inFondo)elenco.scrollTop=elenco.scrollHeight;
   if(chatta.errore){esito.textContent=chatta.errore;chatta.errore='';t.value=chatta.bozza}
-  ferma.hidden=!(lavora()&&!seguiti.immagine);invia.hidden=!ferma.hidden;invia.disabled=lavora();nuova.disabled=lavora()||!messaggi.length;
+  ferma.hidden=!(lavora()&&!seguiti.immagine&&!seguiti.storia);invia.hidden=!ferma.hidden;invia.disabled=lavora();nuova.disabled=lavora()||!messaggi.length;
  };
  t.oninput=()=>chatta.bozza=t.value;
  const manda=async()=>{
@@ -444,14 +460,14 @@ const FORMATI={'1':'Quadrata','16/9':'Orizzontale 16:9','3/2':'Orizzontale 3:2',
 function misure(formato,base){const [a,b=1]=formato.split('/').map(Number),r=Math.sqrt(a/b),m=x=>Math.floor(x/16+1e-6)*16;return [m(base*r),m(base/r)]}
 // Lo zoom è una finestra sopra la pagina: non la ricarica, quindi il lavoro continua e l'immagine resta.
 const lente=(()=>{
- const d=$('lente'),v=$('vista'),i=v.firstElementChild;let s=1,x=0,y=0,presa=null,adattata=true;
+ const d=$('lente'),v=$('vista'),i=v.firstElementChild;let s=1,x=0,y=0,presa=null,adattata=true,vista=()=>foto;
  const intera=()=>Math.min(v.clientWidth/i.naturalWidth,v.clientHeight/i.naturalHeight)||1;
  // Se l'immagine è più piccola della vista sta al centro, altrimenti non esce dai bordi.
  const bordo=(p,vista,lato)=>lato<=vista?(vista-lato)/2:Math.min(0,Math.max(vista-lato,p));
  function mostra(){
   x=bordo(x,v.clientWidth,i.naturalWidth*s);y=bordo(y,v.clientHeight,i.naturalHeight*s);
   i.style.transform=`translate(${x}px,${y}px) scale(${s})`;
-  const l=lavora()&&seguiti.immagine;scrivi($('lente-nota'),`${num(s*100,0)}%`+(l?`. In lavorazione${seguiti.nota?': '+seguiti.nota:''}. Quando è pronta la vedi qui.`:seguiti?.errore&&seguiti.immagine?'. '+seguiti.errore:''));
+  const l=vista()===foto&&lavora()&&seguiti.immagine;scrivi($('lente-nota'),`${num(s*100,0)}%`+(l?`. In lavorazione${seguiti.nota?': '+seguiti.nota:''}. Quando è pronta la vedi qui.`:vista()===foto&&seguiti?.errore&&seguiti.immagine?'. '+seguiti.errore:''));
  }
  // Resta fermo il punto sotto il mouse, o il centro.
  function scala(n,px=v.clientWidth/2,py=v.clientHeight/2){const tutta=intera();n=Math.min(Math.max(n,Math.min(1,tutta)),Math.max(8,tutta));x=px-(px-x)*n/s;y=py-(py-y)*n/s;s=n;adattata=n===tutta;mostra()}
@@ -471,8 +487,8 @@ const lente=(()=>{
   e.preventDefault();
  };
  addEventListener('resize',()=>{if(d.open)adattata?adatta():mostra()});
- function aggiorna(){if(!d.open||!foto)return;if(i.src!==foto.src)i.src=foto.src;else if(i.naturalWidth)mostra()}
- return {aggiorna,apri(){if(!foto)return;adattata=true;d.showModal();if(i.src===foto.src&&i.complete)adatta();else aggiorna();$('piu').focus()}};
+ function aggiorna(){const f=vista();if(!d.open||!f)return;if(i.src!==f.src)i.src=f.src;else if(i.naturalWidth)mostra()}
+ return {aggiorna,apri(quale=()=>foto){vista=quale;const foto_=vista();if(!foto_)return;adattata=true;d.showModal();if(i.src===foto_.src&&i.complete)adatta();else aggiorna();$('piu').focus()}};
 })();
 // Se il testo sembra italiano si caricherà il modello che traduce: meglio farlo mentre si scrive.
 let preparato=0;
@@ -508,6 +524,101 @@ function apriCrea(){
  apri('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',el('div',{className:'traducibile'},t,trad),el('div',{className:'riga'},m,f,ris,el('div',{className:'fine'},scarica,ferma,crea)),lenta,esito,parti,img);
  $('popup').classList.add('largo');aggiornaDiretto();t.focus();
 }
+// --- Una storia per immagini. La pagina tiene una copia delle immagini pronte, il Guardiano le altre. ---
+const racconto=(()=>{
+ let s=null,idea='',quante=6,qui=0,segue=true,suona=false,orologio=null,tempo=null,foto=[],mostra=null;
+ const lascia=i=>{if(foto[i]){URL.revokeObjectURL(foto[i].src);foto[i]=null}};
+ const durata=x=>x<90?`${Math.round(x)} secondi`:`${Math.round(x/60)} minuti`;
+ const mia=()=>!!seguiti?.storia,scrive=()=>lavora()&&mia(),pronta=i=>!!foto[i];
+ let letta='',turno=Promise.resolve();
+ // Una lettura alla volta: le immagini arrivano nell'ordine giusto.
+ const leggi=()=>turno=turno.catch(()=>{}).then(async()=>{
+  const r=await api('/api/storia');tempo=r.secondi_immagine;s=r.storia;
+  if(s){
+   // Una storia nuova prende il posto della precedente.
+   const chi=JSON.stringify([s.titolo,s.scene.map(x=>x.testo)]);
+   if(chi!==letta){letta=chi;foto.forEach((_,i)=>lascia(i));foto=[];qui=0;segue=true;ferma()}
+   for(const [i,x] of s.scene.entries()){
+    if(x.cancellata)lascia(i);
+    else if(x.pronta&&!foto[i]){
+     const b=await fetch('/api/storia/'+(i+1),{headers:{'X-Guardiano':chiave}});if(!b.ok)continue;
+     foto[i]={src:URL.createObjectURL(await b.blob())};if(segue)qui=i;
+    }
+   }
+  }
+  mostra?.();
+ });
+ function ferma(){suona=false;clearTimeout(orologio)}
+ // Ogni scena resta il tempo deciso dalla regia. Se la prossima non è pronta, si aspetta.
+ function batti(){clearTimeout(orologio);if(!suona)return;orologio=setTimeout(function avanti(){
+  let n=qui+1;while(n<s.scene.length&&s.scene[n].cancellata)n++;
+  if(n>=s.scene.length){ferma();return mostra?.()}
+  if(!pronta(n)){if(scrive()){orologio=setTimeout(avanti,500);return}ferma();return mostra?.()}
+  qui=n;segue=n===ultima();mostra?.();batti();
+ },(s.scene[qui]?.secondi||5)*1000)}
+ const ultima=()=>foto.findLastIndex(Boolean);
+ function vai(n){if(!s||n<0||n>=s.scene.length)return;qui=n;segue=n>=ultima();mostra?.();batti()}
+ function scarica(src,nome){el('a',{href:src,download:nome}).click()}
+ const nome=()=>(s.titolo||'storia').normalize('NFD').replace(/[^\w ]/g,'').trim().replace(/\s+/g,'-').toLowerCase().slice(0,60)||'storia';
+ // Un solo file, che si apre con qualsiasi browser.
+ async function salva(){
+  const p=document.implementation.createHTMLDocument(s.titolo),b=p.body,st=p.createElement('style');
+  st.textContent='body{margin:0 auto;max-width:1024px;padding:16px;background:#111;color:#eee;font:18px/1.5 system-ui}h1{text-align:center}figure{margin:0 0 40px}img{width:100%;border-radius:6px}figcaption{text-align:center;padding:8px}';
+  const m=p.createElement('meta');m.setAttribute('charset','utf-8');p.head.prepend(m);p.head.append(st);p.documentElement.lang='it';
+  b.append(Object.assign(p.createElement('h1'),{textContent:s.titolo}));
+  for(const [i,x] of s.scene.entries()){
+   if(!foto[i])continue;
+   const dati=await (await fetch(foto[i].src)).blob(),src=await new Promise((z,no)=>{const r=new FileReader();r.onload=()=>z(r.result);r.onerror=no;r.readAsDataURL(dati)});
+   const f=p.createElement('figure');f.append(Object.assign(p.createElement('img'),{src,alt:x.testo}),Object.assign(p.createElement('figcaption'),{textContent:x.testo}));b.append(f);
+  }
+  const u=URL.createObjectURL(new Blob(['<!doctype html>\n',p.documentElement.outerHTML],{type:'text/html'}));scarica(u,nome()+'.html');setTimeout(()=>URL.revokeObjectURL(u),60000);
+ }
+ function apriStoria(){
+  aggiornaPopup=null;
+  const b=(t,f,c='')=>el('button',{type:'button',textContent:t,onclick:f,className:c});
+  const t=el('textarea',{className:'scritto',value:idea,maxLength:6000,placeholder:'Che cosa deve raccontare la storia: chi, dove, che cosa succede'}),n=el('input',{type:'number',min:3,max:20,step:1,value:quante,style:'width:72px'}),stima=el('p',{className:'sotto'}),esito=el('p',{className:'sotto',role:'status'});
+  t.setAttribute('aria-label','Storia');
+  const errore=x=>{esito.className='sotto errore';scrivi(esito,x.message)};
+  const chiama=async(via,d)=>{try{await chiedi(via,d);disegnaStoria()}catch(x){errore(x)}};
+  const crea=b('Crea storia',()=>{if(!n.reportValidity())return;chiama('/api/storia',{testo:t.value,immagini:+n.value})},'usa'),stop=b('Ferma',()=>api('/api/ferma',{}).catch(()=>{})),riprendi=b('Riprendi',()=>chiama('/api/prosegui',{}));
+  const img=el('img',{alt:'',draggable:false,tabIndex:0,title:'Ingrandisci',onclick:()=>zoom(),onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();zoom()}}});img.setAttribute('role','button');
+  const vuota=el('div',{className:'vuota'}),frase=el('p',{className:'frase'}),prima=b('‹',()=>vai(qui-1),'gira prima'),dopo=b('›',()=>vai(qui+1),'gira dopo');
+  prima.setAttribute('aria-label','Immagine precedente');dopo.setAttribute('aria-label','Immagine successiva');
+  const palco=el('div',{className:'palco',tabIndex:-1},el('div',{className:'scena'},img,vuota,prima,dopo,b('Esci',()=>schermo(false),'esci')),frase);
+  // Riempie comunque la finestra, anche se il browser non concede lo schermo intero.
+  const schermo=si=>{palco.classList.toggle('pieno',si);if(si){palco.focus();palco.requestFullscreen?.().catch(()=>{})}else if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
+  palco.onfullscreenchange=()=>{if(!document.fullscreenElement)schermo(false)};
+  // Lo zoom resta sull'immagine scelta, anche se intanto ne arrivano altre.
+  const zoom=()=>{const f=foto[qui];if(f){ferma();disegnaStoria();lente.apri(()=>f)}};
+  const conto=el('span',{className:'sotto'}),play=b('Riproduci',()=>{if(suona)ferma();else{suona=true;if(qui>=s.scene.length-1)qui=Math.max(0,foto.findIndex(Boolean));batti()}disegnaStoria()}),pieno=b('Schermo intero',()=>schermo(true));
+  const una=b('Scarica immagine',()=>scarica(foto[qui].src,`${nome()}-${String(qui+1).padStart(2,'0')}.png`)),tutta=b('Scarica storia',()=>salva().catch(errore));
+  const comandi=el('div',{className:'riga'},conto,play,pieno,el('div',{className:'fine'},una,tutta)),titolo=el('h3',{style:'margin:18px 0 0'});
+  const tasti=e=>{if(!s||e.target.matches('textarea,input,select')||$('lente').open)return;if(e.key==='ArrowLeft')vai(qui-1);else if(e.key==='ArrowRight')vai(qui+1);else if(e.key===' '&&!e.target.matches('button'))play.click();else if(e.key==='Escape'&&palco.classList.contains('pieno'))schermo(false);else return;e.preventDefault()};
+  $('corpo').onkeydown=tasti;
+  function conta(){quante=+n.value||6;scrivi(stima,`Circa ${durata(45+quante*(tempo||65))} per crearla${tempo?'':', stima da precisare dopo la prima'}. La storia durerà circa ${durata(quante*6)}.`)}
+  function disegnaStoria(){
+   if(!palco.isConnected&&mostra!==disegnaStoria)return;
+   const x=s?.scene[qui],tot=s?.scene.length||0,fatte=s?s.scene.filter(y=>y.pronta||y.cancellata).length:0;
+   conta();t.disabled=n.disabled=scrive();
+   crea.hidden=scrive();crea.disabled=lavora();stop.hidden=!scrive();riprendi.hidden=!s||fatte===tot||lavora();
+   palco.hidden=comandi.hidden=titolo.hidden=!s;document.querySelector('#corpo .spiega').hidden=!!s;
+   if(s){
+    scrivi(titolo,s.titolo);scrivi(frase,x.testo);const f=foto[qui];img.hidden=!f;vuota.hidden=!!f;if(f&&img.src!==f.src)img.src=f.src;img.alt=x.testo;
+    scrivi(vuota,x.cancellata?'Cancellata per liberare memoria.':scrive()?'In lavorazione.':'Non ancora creata.');
+    prima.disabled=qui<=0;dopo.disabled=qui>=tot-1;scrivi(conto,`${qui+1} di ${tot}, storia di ${durata(s.scene.reduce((a,y)=>a+y.secondi,0))}`);
+    play.textContent=suona?'Pausa':'Riproduci';play.disabled=ultima()<0;una.disabled=!f;tutta.disabled=ultima()<0;
+   }
+   if(!mia())return;
+   const mancano=s&&scrive()&&/^immagine/.test(seguiti.nota)?(tot-fatte)*(tempo||65):0;
+   esito.className='sotto'+(seguiti.errore?' errore':'');
+   scrivi(esito,seguiti.errore?(/annullat|^fermato\.?$/i.test(seguiti.errore)?'Fermata.':seguiti.errore)+(s&&fatte<tot?' Con Riprendi crei le immagini che mancano.':''):scrive()?`In lavorazione${seguiti.nota?': '+seguiti.nota:''}.${mancano?` Mancano circa ${durata(mancano)}.`:''} Puoi già guardare le immagini pronte.`:'Storia completa. Scaricala per tenerla: sparisce se ne crei un\'altra, chiudi o ricarichi la pagina.'+(s?.solo_testo?' Il modello delle immagini non accetta riferimenti: i personaggi possono cambiare un po\' da una scena all\'altra.':''));
+  }
+  t.oninput=()=>idea=t.value;n.oninput=conta;mostra=disegnaStoria;
+  apri('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},riprendi,stop,crea)),stima,esito,titolo,comandi,palco);
+  $('popup').classList.add('largo');disegnaStoria();t.focus();if(!lavora())leggi().catch(()=>{});
+ }
+ return {leggi,apri:apriStoria,chiudi(){ferma();mostra?.()}};
+})();
 function menuStart(){
  if(!stato.windows||stato.collegamento)return null;
  const n=el('p',{className:'sotto',role:'status'}),b=el('button',{type:'button',textContent:'Aggiungi',onclick:async()=>{b.disabled=true;try{await api('/api/collegamento',{});b.hidden=true;scrivi(n,'Fatto: cerca Guardiano nel menu Start.')}catch(x){b.disabled=false;n.className='sotto errore';scrivi(n,x.message)}}});
@@ -530,7 +641,7 @@ function disegna(){
  const [nome,colore,testo]=NOMI[stato.decisione.scelta];
  avviso(nome,colore,[...stato.decisione.motivi,testo].filter(Boolean).join('. ')+'.');
  scrivi($('compiti'),stato.coda.length?`In coda: ${stato.coda.length}`:'Ultimi compiti');
- $('chat').hidden=!stato.azioni.chat;$('crea').hidden=!stato.azioni.immagine;
+ $('chat').hidden=!stato.azioni.chat;$('crea').hidden=!stato.azioni.immagine;$('storia').hidden=!(stato.azioni.chat&&stato.azioni.immagine);
  $('ferma').hidden=!stato.modello.in_uso;
  scrivi($('modo'),MODI[config.preferenza]);
  scrivi($('uso-testo'),testoUso());
@@ -565,7 +676,7 @@ $('chat').onclick=()=>stato&&apriChat();
 $('crea').onclick=()=>stato&&apriCrea();
 $('versione').onclick=()=>stato&&apriVersione();
 $('compiti').onclick=()=>stato&&apriCompiti();
-$('chiudi').onclick=()=>$('popup').close();
+$('chiudi').onclick=()=>$('popup').close();$('popup').addEventListener('close',()=>racconto.chiudi());$('storia').onclick=()=>racconto.apri();
 $('popup').onclick=e=>{if(e.target===$('popup')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}};
 (async()=>{try{
  const r=await api('/api/config');config=r.config;consigli=r.consigli;tetti=r.tetti;

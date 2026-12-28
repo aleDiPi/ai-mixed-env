@@ -32,6 +32,9 @@ pub struct Richiesta {
     /// Una conversazione già pronta, al posto del compito: solo dalla plancia.
     #[serde(skip)]
     pub storia: Vec<Value>,
+    /// Lo schema JSON a cui la risposta deve attenersi.
+    #[serde(skip)]
+    pub schema: Option<Value>,
 }
 
 pub struct Fermata {
@@ -239,6 +242,9 @@ pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool, mut avanza: impl 
         "stream_options": {"include_usage": true},
         "chat_template_kwargs": {"enable_thinking": a.ragiona},
     });
+    if let Some(s) = &a.schema {
+        corpo["response_format"] = json!({"type": "json_schema", "json_schema": {"name": "risposta", "strict": true, "schema": s}});
+    }
     if !c.modello.is_empty() {
         corpo["model"] = json!(c.modello);
     }

@@ -35,9 +35,9 @@ pub struct Richiesta {
     /// Nome o file, se l'elenco ne ha più di uno.
     #[serde(default)]
     pub modello: String,
-    /// L'immagine da modificare. Vuota: si parte solo dalla descrizione.
+    /// L'immagine da modificare, o quelle a cui somigliare. Senza, si parte solo dalla descrizione.
     #[serde(skip)]
-    pub partenza: Vec<u8>,
+    pub partenza: Vec<Vec<u8>>,
 }
 
 fn lato() -> u32 {
@@ -184,12 +184,12 @@ fn crea(c: &Config, a: &Richiesta, seme: u32, annulla: &AtomicBool) -> Result<Ve
     let modello = if a.modello.is_empty() { predefinito } else { c.scegli(&a.modello, Tipo::Immagini)? };
     motore::spegni();
     let casa = config::cartella();
-    let file = Provvisori { richiesta: casa.join("immagine.txt"), partenza: casa.join("immagine-prima.png"), uscita: casa.join("immagine.png") };
+    let file = Provvisori { richiesta: casa.join("immagine.txt"), partenza: (0..a.partenza.len()).map(|i| casa.join(format!("immagine-prima-{i}.png"))).collect(), uscita: casa.join("immagine.png") };
     file.togli();
     // Il testo passa da un file: virgolette e accenti arrivano intatti.
     fs::write(&file.richiesta, &a.compito).map_err(|e| e.to_string())?;
-    if !a.partenza.is_empty() {
-        fs::write(&file.partenza, &a.partenza).map_err(|e| e.to_string())?;
+    for (f, dati) in file.partenza.iter().zip(&a.partenza) {
+        fs::write(f, dati).map_err(|e| e.to_string())?;
     }
     segna("caricamento del modello".into());
     let esito = esegui(c, modello, a, seme, &file, annulla);
@@ -201,13 +201,13 @@ fn crea(c: &Config, a: &Richiesta, seme: u32, annulla: &AtomicBool) -> Result<Ve
 /// Spariscono comunque vada, anche se la generazione non riesce.
 struct Provvisori {
     richiesta: PathBuf,
-    partenza: PathBuf,
+    partenza: Vec<PathBuf>,
     uscita: PathBuf,
 }
 
 impl Provvisori {
     fn togli(&self) {
-        for f in [&self.richiesta, &self.partenza, &self.uscita] {
+        for f in self.partenza.iter().chain([&self.richiesta, &self.uscita]) {
             let _ = fs::remove_file(f);
         }
     }
@@ -242,11 +242,11 @@ fn esegui(
             comando.args([opzione, file]);
         }
     }
-    if !a.partenza.is_empty() {
-        comando.arg("--ref-image").arg(&file.partenza);
-        if !m.visione.is_empty() {
-            comando.args(["--llm_vision", &m.visione]);
-        }
+    for f in &file.partenza {
+        comando.arg("--ref-image").arg(f);
+    }
+    if !a.partenza.is_empty() && !m.visione.is_empty() {
+        comando.args(["--llm_vision", &m.visione]);
     }
     if !m.sequenza.is_empty() {
         comando.args(["--sigmas", &m.sequenza]);
@@ -338,13 +338,13 @@ mod prove {
         for l in [0, 250, 520, 2064] {
             assert!(r("a.png", l).is_err(), "{l}");
         }
-        let misura = |larghezza, altezza, partenza: &[u8]| {
-            Richiesta { compito: "x".into(), file: "a.png".into(), larghezza, altezza, seme: None, sovrascrivi: false, modello: String::new(), partenza: partenza.into() }.verifica()
+        let misura = |larghezza, altezza, partenza: &str| {
+            Richiesta { compito: "x".into(), file: "a.png".into(), larghezza, altezza, seme: None, sovrascrivi: false, modello: String::new(), partenza: partenza.bytes().map(|b| vec![b]).collect() }.verifica()
         };
-        assert!(misura(2048, 1152, b"").is_ok());
-        assert!(misura(1536, 1552, b"").is_err());
-        assert!(misura(1360, 768, b"x").is_ok());
-        assert!(misura(1040, 1024, b"x").is_err());
+        assert!(misura(2048, 1152, "").is_ok());
+        assert!(misura(1536, 1552, "").is_err());
+        assert!(misura(1360, 768, "x").is_ok());
+        assert!(misura(1040, 1024, "x").is_err());
     }
 
     #[test]

@@ -2,6 +2,16 @@
 use std::time::{Duration, Instant};
 use tiny_http::{Method, Response, Server};
 
+/// Se la richiesta ha lo schema di una storia, ne scrive una con le scene richieste.
+fn sceneggiatura(corpo: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(corpo).ok()?;
+    let quante = v["response_format"]["json_schema"]["schema"]["properties"]["scene"]["minItems"].as_u64()?;
+    let segno = if corpo.contains("NORIF") { " NORIF" } else { "" };
+    let scena = |i| serde_json::json!({"frase": format!("PRIVATO {i}"), "immagine": format!("scena {i}{segno}"), "personaggi": ["Ada"], "secondi": 4});
+    let scene: Vec<_> = (1..=quante).map(scena).collect();
+    Some(serde_json::json!({"arte": "acquerello", "personaggi": [{"nome": "Ada", "aspetto": "cappotto rosso"}], "scene": scene, "titolo": "Prova"}).to_string())
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let dopo = |n: &str| a.iter().position(|x| x == n).map(|i| a[i + 1].clone()).unwrap_or_default();
@@ -28,7 +38,8 @@ fn main() {
             // Per provare la chat: quanti messaggi ha ricevuto.
             let quanti = serde_json::from_str::<serde_json::Value>(&corpo).ok().and_then(|v| v["messages"].as_array().map(Vec::len));
             let coda = if corpo.contains("QUANTI") { format!(", {} messaggi", quanti.unwrap_or(0)) } else { String::new() };
-            let pezzo = serde_json::json!({"choices": [{"delta": {"content": format!("sono {nome}{coda}")}, "finish_reason": "stop"}], "timings": {"predicted_per_second": 50.0}});
+            let testo = sceneggiatura(&corpo).unwrap_or(format!("sono {nome}{coda}"));
+            let pezzo = serde_json::json!({"choices": [{"delta": {"content": testo}, "finish_reason": "stop"}], "timings": {"predicted_per_second": 50.0}});
             (200, format!("data: {pezzo}\n\ndata: [DONE]\n\n"))
         } else if r.url() == "/props" {
             (200, format!("{{\"default_generation_settings\":{{\"n_ctx\":{}}}}}", dopo("-c")))

@@ -15,6 +15,7 @@ use std::time::Duration;
 struct Lavoro {
     numero: u64,
     immagine: bool,
+    storia: bool,
     in_corso: bool,
     /// Che cosa sta aspettando o facendo.
     nota: String,
@@ -27,6 +28,7 @@ struct Lavoro {
 static LAVORO: Mutex<Lavoro> = Mutex::new(Lavoro {
     numero: 0,
     immagine: false,
+    storia: false,
     in_corso: false,
     nota: String::new(),
     testo: String::new(),
@@ -35,23 +37,35 @@ static LAVORO: Mutex<Lavoro> = Mutex::new(Lavoro {
 });
 /// L'ultima immagine creata: la salva l'utente dalla pagina, se la vuole.
 static CREATA: Mutex<Vec<u8>> = Mutex::new(Vec::new());
-static FERMA: AtomicBool = AtomicBool::new(false);
+pub static FERMA: AtomicBool = AtomicBool::new(false);
 /// Interrompe `scalda`: la scheda video serve a un'immagine, o la pagina si chiude.
-static LASCIA: AtomicBool = AtomicBool::new(false);
+pub static LASCIA: AtomicBool = AtomicBool::new(false);
 
 fn col_lavoro<T>(f: impl FnOnce(&mut Lavoro) -> T) -> T {
     f(&mut LAVORO.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
-fn nota(t: &str) {
+pub fn nota(t: &str) {
     col_lavoro(|l| l.nota = t.into());
 }
 
 pub fn stato() -> Value {
     let mut l = col_lavoro(|l| l.clone());
     let passo = immagini::avanzamento();
-    if l.in_corso && l.immagine && !passo.is_empty() {
-        l.nota = passo;
+    if l.in_corso && !passo.is_empty() {
+        if l.immagine {
+            l.nota = passo;
+        } else if l.storia {
+            l.nota += &format!(", {passo}");
+        }
+    }
+    if l.storia {
+        // La sceneggiatura è un JSON: qui basta sapere a che scena è arrivata.
+        let scena = l.testo.matches("\"immagine\"").count();
+        if l.in_corso && scena > 0 && l.nota.is_empty() {
+            l.nota = format!("sceneggiatura, scena {scena}");
+        }
+        l.testo.clear();
     }
     json!(l)
 }
@@ -106,13 +120,13 @@ pub fn concludi() {
     }
 }
 
-fn comincia(immagine: bool, f: impl FnOnce(&Config) -> Result<(), String> + Send + 'static) -> Result<Value, String> {
+pub fn comincia(tipo: &str, f: impl FnOnce(&Config) -> Result<(), String> + Send + 'static) -> Result<Value, String> {
     let c = config::leggi()?;
     let numero = col_lavoro(|l| {
         if l.in_corso {
             return Err("Aspetta che finisca la richiesta in corso.".to_string());
         }
-        *l = Lavoro { numero: l.numero + 1, immagine, in_corso: true, ..Lavoro::default() };
+        *l = Lavoro { numero: l.numero + 1, immagine: tipo == "immagine", storia: tipo == "storia", in_corso: true, ..Lavoro::default() };
         FERMA.store(false, Ordering::Relaxed);
         Ok(l.numero)
     })?;
@@ -128,7 +142,7 @@ fn comincia(immagine: bool, f: impl FnOnce(&Config) -> Result<(), String> + Send
 }
 
 /// Aspetta il compito in corso, poi passa davanti alla coda di Claude.
-fn turno() -> Result<Turno, String> {
+pub fn turno() -> Result<Turno, String> {
     let mut _prenotato = None;
     loop {
         if FERMA.load(Ordering::Relaxed) {
@@ -170,9 +184,9 @@ pub fn chat(v: Value) -> Result<Value, String> {
     if a.messaggi.last().is_none_or(|m| !m.mio || m.testo.trim().is_empty()) {
         return Err("Scrivi un messaggio.".into());
     }
-    comincia(false, move |c| {
+    comincia("chat", move |c| {
         let inizio = if a.ragiona { "Sta ragionando." } else { "Sta leggendo." };
-        rispondi(c, &a.modello, "chat", inizio, |c| modello::Richiesta { storia: storia(c, &a.messaggi), ragiona: a.ragiona, ..Default::default() })
+        rispondi(c, &a.modello, "chat", inizio, |c| modello::Richiesta { storia: storia(c, &a.messaggi), ragiona: a.ragiona, ..Default::default() }).map(drop)
     })
 }
 
@@ -188,7 +202,7 @@ pub fn traduci(v: Value) -> Result<Value, String> {
     if a.testo.trim().is_empty() {
         return Err("Scrivi una descrizione.".into());
     }
-    comincia(false, move |c| {
+    comincia("traduzione", move |c| {
         // Un modello già acceso risponde subito. Altrimenti il leggero, che si carica prima.
         let pronto = motore::caricato().filter(|f| c.trova(f).is_some()).unwrap_or_else(|| c.modello_leggero.clone());
         rispondi(c, &pronto, "traduzione", "Traduzione in corso.", |_| modello::Richiesta {
@@ -197,6 +211,7 @@ pub fn traduci(v: Value) -> Result<Value, String> {
             temperatura: Some(0.0),
             ..Default::default()
         })
+        .map(drop)
     })
 }
 
@@ -220,7 +235,7 @@ pub fn scalda() -> Result<Value, String> {
 }
 
 /// Aspetta il turno, prepara il modello (vuoto: sceglie il Guardiano) e ne raccoglie la risposta.
-fn rispondi(c: &Config, modello: &str, tipo: &str, inizio: &str, richiesta: impl FnOnce(&Config) -> modello::Richiesta) -> Result<(), String> {
+pub fn rispondi(c: &Config, modello: &str, tipo: &str, inizio: &str, richiesta: impl FnOnce(&Config) -> modello::Richiesta) -> Result<String, String> {
     let _turno = turno()?;
     let scelto = if modello.is_empty() { None } else { Some(c.scegli(modello, Tipo::Testo)?) };
     let d = adatto(c, scelto)?;
@@ -256,7 +271,7 @@ fn rispondi(c: &Config, modello: &str, tipo: &str, inizio: &str, richiesta: impl
     match r.fermata {
         Some(f) if f.tipo == "annullato" => Err("Fermato.".into()),
         Some(f) => Err(format!("Risposta fermata: {}.", f.testo)),
-        None => Ok(()),
+        None => Ok(r.testo),
     }
 }
 
@@ -296,11 +311,11 @@ pub fn immagine(v: Value) -> Result<Value, String> {
         seme: None,
         sovrascrivi: false,
         modello: a.modello,
-        partenza: if a.modifica { ultima()? } else { Vec::new() },
+        partenza: if a.modifica { vec![ultima()?] } else { vec![] },
     };
     r.verifica()?;
     LASCIA.store(true, Ordering::Relaxed);
-    comincia(true, move |c| {
+    comincia("immagine", move |c| {
         let _turno = turno()?;
         nota("Preparazione della scheda video.");
         immagini::pronto(c).map_err(|e| format!("Ora non si può: {e}."))?;

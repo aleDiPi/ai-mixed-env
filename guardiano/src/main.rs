@@ -21,6 +21,7 @@ mod plancia;
 mod registro;
 mod ripetizioni;
 mod ruoli;
+mod storia;
 mod taratura;
 mod uso;
 mod versione;
