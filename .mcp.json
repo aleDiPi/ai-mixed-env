@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "guardiano": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/server/guardiano.exe",
+      "args": ["mcp"]
+    }
+  }
+}
