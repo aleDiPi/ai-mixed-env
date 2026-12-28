@@ -69,7 +69,9 @@ if(process.platform==='win32')await test('icona: parte con Claude, apre la planc
  let p=processi();console.log('  ',p.filter(x=>/ icona/.test(x)));assert.equal(p.filter(x=>/ icona --con-claude/.test(x)).length,1);assert.equal(p.filter(x=>/ plancia/.test(x)).length,0);
  const clic=spawnSync('powershell',['-NoProfile','-ExecutionPolicy','Bypass','-File',new URL('icona.ps1',import.meta.url).pathname.slice(1)],{encoding:'utf8'});assert.match(clic.stdout,/cliccata/,clic.stderr);
  await new Promise(z=>setTimeout(z,2000));p=processi().filter(x=>/ plancia/.test(x));assert.equal(p.length,1);process.kill(Number(p[0].split(' ')[0]));
- const chiusa=new Promise(z=>m.on('close',z));m.stdin.end();await chiusa;await new Promise(z=>setTimeout(z,9000));assert.equal(processi().filter(x=>/ icona/.test(x)).length,0);
+ const chiusa=new Promise(z=>m.on('close',z));m.stdin.end();await chiusa;await new Promise(z=>setTimeout(z,9000));const icone=()=>processi().filter(x=>/ icona/.test(x)).length;
+ // Resta finché è aperta un'altra sessione (c), poi si spegne.
+ assert.equal(icone(),1);c.p.stdin.end();await new Promise(z=>setTimeout(z,9000));assert.equal(icone(),0);
  // Avviata a mano, dice se Windows l'ha accettata.
  const i=spawn(BIN,['icona'],{env:ENV});const riga=await new Promise(z=>i.stdout.once('data',d=>z(''+d)));console.log('  ',riga.trim());i.kill();assert.match(riga,/Icona/);});
 console.log(n,'prove superate'); c.p.kill(); srv.closeAllConnections(); srv.close(); fs.rmSync(T,{recursive:true});
