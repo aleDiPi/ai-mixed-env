@@ -12,6 +12,8 @@ use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 pub const BYTE_PER_TOKEN: usize = 3; // stima prudente
+/// Token al secondo con cui anche un modello lento legge la richiesta.
+const LETTURA_MINIMA: u64 = 100;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -200,7 +202,7 @@ pub fn pronto(c: &Config) -> Result<(String, Option<u64>), String> {
 pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool, mut avanza: impl FnMut(u64, &str)) -> Result<Esito, String> {
     let mut utente = String::new();
     for f in &a.file_contesto {
-        let p = percorsi::verifica(f, &c.per_leggere(), "la lettura")?;
+        let p = percorsi::da_leggere(f, &c.per_leggere())?;
         if fs::metadata(&p).map_err(|e| format!("{f}: {e}"))?.len() > 200_000 {
             return Err(format!("File troppo grande per il modello locale: {f}"));
         }
@@ -271,7 +273,8 @@ pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool, mut avanza: impl 
         }
     });
 
-    let esito = segui(c, max, inizio, &rx, annulla, &mut avanza);
+    let lettura = stima as u64 / LETTURA_MINIMA;
+    let esito = segui(c, max, lettura, inizio, &rx, annulla, &mut avanza);
     // Chiudere il collegamento fa smettere llama.cpp.
     let _ = chiudi.shutdown(Shutdown::Both);
     let _ = fs::remove_file(file_velocita());
@@ -281,6 +284,7 @@ pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool, mut avanza: impl 
 fn segui(
     c: &Config,
     max: u32,
+    lettura: u64,
     inizio: Instant,
     rx: &std::sync::mpsc::Receiver<Result<String, String>>,
     annulla: &AtomicBool,
@@ -302,8 +306,10 @@ fn segui(
         if inizio.elapsed().as_secs() >= c.secondi_massimi {
             break Some(Fermata { tipo: "tempo", testo: format!("superati {} secondi", c.secondi_massimi) });
         }
-        if ultimo.elapsed().as_secs() >= c.secondi_senza_risposta {
-            break Some(Fermata { tipo: "silenzio", testo: format!("nessun testo per {} secondi", c.secondi_senza_risposta) });
+        // Prima di scrivere il modello legge la richiesta: più è lunga, più tempo gli serve.
+        let silenzio = c.secondi_senza_risposta + if primo.is_none() { lettura } else { 0 };
+        if ultimo.elapsed().as_secs() >= silenzio {
+            break Some(Fermata { tipo: "silenzio", testo: format!("nessun testo per {silenzio} secondi") });
         }
         // Rilegge le soglie: una modifica nella plancia vale anche a lavoro in corso.
         if controllo.elapsed() >= Duration::from_secs(2) {

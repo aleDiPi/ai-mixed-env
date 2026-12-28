@@ -1,6 +1,6 @@
 # Team AI
 
-Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.3.0.
+Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.4.0.
 
 ## Che cosa funziona dove
 
@@ -18,7 +18,11 @@ Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppator
 - **Un compito alla volta**, anche tra sessioni diverse.
 - **Arresto automatico** in caso di testo ripetuto, tempo scaduto, silenzio, limite di token o PC sotto sforzo. In questi casi non salva nulla.
 - **Scelta tra cloud e locale:** se il PC è sotto sforzo consiglia il cloud, se il piano Claude sta finendo consiglia il locale. Se valgono entrambe, fa aspettare i compiti non urgenti.
-- **Cartelle:** se non ne scegli, crea `bozze` nel progetto aperto e la esclude da git. Rifiuta file nascosti, dischi interi e collegamenti che portano fuori.
+- **Tre modalità**, in alto nella plancia:
+  - **Automatico:** ogni compito va a chi è più adatto, con gli spostamenti descritti sopra.
+  - **Preferisci locale:** il modello locale ha la priorità. Claude interviene se è occupato, se il PC è sotto sforzo o se il compito non è adatto. Se il piano Claude è oltre soglia, i compiti adatti al locale restano in coda.
+  - **Solo cloud:** i modelli locali restano spenti, anche per la chat della plancia. Le immagini aspettano in coda.
+- **Cartelle:** se non ne scegli, il modello legge tutto il progetto aperto e scrive solo in `bozze`, che il Guardiano crea lì ed esclude da git. Per restringere la lettura indica le cartelle in **Accessi dei modelli**. Rifiuta file nascosti, dischi interi e collegamenti che portano fuori.
 - **Nessun accesso a internet:** il Guardiano si collega solo a un modello su questo PC, e il modello riceve e restituisce solo testo.
 - **Codice isolato:** i test sul codice scritto dal modello girano in un contenitore Docker senza rete, che vede solo la cartella delle bozze e non può modificarla. Se Docker manca, Claude deve chiederti prima di eseguirlo.
 
@@ -88,7 +92,7 @@ In **RAM libera** scegli quale modello provare. La prova parte solo da lì, o co
 1. abbassa il tetto di RAM da 10 a 2 GB e si ferma quando il modello rallenta di oltre il 5% o legge più di 500 MB dall'SSD ogni 1000 token;
 2. con il tetto trovato prova contesti da 16384 e 32768 token, finché la memoria video basta e la lettura del testo resta sotto il silenzio massimo.
 
-Non parte se il PC è in uso intenso, si ferma se la scheda video scalda troppo e puoi interromperla. I risultati restano salvati per modello e diventano i valori consigliati: si applicano solo se li confermi. Le letture contano tutti i programmi che usano lo stesso disco. Con molta RAM libera Windows tiene una copia del modello in memoria e nasconde le letture: per un valore prudente ripeti la prova con i tuoi programmi aperti, oppure resta su 4 GB.
+Non parte se il PC è in uso intenso, si ferma se la scheda video scalda troppo e puoi interromperla. I risultati restano salvati per modello e diventano i valori consigliati, contesto compreso: si applicano solo se li confermi. Il contesto vale per tutti i modelli di testo e il consiglio viene da quello principale: se il leggero ha meno memoria o è più lento, prova anche lui. Le letture contano tutti i programmi che usano lo stesso disco. Con molta RAM libera Windows tiene una copia del modello in memoria e nasconde le letture: per un valore prudente ripeti la prova con i tuoi programmi aperti, oppure resta su 4 GB.
 
 ## Modelli per ruolo
 
@@ -113,7 +117,7 @@ Quando Claude usa il plugin compare un cavaliere dietro uno scudo vicino all'oro
 
 Fai clic sullo scudo per aprire la plancia, una pagina nel browser con lo stato attuale e tutti i parametri. Puoi anche chiedere a Claude "apri la plancia" o fare doppio clic su `guardiano.exe`. È raggiungibile solo dal tuo PC e solo con la chiave contenuta nel link, che cambia a ogni avvio. Quando chiudi la pagina si spegne e libera la memoria: resta solo lo scudo.
 
-Ogni casella mostra un valore; aprendola si cambiano i suoi limiti, con conferma e annullamento. Sotto ogni parametro c'è il valore consigliato, calcolato una volta all'avvio della plancia: dalla RAM e dalla VRAM del PC, dal contesto del modello attivo e dalla velocità dei compiti già riusciti. Dove non c'è una base per calcolarlo, è il valore predefinito e la plancia lo dice. Facendo clic sul valore consigliato lo inserisci, poi confermi.
+Ogni casella mostra un valore; aprendola si cambiano i suoi limiti, con conferma e annullamento. Sotto ogni parametro c'è il valore consigliato, calcolato una volta all'avvio della plancia: dalla RAM e dalla VRAM del PC, dal contesto misurato o da quello del modello attivo e dalla velocità dei compiti già riusciti. Dove non c'è una base per calcolarlo, è il valore predefinito e la plancia lo dice. Facendo clic sul valore consigliato lo inserisci, poi confermi.
 
 I parametri si salvano in `.guardiano/config.json`, nella tua cartella utente, e valgono per tutti i progetti. Una modifica alle soglie dell'hardware vale anche per il compito in corso.
 

@@ -80,7 +80,7 @@ pub struct Config {
     // Loop
     pub loop_ripetizioni: u32,
     pub loop_novita_minima: u32,
-    // Cartelle: se gli elenchi sono vuoti vale la sottocartella del progetto
+    // Cartelle: se gli elenchi sono vuoti scrive nella sottocartella del progetto e legge tutto il progetto
     pub sottocartella: String,
     pub cartelle_scrittura: Vec<String>,
     pub cartelle_lettura: Vec<String>,
@@ -196,8 +196,21 @@ impl Config {
     }
 
     pub fn per_leggere(&self) -> Vec<String> {
-        scelte_o_bozze(&self.cartelle_lettura, &self.sottocartella)
+        let mut cartelle = scelte_o_bozze(&self.cartelle_lettura, &self.sottocartella);
+        if self.cartelle_lettura.is_empty() {
+            cartelle.extend(progetto_leggibile().map(|p| crate::percorsi::mostra(&p)));
+        }
+        cartelle
     }
+}
+
+/// Il progetto aperto, se è davvero un progetto: non la cartella del Guardiano
+/// e non una cartella che contiene quella dell'utente.
+fn progetto_leggibile() -> Option<PathBuf> {
+    let p = progetto().canonicalize().ok()?;
+    let utente = env::home_dir().and_then(|u| u.canonicalize().ok());
+    let del_guardiano = cartella().canonicalize().is_ok_and(|g| p.starts_with(g));
+    (!del_guardiano && !utente.is_some_and(|u| u.starts_with(&p))).then_some(p)
 }
 
 fn scelte_o_bozze(scelte: &[String], sottocartella: &str) -> Vec<String> {

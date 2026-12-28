@@ -18,7 +18,7 @@ fn strumenti() -> Value {
         "compito": testo("Un solo compito, con vincoli e formato della risposta"),
         "contesto": testo("Interfaccia, tipi, test: tutto ciò che serve, completo"),
         "ruolo": testo("Una frase, con linguaggio e versione"),
-        "file_contesto": {"type": "array", "items": {"type": "string"}, "description": "Percorsi completi letti dal programma, solo da cartelle consentite"},
+        "file_contesto": {"type": "array", "items": {"type": "string"}, "description": "File letti dal programma: percorsi completi, o relativi a una cartella di lettura, per esempio src/a.py. Così non devi copiarne il testo"},
         "max_token": {"type": "integer", "minimum": 1},
         "temperatura": {"type": "number", "minimum": 0, "maximum": 1.5},
         "modello": testo("Nome di un modello elencato da stato. Predefinito: quello scelto dall'utente. Cambiare modello costa un riavvio di 10-30 secondi"),
@@ -44,7 +44,7 @@ fn strumenti() -> Value {
         {"name": "stato", "inputSchema": {"type": "object", "properties": {}},
          "description": "Consiglia se usare cloud o modello locale, in base a hardware e limiti del piano. Dice anche quali cartelle sono consentite."},
         {"name": "rispondi", "inputSchema": rispondi,
-         "description": "Affida un compito al modello locale e restituisce il testo. Per risposte brevi: riassunti, revisioni, conversioni."},
+         "description": "Affida un compito al modello locale e restituisce il testo. Per riassunti, estrazioni da file lunghi, revisioni, conversioni."},
         {"name": "genera_su_file", "inputSchema": {"type": "object", "properties": comuni, "required": ["compito", "file"]},
          "description": "Affida al modello locale la scrittura di un file e lo salva in una cartella consentita, senza restituirne il contenuto. Leggi il file prima di eseguirlo."},
         {"name": "esegui_isolato", "inputSchema": {"type": "object", "required": ["immagine", "comando"], "properties": {
@@ -61,7 +61,7 @@ fn strumenti() -> Value {
 fn consiglio(d: &Decisione) -> String {
     let c = match d.scelta {
         Scelta::Equilibrio => "EQUILIBRIO: usa le regole normali",
-        Scelta::Locale => "PREFERISCI LOCALE: affida al modello locale tutto ciò che può gestire",
+        Scelta::Locale => "PREFERISCI LOCALE: parti dal modello locale e passa a Claude solo ciò che non può gestire",
         Scelta::Cloud => "PREFERISCI CLOUD: non usare il modello locale",
         Scelta::Aspetta => "ASPETTA: rimanda i compiti non urgenti e avvisa l'utente",
     };
@@ -176,7 +176,7 @@ fn affida(nome: &str, argomenti: Value, annulla: &AtomicBool, avanza: impl FnMut
     };
     let turno = if coda::precedenza() { None } else { modello::aspetta_turno()? };
     let Some(_turno) = turno else {
-        return Err("OCCUPATO: il modello locale sta già lavorando. Usa metti_in_coda, oppure affida il lavoro a Sonnet.".into());
+        return Err("OCCUPATO: il modello locale sta già lavorando. Affida a Sonnet le parti indipendenti; usa metti_in_coda se possono aspettare o se il piano Claude è oltre soglia.".into());
     };
     let d = adatto(&c)?;
     genera(nome, &c, &a, file, &d, annulla, avanza)
