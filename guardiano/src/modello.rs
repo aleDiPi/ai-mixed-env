@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
-const BYTE_PER_TOKEN: usize = 3; // stima prudente
+pub const BYTE_PER_TOKEN: usize = 3; // stima prudente
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -25,6 +25,11 @@ pub struct Richiesta {
     pub ragiona: bool,
     pub file: Option<String>,
     pub sovrascrivi: bool,
+    /// Nome o file di un modello dell'elenco.
+    pub modello: String,
+    /// Una conversazione già pronta, al posto del compito: solo dalla plancia.
+    #[serde(skip)]
+    pub storia: Vec<Value>,
 }
 
 pub struct Fermata {
@@ -74,15 +79,23 @@ pub fn aspetta_turno() -> Result<Option<Turno>, String> {
     Ok(None)
 }
 
-pub fn prendi_turno() -> Result<Option<Turno>, String> {
+fn lucchetto(nome: &str) -> Result<File, String> {
     let d = config::cartella();
     fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    let f = File::options()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(d.join("turno.lock"))
-        .map_err(|e| e.to_string())?;
+    File::options().create(true).truncate(false).write(true).open(d.join(nome)).map_err(|e| e.to_string())
+}
+
+/// Chi usa la plancia aspetta il turno: finché lo tiene, i compiti di Claude non ne cominciano altri.
+pub fn prenota() -> Option<File> {
+    lucchetto("prenotato.lock").ok().filter(|f| f.try_lock().is_ok())
+}
+
+pub fn prenotato() -> bool {
+    lucchetto("prenotato.lock").is_ok_and(|f| matches!(f.try_lock_shared(), Err(fs::TryLockError::WouldBlock)))
+}
+
+pub fn prendi_turno() -> Result<Option<Turno>, String> {
+    let f = lucchetto("turno.lock")?;
     match f.try_lock() {
         Ok(()) => Ok(Some(Turno(f))),
         Err(fs::TryLockError::WouldBlock) => Ok(None),
@@ -184,7 +197,7 @@ pub fn pronto(c: &Config) -> Result<(String, Option<u64>), String> {
 
 // --- Generazione ---
 
-pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool, mut avanza: impl FnMut(u64)) -> Result<Esito, String> {
+pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool, mut avanza: impl FnMut(u64, &str)) -> Result<Esito, String> {
     let mut utente = String::new();
     for f in &a.file_contesto {
         let p = percorsi::verifica(f, &c.per_leggere(), "la lettura")?;
@@ -200,7 +213,8 @@ pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool, mut avanza: impl 
     utente += &a.compito;
 
     let max = a.max_token.unwrap_or(c.max_token).clamp(1, c.contesto);
-    let stima = (utente.len() + a.ruolo.len()).div_ceil(BYTE_PER_TOKEN);
+    let storia: usize = a.storia.iter().filter_map(|m| m["content"].as_str()).map(str::len).sum();
+    let stima = (utente.len() + a.ruolo.len() + storia).div_ceil(BYTE_PER_TOKEN);
     if stima + max as usize > c.contesto as usize {
         return Err(format!(
             "Troppo lungo: circa {stima} token di richiesta più {max} di risposta, su {} disponibili. Dividi il compito.",
@@ -211,7 +225,10 @@ pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool, mut avanza: impl 
     if !a.ruolo.is_empty() {
         messaggi.push(json!({"role": "system", "content": a.ruolo}));
     }
-    messaggi.push(json!({"role": "user", "content": utente}));
+    messaggi.extend(a.storia.iter().cloned());
+    if !utente.is_empty() {
+        messaggi.push(json!({"role": "user", "content": utente}));
+    }
     let mut corpo = json!({
         "messages": messaggi,
         "max_tokens": max,
@@ -267,7 +284,7 @@ fn segui(
     inizio: Instant,
     rx: &std::sync::mpsc::Receiver<Result<String, String>>,
     annulla: &AtomicBool,
-    avanza: &mut impl FnMut(u64),
+    avanza: &mut impl FnMut(u64, &str),
 ) -> Result<Esito, String> {
     let (mut testo, mut pensiero) = (String::new(), String::new());
     let (mut fine, mut completo) = (None, false);
@@ -293,7 +310,7 @@ fn segui(
             controllo = Instant::now();
             let soglie = config::leggi().unwrap_or_else(|_| c.clone());
             if soglie.preferenza == Preferenza::Cloud {
-                break Some(Fermata { tipo: "utente", testo: "scelto Sempre cloud nella plancia".into() });
+                break Some(Fermata { tipo: "utente", testo: "scelto Solo cloud nella plancia".into() });
             }
             let p = decisione::pericoli(&soglie, &hardware::leggi(), 0);
             if !p.is_empty() {
@@ -347,9 +364,7 @@ fn segui(
         {
             break Some(Fermata { tipo: "loop", testo: l });
         }
-        if pezzi.is_multiple_of(100) {
-            avanza(pezzi);
-        }
+        avanza(pezzi, nuovo);
     };
     let fermata = fermata.or_else(|| {
         let f = |tipo, testo: String| Some(Fermata { tipo, testo });

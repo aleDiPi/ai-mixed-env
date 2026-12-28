@@ -94,10 +94,14 @@ fn ora_di(data: &str) -> Option<u64> {
     if anno < 1970 || !(1..=12).contains(&mese) || !(1..=31).contains(&giorno) || ora > 23 || !data.ends_with('Z') {
         return None;
     }
+    Some(giorni(anno, mese, giorno) * 24 + ora)
+}
+
+/// Giorni dal 1° gennaio 1970, per date valide da quell'anno in poi.
+pub fn giorni(anno: u64, mese: u64, giorno: u64) -> u64 {
     // L'anno comincia a marzo: così il giorno in più cade alla fine.
     let (a, m) = if mese > 2 { (anno, mese - 3) } else { (anno - 1, mese + 9) };
-    let giorni = 365 * a + a / 4 - a / 100 + a / 400 + (153 * m + 2) / 5 + giorno - 1 - 719_468;
-    Some(giorni * 24 + ora)
+    365 * a + a / 4 - a / 100 + a / 400 + (153 * m + 2) / 5 + giorno - 1 - 719_468
 }
 
 /// Sempre uguale per lo stesso testo, anche tra versioni diverse (FNV-1a).

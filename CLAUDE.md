@@ -1,0 +1,40 @@
+# Sviluppare team-ai
+
+Plugin di Claude Code: skill e agenti in `plugins/team-ai/`, il Guardiano (Rust) in `guardiano/`, prove in `prove/`. Testi, nomi e commenti in italiano semplice. Come usarlo e cosa fa: `plugins/team-ai/README.md`.
+
+## Prove
+
+Dalla cartella `guardiano/`:
+
+```
+cargo clippy --release --all-targets -- -D warnings
+cargo test --release
+cargo build --release --bins --examples
+node ../prove/prova.mjs target/release/guardiano
+```
+
+Su Windows l'ultimo percorso finisce con `.exe`. Le prove usano modelli finti e una porta scelta da loro: non serve la scheda grafica. Non lanciare `cargo fmt`: il codice ha righe più lunghe.
+
+Se Rust manca, non installarlo senza chiedere: le stesse prove partono su GitHub, su Windows e Ubuntu, per ogni pull request verso `main`. Ogni push le fa ripartire, quindi raccogli le modifiche.
+
+## Usare il plugin mentre lo sviluppi
+
+Il plugin installato serve a delegare il lavoro; quello che stai scrivendo si prova a parte.
+
+- Non sostituire, fermare o aggiornare il Guardiano installato e non toccare `~/.guardiano`.
+- Avvia l'eseguibile di sviluppo con `GUARDIANO_CARTELLA` su una cartella vuota fuori dal repository, `GUARDIANO_SENZA_ICONA=1` e, nel suo `config.json`, un `indirizzo` con una porta diversa da 8091.
+- Per provare modelli veri aspetta che quello installato sia spento: sulla scheda grafica ne sta uno solo.
+- Al modello locale vanno parti che si capiscono da sole. Il codice Rust che dipende dal resto del Guardiano va a Sonnet.
+- Le skill e gli agenti modificati valgono solo dopo l'aggiornamento del plugin. Per provarli prima: `claude --plugin-dir plugins/team-ai`, con il plugin installato disattivato e un eseguibile in `plugins/team-ai/server/`, che git ignora.
+
+## Regole
+
+- Il repository è pubblico: niente nomi utente, email, percorsi del PC, chiavi, modelli o programmi di altri. Controlla il diff prima di ogni commit.
+- Tutto ascolta solo su `127.0.0.1`. Il Guardiano non si collega a internet, non scarica nulla e non legge credenziali.
+- Nessun nome di modello nel codice: nomi, tipi e limiti vengono dall'elenco dell'utente.
+- "Uncensored" è solo un'etichetta: un compito rifiutato da Claude non passa al modello locale.
+- La configurazione delle versioni precedenti deve restare leggibile.
+
+## Pubblicare
+
+Un ramo e una pull request per ogni funzione finita. Alza la versione in `guardiano/Cargo.toml`, `guardiano/Cargo.lock` e `plugins/team-ai/.claude-plugin/plugin.json`: senza, chi ha il plugin non riceve l'aggiornamento. All'unione `pubblica.yml` mette nel ramo `pacchetto` l'eseguibile già provato; quel ramo non si modifica a mano.

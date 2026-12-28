@@ -3,7 +3,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limiti::{self, Finestra, Limiti};
-use crate::{coda, consigli, conteggio, decisione, firewall, hardware, modello, motore, registro, taratura};
+use crate::{coda, collegamento, consigli, conteggio, decisione, diretto, elenco, firewall, hardware, icona, immagini, modello, motore, registro, taratura};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -12,6 +12,7 @@ use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, Server};
 
 const PAGINA: &str = include_str!("plancia.html");
+const CAVALIERE: &str = include_str!("../icone/cavaliere.svg");
 /// La pagina chiede lo stato ogni 3 secondi, o una volta al minuto se è nascosta.
 /// Se tace più a lungo è stata chiusa e il programma libera la memoria.
 const SILENZIO: Duration = Duration::from_secs(150);
@@ -64,6 +65,14 @@ fn apri_browser(url: &str) {
     let _ = Command::new(p).args(a).spawn();
 }
 
+fn apri_cartella(d: &std::path::Path) {
+    if std::env::var_os("GUARDIANO_SENZA_BROWSER").is_some() {
+        return;
+    }
+    let p = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let _ = Command::new(p).arg(d).spawn();
+}
+
 pub fn avvia() -> Result<(), String> {
     let s = Server::http("127.0.0.1:0").map_err(|e| format!("Non riesco ad aprire la plancia: {e}"))?;
     let porta = s.server_addr().to_ip().ok_or("porta sconosciuta")?.port();
@@ -72,11 +81,18 @@ pub fn avvia() -> Result<(), String> {
     apri_browser(&url);
     let _ = firewall::avvia("verifica".into());
     std::thread::spawn(conteggio::segui);
+    std::thread::spawn(limiti::segui);
+    // Finché è aperta conta come una sessione: può accendere un modello e lo spegne da sola.
+    let sessione = icona::segna_sessione();
+    std::thread::spawn(motore::sorveglia);
     let mut attesa = SILENZIO;
     while let Ok(Some(r)) = s.recv_timeout(attesa) {
         attesa = if r.url() == "/api/chiusa" { DOPO_LA_CHIUSURA } else { SILENZIO };
         gestisci(r, porta);
     }
+    diretto::concludi();
+    drop(sessione);
+    icona::se_ultima_sessione(motore::chiudi);
     Ok(())
 }
 
@@ -89,26 +105,28 @@ fn gestisci(mut r: Request, porta: u16) {
     let via = r.url().to_string();
     // Il controllo di Host blocca i siti che si fingono questo indirizzo.
     let (codice, tipo, testo) = if testata(&r, "Host").as_deref() != Some(&host) {
-        (403, "text/plain", "Indirizzo non consentito".to_string())
+        (403, "text/plain", b"Indirizzo non consentito".to_vec())
     } else if r.method() == &Method::Get && via == "/" {
-        (200, "text/html", PAGINA.to_string())
+        (200, "text/html", PAGINA.replacen("<!--cavaliere-->", CAVALIERE, 1).into_bytes())
     } else if testata(&r, "X-Guardiano").as_deref() != Some(chiave()) {
-        (403, "text/plain", "Chiave non valida: riapri la plancia".to_string())
+        (403, "text/plain", "Chiave non valida: riapri la plancia".into())
     } else {
         let mut corpo = String::new();
-        let _ = r.as_reader().take(100_000).read_to_string(&mut corpo);
-        match api(r.method(), &via, &corpo) {
-            Ok(v) => (200, "application/json", v.to_string()),
-            Err(e) => (400, "text/plain", e),
-        }
+        let _ = r.as_reader().take(1_000_000).read_to_string(&mut corpo);
+        let esito = if via == "/api/immagine" && r.method() == &Method::Get {
+            diretto::ultima().map(|b| (200, "image/png", b))
+        } else {
+            api(r.method(), &via, &corpo).map(|v| (200, "application/json", v.to_string().into_bytes()))
+        };
+        esito.unwrap_or_else(|e| (400, "text/plain", e.into_bytes()))
     };
-    let mut risposta = Response::from_string(testo).with_status_code(codice);
+    let mut risposta = Response::from_data(testo).with_status_code(codice);
     for (n, v) in [
         ("Content-Type", format!("{tipo}; charset=utf-8")),
         ("Cache-Control", "no-store".into()),
         ("X-Content-Type-Options", "nosniff".into()),
         ("Referrer-Policy", "no-referrer".into()),
-        ("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'".into()),
+        ("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'".into()),
     ] {
         if let Ok(h) = Header::from_bytes(n, v) {
             risposta.add_header(h);
@@ -123,7 +141,7 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
         (Method::Get, "/api/stato") => stato(),
         (Method::Get, "/api/config") => {
             let (c, _) = leggi_o_predefinita();
-            Ok(json!({"config": c, "consigli": consigli::per_questo_pc(&c)}))
+            Ok(json!({"config": c, "consigli": consigli::per_questo_pc(&c), "tetti": consigli::tetti(&c)}))
         }
         (Method::Post, "/api/config") => {
             let c: Config = serde_json::from_value(leggi()?).map_err(|e| format!("Dati non validi: {e}"))?;
@@ -145,6 +163,7 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
             limiti::scrivi(&Limiti {
                 cinque_ore: f("cinque_ore", 5.0)?.or(vecchi.cinque_ore),
                 settimana: f("settimana", 168.0)?.or(vecchi.settimana),
+                ..vecchi
             })?;
             Ok(json!({"ok": true}))
         }
@@ -164,9 +183,28 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
         (Method::Post, "/api/taratura") => {
             match leggi()?["azione"].as_str() {
                 Some("ferma") => taratura::ferma()?,
-                Some(quale @ ("normale" | "leggero")) => a_parte(&["taratura", quale])?,
-                _ => return Err("Azione sconosciuta".into()),
+                Some(quale) => {
+                    config::leggi()?.scegli(quale, elenco::Tipo::Testo)?;
+                    a_parte(&["taratura", quale])?;
+                }
+                None => return Err("Azione sconosciuta".into()),
             }
+            Ok(json!({"ok": true}))
+        }
+        (Method::Get, "/api/diretto") => Ok(diretto::stato()),
+        (Method::Post, "/api/chat") => diretto::chat(leggi()?),
+        (Method::Post, "/api/immagine") => diretto::immagine(leggi()?),
+        (Method::Post, "/api/cerca") => elenco::cerca(leggi()?["percorso"].as_str().unwrap_or("")),
+        (Method::Post, "/api/ferma") => {
+            diretto::ferma();
+            Ok(json!({"ok": true}))
+        }
+        (Method::Post, "/api/apri_immagini") => {
+            apri_cartella(&diretto::cartella_immagini());
+            Ok(json!({"ok": true}))
+        }
+        (Method::Post, "/api/collegamento") => {
+            collegamento::crea(false)?;
             Ok(json!({"ok": true}))
         }
         (Method::Post, "/api/chiusa") => Ok(json!({"ok": true})),
@@ -190,8 +228,10 @@ pub fn stato() -> Result<Value, String> {
     let acceso = modello::pronto(&c);
     motore::completa(&mut l, acceso.is_ok());
     let mut d = decisione::decidi(&c, &l, &lim, in_uso);
+    // La plancia mostra solo ciò che si può fare con i modelli presenti.
+    let azioni = json!({"chat": acceso.is_ok() || motore::gestito(&c), "immagine": immagini::installato(&c)});
     let modello = match acceso {
-        Ok((nome, contesto)) => json!({"nome": nome, "contesto": contesto, "in_uso": in_uso, "livello": motore::caricato()}),
+        Ok((nome, contesto)) => json!({"nome": nome, "contesto": contesto, "in_uso": in_uso, "file": motore::caricato()}),
         Err(_) if motore::gestito(&c) => json!({"riposo": true, "in_uso": in_uso}),
         Err(e) => {
             d.senza_modello(&e);
@@ -206,6 +246,7 @@ pub fn stato() -> Result<Value, String> {
         "decisione": d, "hardware": l, "limiti": lim, "modello": modello,
         "scrive": c.per_scrivere(), "legge": c.per_leggere(),
         "registro": registro::ultimi(12), "ora": limiti::adesso(), "firewall": firewall::ultimo(),
+        "azioni": azioni, "diretto": diretto::stato(), "collegamento": collegamento::presente(), "windows": cfg!(windows),
         "coda": coda::stato(), "taratura": taratura::stato(&c, in_uso), "token_s": modello::velocita_attuale().filter(|_| in_uso),
     }))
 }

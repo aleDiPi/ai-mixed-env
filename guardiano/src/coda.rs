@@ -1,6 +1,6 @@
 //! Coda dei compiti locali. Ne gira uno solo alla volta, di testo o di immagini, e
 //! l'ordine lo decide il Regista. Le immagini passano avanti: Claude non le genera.
-use crate::{config, immagini, limiti, modello, percorsi};
+use crate::{config, elenco, immagini, limiti, modello, percorsi};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -148,6 +148,11 @@ pub fn aggiungi(mut argomenti: Value) -> Result<String, String> {
     if tipo == Tipo::Immagine {
         let r: immagini::Richiesta = serde_json::from_value(argomenti.clone()).map_err(|e| format!("Argomenti non validi: {e}"))?;
         r.verifica()?;
+        if !r.modello.is_empty() {
+            c.scegli(&r.modello, elenco::Tipo::Immagini)?;
+        }
+    } else if let Some(m) = argomenti["modello"].as_str().filter(|m| !m.is_empty()) {
+        c.scegli(m, elenco::Tipo::Testo)?;
     }
     if let Some(o) = argomenti.as_object_mut() {
         o.remove("tipo");
@@ -266,6 +271,9 @@ pub fn lavora(
         }
         let Some(id) = leggi().prossimo(ora, manca).filter(|l| l.progetto == qui).cloned() else { continue };
         let (id, tipo) = (id.id, id.tipo);
+        if modello::prenotato() {
+            continue;
+        }
         let Ok(Some(_turno)) = modello::prendi_turno() else { continue };
         if let Err(motivo) = pronto(tipo) {
             let _ = modifica(|c, ora| c.cerca(id).filter(|l| l.stato == Stato::Attesa).map(|l| (l.nota, l.dopo) = (motivo, ora + RIPROVA)));

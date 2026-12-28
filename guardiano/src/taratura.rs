@@ -1,7 +1,8 @@
 //! Prova un modello con tetti di RAM sempre più bassi e contesti sempre più grandi,
 //! e ricava i valori da consigliare. Parte solo dalla plancia o dal comando `taratura`.
 use crate::config::{self, Config, Preferenza};
-use crate::decisione::{self, Livello};
+use crate::decisione;
+use crate::elenco::{Modello, Tipo};
 use crate::modello::{self, Esito, Richiesta};
 use crate::{hardware, limiti, motore};
 use serde::{Deserialize, Serialize};
@@ -89,8 +90,7 @@ pub fn stato(c: &Config, in_uso: bool) -> Value {
     if v["in_corso"] == true && !in_uso && ferma(&v) {
         v = json!({"errore": "La prova si è interrotta."});
     }
-    v["normale"] = json!(risultato(&c.modello_normale));
-    v["leggero"] = json!(risultato(&c.modello_leggero));
+    v["risultati"] = c.del_tipo(Tipo::Testo).filter_map(|m| Some((m.file.clone(), json!(risultato(&m.file)?)))).collect::<serde_json::Map<_, _>>().into();
     v
 }
 
@@ -134,17 +134,13 @@ fn richiesta(contesto: u32, riempi: bool) -> Richiesta {
 
 struct Prova<'a> {
     c: Config,
-    livello: Livello,
+    modello: Modello,
     annulla: &'a AtomicBool,
 }
 
 impl Prova<'_> {
-    fn modello(&self) -> &str {
-        if self.livello == Livello::Leggero { &self.c.modello_leggero } else { &self.c.modello_normale }
-    }
-
     fn genera(&self, c: &Config, riempi: bool) -> Result<Esito, String> {
-        let e = modello::genera(c, &richiesta(c.contesto, riempi), self.annulla, |_| ())?;
+        let e = modello::genera(c, &richiesta(c.contesto, riempi), self.annulla, |_, _| ())?;
         match &e.fermata {
             // La risposta è tagliata di proposito; un testo ripetitivo dà comunque la velocità.
             Some(f) if !["tagliato", "loop", "vuoto"].contains(&f.tipo) => Err(format!("Prova fermata: {}.", f.testo)),
@@ -154,9 +150,9 @@ impl Prova<'_> {
 
     /// Velocità, letture dal disco in MB ogni 1000 token e secondi di attesa.
     fn cronometra(&self, c: &Config, riempi: bool) -> Result<(f64, Option<f64>, f64), String> {
-        let prima = letti(Path::new(self.modello()));
+        let prima = letti(Path::new(&self.modello.file));
         let e = self.genera(c, riempi)?;
-        let dopo = letti(Path::new(self.modello()));
+        let dopo = letti(Path::new(&self.modello.file));
         let token_s = e.token_s.filter(|v| *v > 0.0).ok_or("La velocità non è misurabile: risposta troppo breve.")?;
         let token = e.token.max(1) as f64;
         let letture = prima.zip(dopo).map(|(a, b)| b.saturating_sub(a) as f64 / 1_048_576.0 / token * 1000.0);
@@ -174,9 +170,10 @@ impl Prova<'_> {
         if !occupato.is_empty() {
             return Err(format!("Il PC è in uso, riprova più tardi. {}.", occupato.join("; ")));
         }
-        let c = Config { ram_normale_gb: ram_gb, ram_leggero_gb: ram_gb, contesto, ..self.c.clone() };
+        let c = Config { contesto, ..self.c.clone() };
+        let modello = Modello { ram_gb, ..self.modello.clone() };
         let riempi = contesto > CONTESTI[0];
-        let vram_mb = match motore::accendi_per_prova(&c, self.livello, self.annulla) {
+        let vram_mb = match motore::accendi_per_prova(&c, &modello, self.annulla) {
             Err(_) if riempi && !self.annulla.load(Ordering::Relaxed) => return Ok(None),
             v => v?,
         };
@@ -205,9 +202,8 @@ impl Prova<'_> {
         let libera = ram_libera_gb.unwrap_or(f64::MAX) - self.c.ram_libera_min_gb;
         let tetti: Vec<f64> = TETTI_GB.into_iter().filter(|t| *t <= libera).collect();
         let totale = tetti.len() + CONTESTI.len() - 1;
-        let nome = if self.livello == Livello::Leggero { "leggero" } else { "normale" };
         let passo = |n: usize, testo: String| {
-            segna(json!({"in_corso": true, "modello": nome, "passo": n, "totale": totale, "testo": testo, "ora": limiti::adesso()}));
+            segna(json!({"in_corso": true, "modello": self.modello.file, "passo": n, "totale": totale, "testo": testo, "ora": limiti::adesso()}));
         };
         if tetti.is_empty() {
             return Err("Non c'è abbastanza RAM libera per la prova.".into());
@@ -243,7 +239,7 @@ impl Prova<'_> {
         if self.annulla.load(Ordering::Relaxed) {
             return Err("Prova annullata.".into());
         }
-        motore::segna_vram(self.livello, scelto.vram_mb);
+        motore::segna_vram(self.modello.file == self.c.modello_normale, scelto.vram_mb);
         Ok(Risultato {
             ram_gb: scelto.ram_gb,
             contesto_massimo,
@@ -252,22 +248,23 @@ impl Prova<'_> {
             vram_mb: scelto.vram_mb,
             quando: limiti::adesso(),
             ram_libera_gb,
-            byte: peso(self.modello()),
+            byte: peso(&self.modello.file),
             prove,
         })
     }
 }
 
-fn prova(livello: Livello) -> Result<Risultato, String> {
+fn prova(quale: &str) -> Result<Risultato, String> {
     let c = config::leggi()?;
-    if !motore::gestito(&c) || (livello == Livello::Leggero && c.modello_leggero.is_empty()) {
-        return Err("Prima indica nella casella Qwen i percorsi di llama-server e del modello.".into());
+    let modello = c.scegli(quale, Tipo::Testo)?.clone();
+    if c.llama_server.is_empty() {
+        return Err("Prima indica llama-server nella casella Modelli.".into());
     }
     if c.preferenza == Preferenza::Cloud {
-        return Err("Hai scelto Sempre cloud: passa ad Automatico per fare la prova.".into());
+        return Err("Hai scelto Solo cloud: passa ad Automatico per fare la prova.".into());
     }
     let Some(_turno) = modello::aspetta_turno()? else {
-        return Err("Qwen sta lavorando: riprova quando ha finito.".into());
+        return Err("Un modello locale sta lavorando: riprova quando ha finito.".into());
     };
     if motore::caricato().is_none() && modello::pronto(&c).is_ok() {
         return Err("È acceso un modello avviato da un altro programma: fermalo e riprova.".into());
@@ -282,7 +279,7 @@ fn prova(livello: Livello) -> Result<Risultato, String> {
         }
         a.store(true, Ordering::Relaxed);
     });
-    let p = Prova { c, livello, annulla: &annulla };
+    let p = Prova { c, modello, annulla: &annulla };
     let r = p.esegui();
     motore::spegni();
     if annulla.load(Ordering::Relaxed) {
@@ -291,19 +288,14 @@ fn prova(livello: Livello) -> Result<Risultato, String> {
     }
     let r = r?;
     let mut tutti = risultati();
-    tutti.insert(p.modello().to_string(), r.clone());
+    tutti.insert(p.modello.file.clone(), r.clone());
     let testo = serde_json::to_string_pretty(&tutti).map_err(|e| e.to_string())?;
     config::scrivi_intero(&file_risultati(), &testo).map_err(|e| e.to_string())?;
     Ok(r)
 }
 
 pub fn avvia(quale: &str) -> Result<Risultato, String> {
-    let livello = match quale {
-        "normale" => Livello::Normale,
-        "leggero" => Livello::Leggero,
-        _ => return Err("Indica quale modello provare: normale o leggero.".into()),
-    };
-    let r = prova(livello);
+    let r = prova(quale);
     segna(match &r {
         Ok(_) => json!({}),
         Err(e) => json!({"errore": e}),

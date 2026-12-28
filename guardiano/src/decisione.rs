@@ -1,5 +1,5 @@
 //! Sceglie tra cloud e locale in base a hardware e limiti del piano.
-use crate::config::{Config, Preferenza, QuandoGrafica, RuoloLocale, SeEntrambi};
+use crate::config::{Config, Preferenza, QuandoGrafica, SeEntrambi};
 use crate::hardware::Letture;
 use crate::limiti::Limiti;
 use serde::{Deserialize, Serialize};
@@ -110,12 +110,6 @@ pub fn decidi(c: &Config, l: &Letture, lim: &Limiti, in_uso: bool) -> Decisione 
             hardware.extend(grafica);
         }
     }
-    if c.ruolo_locale == RuoloLocale::Leggero
-        && crate::motore::gestito(c)
-        && !c.modello_leggero.is_empty()
-    {
-        livello = Livello::Leggero;
-    }
     let mut token = vec![];
     let mut esauriti = false;
     for (nome, f, max) in [
@@ -161,7 +155,7 @@ mod prove {
     fn lim(p: f64) -> Limiti {
         Limiti {
             cinque_ore: Some(Finestra { percento: p, azzeramento: 100, letto: 0, fonte: String::new() }),
-            settimana: None,
+            ..Limiti::default()
         }
     }
     fn caldo(t: u32) -> Letture {

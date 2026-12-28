@@ -2,7 +2,7 @@
 
 Un ambiente per usare Claude insieme a un modello locale. Claude pianifica, integra e scrive il codice complesso. Il modello locale scrive porzioni di codice piccole e indipendenti, sul proprio PC.
 
-**Stato: bozza 0.2.0.** Il Guardiano è stato provato su un PC Windows con Qwen 4 35B, una scheda AMD Radeon RX 6800 e Docker Desktop. Manca ancora la prova del team su un lavoro reale.
+**Stato: bozza 0.3.0.** Il Guardiano è stato provato su un PC Windows con Qwen 4 35B, una scheda AMD Radeon RX 6800 e Docker Desktop. Manca ancora la prova del team su un lavoro reale.
 
 ## Che cosa contiene
 
@@ -16,7 +16,7 @@ Un ambiente per usare Claude insieme a un modello locale. Claude pianifica, inte
 |---|---|---|
 | Regista | Opus | Piano, interfacce, codice complesso, integrazione |
 | Sviluppatore | Sonnet | Parti ben definite, anche in parallelo, in copie separate |
-| Modello locale | Qwen | Moduli indipendenti e testi semplici, uno alla volta |
+| Modello locale | Uno di quelli presenti sul PC | Moduli indipendenti e testi semplici, uno alla volta |
 | Revisore | Opus | Controllo indipendente delle modifiche importanti |
 
 Il Guardiano consiglia il cloud se il PC è sotto sforzo e il locale se il piano Claude sta finendo. Ferma il modello locale se entra in un loop e gli permette di leggere e scrivere solo nelle cartelle scelte.
@@ -43,7 +43,7 @@ Servono [Rust](https://rustup.rs) 1.89 o successivo e [Node.js](https://nodejs.o
 ```
 cd guardiano
 cargo test --release
-cargo build --release
+cargo build --release --bins --examples
 node ../prove/prova.mjs target/release/guardiano
 ```
 

@@ -1,5 +1,7 @@
 //! Parametri scelti dall'utente. Si cambiano dalla plancia o a mano nel file.
+use crate::elenco::{self, Modello};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
@@ -37,13 +39,6 @@ pub enum ModelloClaude {
     Fable,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum RuoloLocale {
-    Automatico,
-    Leggero,
-}
-
 /// Chi unisce a `main` le pull request pronte.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -65,19 +60,13 @@ pub struct Config {
     pub secondi_senza_risposta: u64,
     // Avvio dei modelli: se i percorsi sono vuoti si usa il server già acceso
     pub llama_server: String,
+    pub programma_immagini: String,
+    pub modelli: Vec<Modello>,
+    /// I file dei modelli scelti dall'elenco. Vuoto: nessuno.
     pub modello_normale: String,
     pub modello_leggero: String,
-    /// Tetto di RAM di ogni modello.
-    pub ram_normale_gb: f64,
-    pub ram_leggero_gb: f64,
-    pub spegni_dopo_min: u32,
-    // Immagini: se manca un percorso, il ruolo è spento
-    pub programma_immagini: String,
     pub modello_immagini: String,
-    pub encoder_immagini: String,
-    pub vae_immagini: String,
-    pub passi_immagini: u32,
-    pub ram_immagini_gb: f64,
+    pub spegni_dopo_min: u32,
     // Giochi e programmi grafici
     pub quando_grafica: QuandoGrafica,
     pub attesa_cambio_min: u32,
@@ -86,7 +75,8 @@ pub struct Config {
     pub ruolo_regista: ModelloClaude,
     pub ruolo_sviluppatore: ModelloClaude,
     pub ruolo_revisore: ModelloClaude,
-    pub ruolo_locale: RuoloLocale,
+    /// "automatico" o il file di un modello di testo.
+    pub ruolo_locale: String,
     // Loop
     pub loop_ripetizioni: u32,
     pub loop_novita_minima: u32,
@@ -110,6 +100,8 @@ pub struct Config {
     pub token_5_ore_max: u32,
     pub token_settimana_max: u32,
     pub token_esauriti: u32,
+    /// Ogni quanti minuti chiedere il consumo a Claude Code: 0 non lo chiede.
+    pub piano_ogni_min: u32,
 }
 
 impl Default for Config {
@@ -123,24 +115,19 @@ impl Default for Config {
             secondi_massimi: 300,
             secondi_senza_risposta: 90,
             llama_server: String::new(),
+            modelli: vec![],
             modello_normale: String::new(),
             modello_leggero: String::new(),
-            ram_normale_gb: 4.0,
-            ram_leggero_gb: 4.0,
             spegni_dopo_min: 10,
             programma_immagini: String::new(),
             modello_immagini: String::new(),
-            encoder_immagini: String::new(),
-            vae_immagini: String::new(),
-            passi_immagini: 16,
-            ram_immagini_gb: 4.0,
             quando_grafica: QuandoGrafica::Leggero,
             attesa_cambio_min: 3,
             schermo_intero: true,
             ruolo_regista: ModelloClaude::Automatico,
             ruolo_sviluppatore: ModelloClaude::Automatico,
             ruolo_revisore: ModelloClaude::Automatico,
-            ruolo_locale: RuoloLocale::Automatico,
+            ruolo_locale: elenco::AUTOMATICO.into(),
             loop_ripetizioni: 6,
             loop_novita_minima: 30,
             sottocartella: "bozze".into(),
@@ -159,6 +146,7 @@ impl Default for Config {
             token_5_ore_max: 80,
             token_settimana_max: 85,
             token_esauriti: 98,
+            piano_ogni_min: 10,
         }
     }
 }
@@ -183,10 +171,7 @@ impl Config {
         tra("gpu_temp_max", self.gpu_temp_max.into(), 0.0, 100.0)?;
         tra("gpu_hotspot_max", self.gpu_hotspot_max.into(), 0.0, 110.0)?;
         tra("margine_ripresa", self.margine_ripresa.into(), 0.0, 40.0)?;
-        tra("ram_normale_gb", self.ram_normale_gb, 1.0, 1024.0)?;
-        tra("ram_leggero_gb", self.ram_leggero_gb, 1.0, 1024.0)?;
-        tra("ram_immagini_gb", self.ram_immagini_gb, 1.0, 1024.0)?;
-        tra("passi_immagini", self.passi_immagini.into(), 1.0, 50.0)?;
+        self.verifica_modelli()?;
         tra("spegni_dopo_min", self.spegni_dopo_min.into(), 0.0, 1440.0)?;
         tra("attesa_cambio_min", self.attesa_cambio_min.into(), 0.0, 120.0)?;
         tra("vram_altri_max_mb", self.vram_altri_max_mb.into(), 0.0, 1_000_000.0)?;
@@ -290,8 +275,14 @@ pub fn leggi() -> Result<Config, String> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Config::default()),
         Err(e) => return Err(format!("Non riesco a leggere la configurazione: {e}")),
     };
-    let c: Config = serde_json::from_str(testo.trim_start_matches('\u{feff}'))
-        .map_err(|e| format!("Configurazione non valida: {e}"))?;
+    let errore = |e| format!("Configurazione non valida: {e}");
+    let mut v: Value = serde_json::from_str(testo.trim_start_matches('\u{feff}')).map_err(errore)?;
+    // Il file cambia solo alla prima modifica dalla plancia: fino ad allora lo leggono anche
+    // le sessioni di Claude ancora aperte con la versione precedente.
+    if elenco::da_convertire(&v) {
+        elenco::converti(&mut v);
+    }
+    let c: Config = serde_json::from_value(v).map_err(errore)?;
     c.verifica()?;
     Ok(c)
 }
@@ -301,7 +292,12 @@ pub fn scrivi(c: &Config) -> Result<(), String> {
     for d in c.cartelle_scrittura.iter().chain(&c.cartelle_lettura) {
         crate::percorsi::radice_valida(d)?;
     }
-    crate::motore::verifica_percorsi(c)?;
+    crate::motore::verifica_percorsi(c, &leggi().unwrap_or_default())?;
+    let vecchia = fs::read_to_string(file_config()).unwrap_or_default();
+    if serde_json::from_str(vecchia.trim_start_matches('\u{feff}')).is_ok_and(|v| elenco::da_convertire(&v)) {
+        let copia = cartella().join("config-prima-dell-elenco.json");
+        scrivi_intero(&copia, &vecchia).map_err(|e| format!("Non riesco a conservare la configurazione precedente: {e}"))?;
+    }
     let testo = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
     scrivi_intero(&file_config(), &testo).map_err(|e| format!("Non riesco a salvare la configurazione: {e}"))
 }
