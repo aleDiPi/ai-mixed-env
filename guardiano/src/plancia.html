@@ -50,6 +50,10 @@ dialog.largo{width:min(800px,calc(100vw - 24px))}
 .creata{display:block;max-width:100%;max-height:50vh;margin:14px auto 0;border-radius:6px}
 .scelta{display:flex;border:1px solid var(--linea);border-radius:6px;overflow:hidden}
 .scelta button{border:0;border-radius:0}
+.scelta button:disabled{opacity:.5;cursor:default}
+.uso{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 14px}
+.uso .scelta{flex-wrap:wrap}
+.uso .sotto{flex:1 1 100%;margin:0}
 .scelta button[aria-pressed=true]{background:var(--testo);color:var(--fondo);font-weight:600}
 .griglia{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .casella{display:flex;flex-direction:column;text-align:left;background:var(--riquadro);border-color:transparent;padding:14px 16px;min-height:142px;min-width:0}
@@ -108,6 +112,7 @@ th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--linea
 <div class="comandi"><button type="button" id="ferma" hidden>Ferma i modelli locali</button><div class="scelta" role="group" aria-label="Chi preferire" id="preferenza"></div></div>
 </section>
 <p class="sotto" id="modo"></p>
+<div class="uso"><span id="uso-nome">Uso del PC</span><div class="scelta" role="group" aria-labelledby="uso-nome" id="uso"></div><p class="sotto" id="uso-testo"></p></div>
 <div class="griglia" id="griglia"></div>
 </main>
 <dialog id="popup" aria-labelledby="titolo"><div class="testa"><h2 id="titolo"></h2><button type="button" id="chiudi">Chiudi</button></div><div id="corpo"></div></dialog>
@@ -156,7 +161,7 @@ piano('settimana','Piano Claude, settimana',168,'token_settimana_max'),
 {nome:'Modelli',elenco:true,spiega:'Quelli presenti su questo PC. Il Guardiano ne avvia uno alla volta, quando serve, e poi lo spegne.',
  leggi(){const m=stato.modello,img=disegnando(),v=stato.token_s,u=stato.registro.find(r=>r.token_s)?.token_s,media=!v&&u?`. Ultimo compito ${num(u)} token/s`:'';return {p:stato.taratura.in_corso?'In prova':img?'Crea un\'immagine':m.errore?'Spento':v?num(v)+' token/s':m.riposo?'A riposo':m.in_uso?'Al lavoro':'Pronto',oltre:!!m.errore&&!img,nota:img?'immagine'+(img.nota?', '+img.nota:''):m.errore?(config.modelli.length?'avvia llama.cpp o scegli il principale':'aggiungi il primo'):(m.riposo?quanti(config.modelli.length)+', parte al primo compito':trova(m.file)?trova(m.file).nome+libero(m.file):m.nome)+media}},
  campi:[{n:'modello_normale',m:'testo',z:'Nessuno',t:'Modello principale',a:'Quello usato di solito per i testi.'},{n:'modello_leggero',m:'testo',z:'Nessuno',t:'Modello leggero',a:'Quello usato mentre giochi: deve occupare poca memoria video.'},{n:'llama_server',x:1,f:1,t:'Programma per i testi, llama-server',a:'Se è vuoto, il Guardiano usa il server già acceso.'},{n:'programma_immagini',x:1,f:1,t:'Programma per le immagini, sd-cli',a:'Quello di stable-diffusion.cpp.'},{n:'spegni_dopo_min',t:'Spegni se non lavora da',u:'min',min:0,max:120,a:'0 lo lascia sempre acceso.'},
- {n:'contesto',x:1,t:'Contesto totale',u:'token',min:1024,max:32768,passo:1024},{n:'max_token',x:1,t:'Risposta massima',u:'token',min:100,max:8000,passo:100},{n:'temperatura',x:1,t:'Creatività',u:'',min:0,max:1.5,passo:.1,a:'Bassa per il codice, più alta per le idee.'},{n:'modello',x:1,t:'Nome del modello',a:'Serve solo con un server avviato da te. Vuoto usa quello attivo.'},{n:'indirizzo',x:1,t:'Indirizzo',a:'Accetta solo indirizzi di questo PC.'}]},
+ {n:'contesto',x:1,t:'Contesto totale',u:'token',min:1024,max:32768,passo:1024,a:'Se lo cambi, l\'uso del PC diventa Personalizzato.'},{n:'max_token',x:1,t:'Risposta massima',u:'token',min:100,max:8000,passo:100},{n:'temperatura',x:1,t:'Creatività',u:'',min:0,max:1.5,passo:.1,a:'Bassa per il codice, più alta per le idee.'},{n:'modello',x:1,t:'Nome del modello',a:'Serve solo con un server avviato da te. Vuoto usa quello attivo.'},{n:'indirizzo',x:1,t:'Indirizzo',a:'Accetta solo indirizzi di questo PC.'}]},
 {nome:'Team',spiega:'Il modello di ogni ruolo. Con Automatico sceglie il Regista, compito per compito.',
  leggi(){const s=[['ruolo_regista','Regista'],['ruolo_sviluppatore','sviluppatori'],['ruolo_revisore','revisore']].filter(([n])=>config[n]!=='automatico').map(([n,t])=>`${t} ${CLAUDE[config[n]]}`);if(config.ruolo_locale!=='automatico')s.push('testi '+trova(config.ruolo_locale).nome);return {p:s.length?s.length===1?'1 modello scelto da te':s.length+' modelli scelti da te':'Modelli automatici',nota:(s.length?s.join(', ')+'. ':'')+{automatica:'Unisce le pull request da solo',chiedi:'Chiede prima di unire le pull request'}[config.unione_pr]}},
  campi:[{n:'ruolo_regista',t:'Regista',s:CLAUDE,a:'Qui è solo un promemoria: il Regista usa il modello della sessione, che cambi in Claude con /model.'},{n:'ruolo_sviluppatore',t:'Sviluppatori',s:CLAUDE,a:'In automatico partono da Sonnet.'},{n:'ruolo_revisore',t:'Revisore',s:CLAUDE,a:'In automatico parte da Opus.'},{n:'ruolo_locale',m:'testo',z:'Automatico',zv:'automatico',t:'Modello locale per i testi',a:'In automatico usa il principale, ma il Regista può sceglierne un altro. Mentre giochi vale sempre il leggero.'},
@@ -176,7 +181,13 @@ async function api(via,dati){
 }
 function el(t,p={},...f){const e=Object.assign(document.createElement(t),p);e.append(...f.filter(x=>x!=null));return e}
 function scrivi(e,t){if(e.textContent!==t)e.textContent=t}
-async function salva(n,v){const c={...config,[n]:v};await api('/api/config',c);config=c;disegna()}
+// Contesto, risposta e spegnimento li decide il livello di uso del PC: cambiarne uno a mano porta a Personalizzato.
+const DEL_LIVELLO=['contesto','max_token','spegni_dopo_min'],aMano=()=>config.uso_pc==='personalizzato';
+function inVigore(n){return DEL_LIVELLO.includes(n)&&!aMano()&&stato?stato.uso[n]:config[n]}
+async function salva(n,v){
+ if(DEL_LIVELLO.includes(n)&&config.preferenza==='cloud')throw new Error('Con Solo cloud non si cambia: scegli prima Automatico o Preferisci locale.');
+ const scelti=DEL_LIVELLO.includes(n)&&!aMano()?{...Object.fromEntries(DEL_LIVELLO.map(x=>[x,inVigore(x)])),uso_pc:'personalizzato'}:{};
+ const c={...config,...scelti,[n]:v};await api('/api/config',c);config=c;disegna()}
 
 // Casella di modifica: conferma e annulla compaiono dentro, appena cambi qualcosa.
 function scatola(id,etichetta,controlli,leggi,imposta,originale,conferma){
@@ -193,7 +204,7 @@ function scatola(id,etichetta,controlli,leggi,imposta,originale,conferma){
 }
 // `da` serve ai parametri di un singolo modello, che non stanno in `config`.
 function parametro(c,da){
- da??={leggi:()=>config[c.n],salva:v=>salva(c.n,v),consiglio:consigli[c.n]};
+ da??={leggi:()=>inVigore(c.n),salva:v=>salva(c.n,v),consiglio:consigli[c.n]};
  if(c.m)c={...c,f:1,s:{[c.zv||'']:c.z,...Object.fromEntries(delTipo(c.m).map(m=>[m.file,m.nome+libero(m.file)]))}};
  const id='p-'+c.n;let controlli,leggi,imposta;
  if(c.s){const e=el('select',{id},...Object.entries(c.s).map(([v,t])=>el('option',{value:v,textContent:t})));controlli=[e];leggi=()=>c.b?e.value==='true':e.value;imposta=v=>e.value=v}
@@ -205,6 +216,7 @@ function parametro(c,da){
   r.oninput=()=>e.value=r.value;e.oninput=()=>r.value=e.value;
   controlli=[r,e,c.u?el('span',{className:'unita',textContent:c.u}):null];leggi=()=>e.value===''?null:Number(e.value);imposta=v=>{e.value=v;r.value=v};
  }
+ if(DEL_LIVELLO.includes(c.n)&&config.preferenza==='cloud')for(const e of controlli)if(e)e.disabled=true;
  const s=scatola(id,c.t,controlli,leggi,imposta,()=>da.leggi(),v=>{if(v===null)throw new Error('Scrivi un numero.');return da.salva(v)});
  const {valore,motivo}=da.consiglio||{valore:''},mostra=c.s?c.s[valore]:typeof valore==='number'?num(valore,2)+(c.u&&c.u!=='%'?' ':'')+c.u:valore.length?valore:'vuoto';
  const usa=el('button',{type:'button',textContent:mostra,title:'Metti questo valore'});usa.onclick=()=>s.prova(valore);
@@ -432,6 +444,12 @@ addEventListener('pagehide',()=>fetch('/api/chiusa',{method:'POST',keepalive:tru
 
 const NOMI={equilibrio:['Equilibrio','--verde','Ogni compito va a chi è più adatto'],locale:['Preferisce il locale','--blu',''],cloud:['Preferisce il cloud','--ambra',''],aspetta:['In attesa','--rosso','']};
 const MODI={automatico:'Automatico: ogni compito va a chi è più adatto. Se il piano Claude è oltre soglia passa al locale, se il PC è sotto sforzo passa al cloud.',locale:'Preferisci locale: il modello locale ha la priorità. Claude interviene se è occupato, se il PC è sotto sforzo o se il compito non è adatto.',cloud:'Solo cloud: i modelli locali restano spenti. Le immagini aspettano in coda.'};
+const USI={auto:['Auto','Sceglie da solo prima di ogni compito: Leggero mentre giochi, Massimo se il piano Claude è oltre soglia, altrimenti Bilanciato.'],leggero:['Leggero','Usa il modello leggero, solo per testi e codice semplice, e lo spegne presto.'],bilanciato:['Bilanciato','Usa il modello principale per i compiti adatti.'],massimo:['Massimo','Come Bilanciato, ma Claude divide il lavoro per affidarne di più al locale e il modello resta pronto più a lungo.'],personalizzato:['Personalizzato','Usa i valori scelti da te nella casella Modelli.']};
+function testoUso(){
+ if(config.preferenza==='cloud')return 'Con Solo cloud i modelli locali restano spenti: il livello non conta.';
+ const u=stato.uso,ora=config.uso_pc!==u.attivo&&USI[u.attivo]?`Adesso: ${USI[u.attivo][0]}. `:'';
+ return `${ora}${USI[config.uso_pc][1]} Contesto ${u.contesto} token, risposta ${u.max_token}, ${u.spegni_dopo_min?`si spegne dopo ${u.spegni_dopo_min} min`:'resta acceso'}.`;
+}
 function avviso(nome,colore,testo){$('esito').style.setProperty('--c',`var(${colore})`);const d=$('esito').firstElementChild;scrivi(d.children[0],nome);scrivi(d.children[1],testo)}
 function disegna(){
  const [nome,colore,testo]=NOMI[stato.decisione.scelta];
@@ -440,6 +458,8 @@ function disegna(){
  $('chat').hidden=!stato.azioni.chat;$('crea').hidden=!stato.azioni.immagine;
  $('ferma').hidden=!stato.modello.in_uso;
  scrivi($('modo'),MODI[config.preferenza]);
+ scrivi($('uso-testo'),testoUso());
+ for(const b of $('uso').children){b.setAttribute('aria-pressed',b.value===config.uso_pc);b.disabled=config.preferenza==='cloud'}
  const nuova=stato.versione_nuova||(piuNuova(stato.versione_pubblicata,stato.versione)&&stato.versione_pubblicata);
  scrivi($('versione'),`Versione ${stato.versione}`+(nuova?`, ${stato.versione_nuova?'pronta':'disponibile'} la ${nuova}`:''));
  $('versione').classList.toggle('nuova',!!nuova);$('versione').hidden=false;
@@ -460,9 +480,10 @@ async function aggiorna(){
  catch(x){avviso('Plancia scollegata','--rosso',x instanceof TypeError?'Il Guardiano è spento. Riapri la plancia.':x.message)}
  setTimeout(aggiorna,3000);
 }
-async function preferisci(v){try{await salva('preferenza',v);stato=await api('/api/stato');disegna()}catch(x){avviso('Non salvato','--rosso',x.message)}}
-for(const [v,t] of [['automatico','Automatico'],['locale','Preferisci locale'],['cloud','Solo cloud']])$('preferenza').append(el('button',{type:'button',value:v,textContent:t,onclick:()=>preferisci(v)}));
-$('ferma').onclick=()=>preferisci('cloud');
+async function scegli(n,v){try{await salva(n,v);stato=await api('/api/stato');disegna()}catch(x){avviso('Non salvato','--rosso',x.message)}}
+for(const [v,t] of [['automatico','Automatico'],['locale','Preferisci locale'],['cloud','Solo cloud']])$('preferenza').append(el('button',{type:'button',value:v,textContent:t,onclick:()=>scegli('preferenza',v)}));
+for(const [v,[t]] of Object.entries(USI))$('uso').append(el('button',{type:'button',value:v,textContent:t,onclick:()=>scegli('uso_pc',v)}));
+$('ferma').onclick=()=>scegli('preferenza','cloud');
 $('ferma').title='Ferma il compito e passa a Solo cloud';
 $('token').onclick=()=>token&&apriToken();
 $('chat').onclick=()=>stato&&apriChat();

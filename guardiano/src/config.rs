@@ -1,5 +1,6 @@
 //! Parametri scelti dall'utente. Si cambiano dalla plancia o a mano nel file.
 use crate::elenco::{self, Modello};
+use crate::uso::Uso;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -86,6 +87,7 @@ pub struct Config {
     pub cartelle_lettura: Vec<String>,
     // Scelta tra cloud e locale
     pub preferenza: Preferenza,
+    pub uso_pc: Uso,
     pub se_entrambi: SeEntrambi,
     pub unione_pr: UnionePr,
     // Hardware: 0 disattiva il controllo
@@ -134,6 +136,8 @@ impl Default for Config {
             cartelle_scrittura: vec![],
             cartelle_lettura: vec![],
             preferenza: Preferenza::Automatico,
+            // Chi aggiorna conserva i valori che ha scelto.
+            uso_pc: Uso::Personalizzato,
             se_entrambi: SeEntrambi::Aspetta,
             unione_pr: UnionePr::Automatica,
             gpu_temp_max: 85,

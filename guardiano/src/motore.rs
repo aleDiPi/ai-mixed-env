@@ -2,9 +2,10 @@
 //! quello leggero mentre l'utente gioca o usa programmi grafici.
 //! Cambia solo tra un compito e l'altro e ferma solo i processi avviati da qui.
 use crate::config::{self, Config};
-use crate::decisione::{self, Livello};
+use crate::decisione::{self, Decisione, Livello};
 use crate::elenco::{Modello, Tipo};
 use crate::hardware::{self, Letture};
+use crate::uso::{self, Uso};
 use crate::{limiti, modello};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
@@ -249,20 +250,32 @@ pub fn nessun_generatore() -> Result<(), String> {
     if aperto { Err("Un altro programma sta creando un'immagine".into()) } else { Ok(()) }
 }
 
+/// Modello e uso del PC del prossimo compito, contando anche l'attesa dopo un gioco.
+pub fn prossimo(c: &Config, d: &Decisione) -> (Livello, Uso) {
+    let livello = livello_adatto(d.livello, leggi().ultima_grafica, limiti::adesso(), c.attesa_cambio_min, decisione::usa_leggero(c));
+    let uso = if livello == Livello::Leggero && d.uso != Uso::Personalizzato { Uso::Leggero } else { d.uso };
+    (livello, uso)
+}
+
 /// Da chiamare col turno preso: prepara il modello giusto per il prossimo compito.
-pub fn prepara(c: &Config, voluto: Livello, scelto: Option<&Modello>, annulla: &AtomicBool) -> Result<Option<String>, String> {
+/// Restituisce anche la configurazione da usare, con i limiti del livello.
+pub fn prepara(c: &Config, d: &Decisione, scelto: Option<&Modello>, annulla: &AtomicBool) -> Result<(Option<String>, Config), String> {
     if !gestito(c) {
-        return Ok(None);
+        return Ok((None, c.clone()));
     }
-    let mut m = leggi();
-    let ora = limiti::adesso();
-    if voluto == Livello::Leggero {
-        m.ultima_grafica = ora;
-        scrivi(&m);
+    // Il leggero scelto a mano non è un gioco: per tornare indietro non si aspetta.
+    if d.livello == Livello::Leggero && c.uso_pc != Uso::Leggero {
+        scrivi(&Memoria { ultima_grafica: limiti::adesso(), ..leggi() });
     }
-    let livello = livello_adatto(voluto, m.ultima_grafica, ora, c.attesa_cambio_min, decisione::usa_leggero(c));
+    let (livello, uso) = prossimo(c, d);
     let adatto = scelto.filter(|_| livello == Livello::Normale).or_else(|| c.trova(c.per_livello(livello)));
-    usa(c, adatto.ok_or("Il modello scelto non è nell'elenco.")?, annulla)
+    let adatto = adatto.ok_or("Il modello scelto non è nell'elenco.")?;
+    let effettiva = uso::applica(c, uso, &adatto.file);
+    // Con il server di un altro programma valgono i limiti scritti dall'utente.
+    Ok(match usa(&effettiva, adatto, annulla)? {
+        Some(f) => (Some(f), effettiva),
+        None => (None, c.clone()),
+    })
 }
 
 /// Come `prepara`, ma con un modello preciso. Restituisce il file del modello acceso,
@@ -340,6 +353,12 @@ pub fn sorveglia() {
             m.ultima_grafica = limiti::adesso();
             scrivi(&m);
         }
+        // Al primo segnale si aspetta la conferma: cambierebbe anche il tempo di spegnimento.
+        if segnali == 1 {
+            continue;
+        }
+        let d = decisione::decidi(&c, &l, &limiti::leggi(), false);
+        let c = uso::applica(&c, d.uso, &caricato().unwrap_or_default());
         if da_fermare(&c, &m, segnali >= 2, limiti::adesso()) {
             ferma(&mut m);
         }

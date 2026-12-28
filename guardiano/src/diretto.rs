@@ -4,7 +4,7 @@ use crate::config::{self, Config, Preferenza};
 use crate::decisione::{self, Decisione};
 use crate::elenco::{Modello, Tipo};
 use crate::modello::{self, Turno};
-use crate::{conteggio, hardware, immagini, limiti, motore, percorsi, registro};
+use crate::{conteggio, hardware, immagini, limiti, motore, percorsi, registro, uso};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs;
@@ -177,10 +177,14 @@ pub fn chat(v: Value) -> Result<Value, String> {
         let scelto = if a.modello.is_empty() { None } else { Some(c.scegli(&a.modello, Tipo::Testo)?) };
         let d = adatto(c, scelto)?;
         nota("Preparazione del modello.");
-        let usato = match scelto {
-            Some(m) => motore::usa(c, m, &FERMA)?,
-            None => motore::prepara(c, d.livello, None, &FERMA)?,
+        let (usato, c) = match scelto {
+            Some(m) => {
+                let c = uso::applica(c, d.uso, &m.file);
+                (motore::usa(&c, m, &FERMA)?, c)
+            }
+            None => motore::prepara(c, &d, None, &FERMA)?,
         };
+        let c = &c;
         let nome = match usato {
             Some(f) => c.trova(&f).map_or(f.clone(), |m| m.nome.clone()),
             None => modello::pronto(c)?.0,

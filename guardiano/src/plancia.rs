@@ -3,7 +3,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limiti::{self, Finestra, Limiti};
-use crate::{coda, collegamento, consigli, conteggio, decisione, diretto, elenco, firewall, hardware, icona, immagini, modello, motore, registro, taratura, versione};
+use crate::{coda, collegamento, consigli, conteggio, decisione, diretto, elenco, firewall, hardware, icona, immagini, modello, motore, registro, taratura, uso, versione};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -228,6 +228,8 @@ pub fn stato() -> Result<Value, String> {
     let acceso = modello::pronto(&c);
     motore::completa(&mut l, acceso.is_ok());
     let mut d = decisione::decidi(&c, &l, &lim, in_uso);
+    let (livello, uso) = motore::prossimo(&c, &d);
+    let v = uso::applica(&c, uso, c.per_livello(livello));
     // La plancia mostra solo ciò che si può fare con i modelli presenti.
     let azioni = json!({"chat": acceso.is_ok() || motore::gestito(&c), "immagine": immagini::installato(&c)});
     let modello = match acceso {
@@ -245,6 +247,7 @@ pub fn stato() -> Result<Value, String> {
     Ok(json!({
         "decisione": d, "hardware": l, "limiti": lim, "modello": modello,
         "scrive": c.per_scrivere(), "legge": c.per_leggere(),
+        "uso": {"attivo": uso, "contesto": v.contesto, "max_token": v.max_token, "spegni_dopo_min": v.spegni_dopo_min},
         "versione": versione::QUESTA, "versione_nuova": versione::piu_nuova_installata(),
         "versione_pubblicata": versione::pubblicata(),
         "registro": registro::ultimi(12), "ora": limiti::adesso(), "firewall": firewall::ultimo(),
