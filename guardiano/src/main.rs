@@ -34,7 +34,7 @@ const AIUTO: &str = "Uso: guardiano [apri | icona | plancia | collegamento | fir
            verifica la regola che toglie internet ai modelli, la aggiunge, la toglie
            o mostra i comandi senza eseguirli
   mcp      collega Claude al modello locale
-  barra    riceve i limiti del piano dalla barra di stato di Claude Code
+  barra    barra di stato di Claude Code con i limiti del piano
   ruoli    applica agli agenti il modello scelto nella plancia
   taratura (nome del modello)
            prova il modello e ricava i limiti da consigliare";

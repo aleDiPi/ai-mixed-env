@@ -291,6 +291,7 @@ pub fn avvia() {
     canali_solo_nostri();
     let sessione = icona::segna_sessione();
     std::thread::spawn(motore::sorveglia);
+    std::thread::spawn(limiti::segui);
     // Anche senza aprire la plancia, prima che Claude Code cancelli i registri vecchi.
     std::thread::spawn(conteggio::aggiorna);
     std::thread::spawn(collegamento::aggiorna);

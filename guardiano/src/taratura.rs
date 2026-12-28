@@ -261,7 +261,7 @@ fn prova(quale: &str) -> Result<Risultato, String> {
         return Err("Prima indica llama-server nella casella Modelli.".into());
     }
     if c.preferenza == Preferenza::Cloud {
-        return Err("Hai scelto Sempre cloud: passa ad Automatico per fare la prova.".into());
+        return Err("Hai scelto Solo cloud: passa ad Automatico per fare la prova.".into());
     }
     let Some(_turno) = modello::aspetta_turno()? else {
         return Err("Un modello locale sta lavorando: riprova quando ha finito.".into());

@@ -100,6 +100,8 @@ pub struct Config {
     pub token_5_ore_max: u32,
     pub token_settimana_max: u32,
     pub token_esauriti: u32,
+    /// Ogni quanti minuti chiedere il consumo a Claude Code: 0 non lo chiede.
+    pub piano_ogni_min: u32,
 }
 
 impl Default for Config {
@@ -144,6 +146,7 @@ impl Default for Config {
             token_5_ore_max: 80,
             token_settimana_max: 85,
             token_esauriti: 98,
+            piano_ogni_min: 10,
         }
     }
 }

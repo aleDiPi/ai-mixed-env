@@ -150,7 +150,7 @@ fn turno() -> Result<Turno, String> {
 /// A turno preso. Il piano di Claude qui non conta: queste richieste non lo usano.
 fn adatto(c: &Config, scelto: Option<&Modello>) -> Result<Decisione, String> {
     if c.preferenza == Preferenza::Cloud {
-        return Err("Hai scelto Sempre cloud. Per usare i modelli locali passa ad Automatico nella plancia.".into());
+        return Err("Hai scelto Solo cloud. Per usare i modelli locali passa ad Automatico nella plancia.".into());
     }
     motore::nessun_generatore()?;
     let mut l = hardware::leggi_media();

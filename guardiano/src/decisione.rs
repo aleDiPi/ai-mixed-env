@@ -155,7 +155,7 @@ mod prove {
     fn lim(p: f64) -> Limiti {
         Limiti {
             cinque_ore: Some(Finestra { percento: p, azzeramento: 100, letto: 0, fonte: String::new() }),
-            settimana: None,
+            ..Limiti::default()
         }
     }
     fn caldo(t: u32) -> Letture {

@@ -43,7 +43,7 @@ Servono [Rust](https://rustup.rs) 1.89 o successivo e [Node.js](https://nodejs.o
 ```
 cd guardiano
 cargo test --release
-cargo build --release
+cargo build --release --bins --examples
 node ../prove/prova.mjs target/release/guardiano
 ```
 

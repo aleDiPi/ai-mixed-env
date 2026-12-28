@@ -81,6 +81,7 @@ pub fn avvia() -> Result<(), String> {
     apri_browser(&url);
     let _ = firewall::avvia("verifica".into());
     std::thread::spawn(conteggio::segui);
+    std::thread::spawn(limiti::segui);
     // Finché è aperta conta come una sessione: può accendere un modello e lo spegne da sola.
     let sessione = icona::segna_sessione();
     std::thread::spawn(motore::sorveglia);
@@ -162,6 +163,7 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
             limiti::scrivi(&Limiti {
                 cinque_ore: f("cinque_ore", 5.0)?.or(vecchi.cinque_ore),
                 settimana: f("settimana", 168.0)?.or(vecchi.settimana),
+                ..vecchi
             })?;
             Ok(json!({"ok": true}))
         }

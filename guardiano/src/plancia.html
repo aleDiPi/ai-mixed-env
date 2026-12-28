@@ -123,9 +123,9 @@ const libero=p=>/abliterat|uncensored|heretic/i.test(p)?', uncensored':'';
 const disegnando=()=>stato.coda.find(x=>x.in_corso&&x.tipo==='immagine')||(stato.diretto.in_corso&&stato.diretto.immagine?stato.diretto:null);
 function resta(f){const m=Math.max(0,Math.round((f.azzeramento-stato.ora)/60));return m>=1440?Math.round(m/1440)+' giorni':m>=60?Math.floor(m/60)+' h '+m%60+' min':m+' min'}
 function piano(quale,nome,ore,soglia){return {
- nome,spiega:'Si aggiorna da solo con la barra di stato di Claude Code. Altrimenti copia qui i valori che vedi in Claude.',
- leggi(){const f=stato.limiti[quale];return f?{v:f.percento,u:'%',max:100,limite:config[soglia],nota:`preferisce il locale da ${config[soglia]}%, si azzera tra ${resta(f)}`}:{v:null,nota:'dato mancante, inseriscilo qui'}},
- consumo:{quale,ore},campi:[perc(soglia,'Preferisci il locale oltre',{a:SPENTO})]}}
+ nome,spiega:'La percentuale arriva da Claude Code su questo PC, senza usare token.',
+ leggi(){const f=stato.limiti[quale];return f?{v:f.percento,u:'%',max:100,limite:config[soglia],nota:`preferisce il locale da ${config[soglia]}%, si azzera tra ${resta(f)}`}:{v:null,nota:!config.piano_ogni_min?'lettura spenta, scrivi qui il valore':stato.limiti.errore?stato.limiti.errore.split(':')[0]:'chiesto a Claude Code, arriva tra poco'}},
+ consumo:{quale,ore},campi:[perc(soglia,'Preferisci il locale oltre',{a:SPENTO}),...quale==='cinque_ore'?[{n:'piano_ogni_min',t:'Aggiorna le percentuali ogni',u:'minuti',min:0,max:60,a:'Vale per 5 ore e settimana. 0 smette di chiederle.',x:1}]:[]]}}
 const CLAUDE={automatico:'Automatico',haiku:'Haiku',sonnet:'Sonnet',opus:'Opus',fable:'Fable'};
 // Ogni casella mostra un valore e, aperta, i parametri che lo riguardano.
 const CASELLE=[
@@ -216,6 +216,10 @@ function consumo({quale,ore}){
  const v=e=>e.value===''?null:Number(e.value);
  const s=scatola('consumo','Usato finora',[p,el('span',{className:'unita',textContent:'%'}),el('span',{className:'unita',textContent:'si azzera tra'}),o,el('span',{className:'unita',textContent:'ore'})],()=>[v(p),v(o)],x=>{p.value=x[0]??'';o.value=x[1]??''},()=>prima,
   async([percento,tra])=>{if(percento===null)throw new Error('Scrivi la percentuale.');await api('/api/limiti',{[quale]:{percento,ore:tra}});stato=await api('/api/stato');prima=adesso();disegna()});
+ // A mano solo se Claude Code non dà il valore.
+ const f=stato.limiti[quale],e=stato.limiti.errore,auto=config.piano_ogni_min&&!e;
+ if(auto)return el('p',{className:'sotto',textContent:f?`Usato il ${Math.round(f.percento)}%, letto da ${f.fonte==='Claude Code'?'Claude Code':'te'} ${stato.ora-f.letto<90?'adesso':Math.round((stato.ora-f.letto)/60)+' minuti fa'}.`:'Prima lettura in corso.'});
+ if(e)s.nodo.append(el('p',{className:'sotto errore',textContent:e+'. Puoi scrivere qui il valore che vedi in Claude.'}));
  s.nodo.append(s.esito);return s.nodo;
 }
 function firewall(){
@@ -300,7 +304,7 @@ function apriAggiungi(){
  apri('Aggiungi un modello','Scegli un file che hai già sul PC. Il Guardiano non scarica e non copia nulla.',el('div',{className:'parametro'},el('label',{htmlFor:'p-percorso',textContent:'File del modello, o cartella in cui cercare'}),el('div',{className:'scatola'},p,cerca)),esito,lista,el('div',{className:'riga'},indietro()));p.focus();
 }
 const migliaia=v=>v.toLocaleString('it-IT',{useGrouping:'always'});
-async function leggiToken(){const g=new Date();g.setHours(0,0,0,0);const oggi=g/1000;g.setDate(g.getDate()-6);token=await api('/api/token',{oggi,settimana:g/1000});scrivi($('token'),token.cloud?`Scritti oggi: Claude ${migliaia(token.cloud.oggi.uscita)}, locale ${migliaia(token.locale.oggi.uscita)} token`:'Conteggio dei token in corso')}
+async function leggiToken(){const g=new Date();g.setHours(0,0,0,0);const oggi=g/1000;g.setDate(g.getDate()-6);token=await api('/api/token',{oggi,settimana:g/1000});scrivi($('token'),token.cloud?`Scritti oggi: Claude ${migliaia(token.cloud.oggi.uscita)}, AI locali ${migliaia(token.locale.oggi.uscita)} token`:'Conteggio dei token in corso')}
 function apriToken(){
  const corpo=el('div'),VOCI=[['entrata','Letti, nuovi'],['cache_letta','Letti dalla cache'],['cache_scritta','Salvati nella cache'],['uscita','Scritti']];
  const blocco=(nome,t,voci)=>el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...[nome,'Oggi','7 giorni','Totale'].map(x=>el('th',{textContent:x})))),el('tbody',{},...voci.map(([v,n])=>el('tr',{},el('td',{textContent:n}),...['oggi','settimana','totale'].map(p=>el('td',{textContent:migliaia(t[p][v])})))))),t.dal&&el('p',{className:'sotto',textContent:'Totale dal '+new Date(t.dal*1000).toLocaleDateString('it-IT')+'.'}));
@@ -439,9 +443,9 @@ async function aggiorna(){
  setTimeout(aggiorna,3000);
 }
 async function preferisci(v){try{await salva('preferenza',v);stato=await api('/api/stato');disegna()}catch(x){avviso('Non salvato','--rosso',x.message)}}
-for(const [v,t] of [['automatico','Automatico'],['locale','Sempre locale'],['cloud','Sempre cloud']])$('preferenza').append(el('button',{type:'button',value:v,textContent:t,onclick:()=>preferisci(v)}));
+for(const [v,t] of [['automatico','Automatico'],['locale','Preferisci locale'],['cloud','Solo cloud']])$('preferenza').append(el('button',{type:'button',value:v,textContent:t,onclick:()=>preferisci(v)}));
 $('ferma').onclick=()=>preferisci('cloud');
-$('ferma').title='Ferma il compito e passa a Sempre cloud';
+$('ferma').title='Ferma il compito e passa a Solo cloud';
 $('token').onclick=()=>token&&apriToken();
 $('chat').onclick=()=>stato&&apriChat();
 $('crea').onclick=()=>stato&&apriCrea();

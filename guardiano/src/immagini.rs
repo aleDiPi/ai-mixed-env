@@ -56,7 +56,7 @@ pub fn installato(c: &Config) -> bool {
 /// gioco aperto l'immagine aspetta anche se i testi possono usare il modello leggero.
 pub fn pronto(c: &Config) -> Result<(), String> {
     if c.preferenza == Preferenza::Cloud {
-        return Err("hai scelto Sempre cloud".into());
+        return Err("hai scelto Solo cloud".into());
     }
     motore::nessun_generatore()?;
     let acceso = modello::pronto(c).is_ok();
@@ -207,7 +207,7 @@ fn esegui(
             controllo = Instant::now();
             let soglie = config::leggi().unwrap_or_else(|_| c.clone());
             if soglie.preferenza == Preferenza::Cloud {
-                break Err("FERMATO (utente): scelto Sempre cloud nella plancia.".into());
+                break Err("FERMATO (utente): scelto Solo cloud nella plancia.".into());
             }
             let p = decisione::pericoli(&soglie, &hardware::leggi(), 0);
             if !p.is_empty() {

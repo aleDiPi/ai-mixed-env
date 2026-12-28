@@ -310,7 +310,7 @@ fn segui(
             controllo = Instant::now();
             let soglie = config::leggi().unwrap_or_else(|_| c.clone());
             if soglie.preferenza == Preferenza::Cloud {
-                break Some(Fermata { tipo: "utente", testo: "scelto Sempre cloud nella plancia".into() });
+                break Some(Fermata { tipo: "utente", testo: "scelto Solo cloud nella plancia".into() });
             }
             let p = decisione::pericoli(&soglie, &hardware::leggi(), 0);
             if !p.is_empty() {

@@ -62,7 +62,7 @@ In alto nella plancia compaiono i pulsanti per i modelli che hai:
 - **Chat:** scegli il modello e scrivi. La conversazione resta solo nella pagina e sparisce quando la chiudi.
 - **Crea immagine:** scrivi la descrizione e scegli il formato. L'immagine appare nella pagina e resta in `.guardiano/immagini`, nella tua cartella utente.
 
-Valgono gli stessi limiti dei compiti di Claude. Se il modello è occupato aspetti la fine del compito in corso, poi passi davanti alla coda. Con **Sempre cloud** i modelli locali restano spenti anche per te. Il diario registra solo ora, durata ed esito.
+Valgono gli stessi limiti dei compiti di Claude. Se il modello è occupato aspetti la fine del compito in corso, poi passi davanti alla coda. Con **Solo cloud** i modelli locali restano spenti anche per te. Il diario registra solo ora, durata ed esito.
 
 Per aprire il Guardiano senza Claude, premi **Aggiungi** alla voce **Guardiano nel menu Start**, nella casella **Modelli**, sotto **Altre opzioni**. Se nessuna sessione di Claude è aperta, il modello si spegne quando chiudi la pagina.
 
@@ -121,15 +121,11 @@ Da qui scegli anche se Claude unisce da solo le pull request pronte (predefinito
 
 ## Consumo del piano Claude
 
-Claude comunica le percentuali usate solo alla barra di stato di Claude Code nel terminale. Hai due possibilità:
+Le percentuali di 5 ore e settimana arrivano da sole. Finché c'è una sessione di Claude aperta, o la plancia, il Guardiano chiede il consumo a Claude Code ogni 10 minuti con il comando `/usage`, che non usa token. Vale anche se usi Claude Code dall'app. Il Guardiano non legge le tue credenziali: risponde Claude Code, con il suo accesso.
 
-- **Automatica:** aggiungi questo a `.claude/settings.json` nella tua cartella utente, con il percorso di una copia di `guardiano.exe` e le barre normali:
+L'intervallo si cambia nella casella **Piano Claude, 5 ore**, sotto Altre opzioni; 0 smette di chiedere. Se Claude Code non è installato o non risponde, la casella dice perché e puoi scrivere il valore a mano.
 
-  ```json
-  { "statusLine": { "type": "command", "command": "C:/percorso/guardiano.exe barra" } }
-  ```
-
-- **A mano:** copia nella plancia le percentuali che vedi in Claude.
+Nel terminale puoi anche usare `guardiano.exe barra` come barra di stato di Claude Code: mostra le stesse percentuali e le aggiorna a ogni risposta.
 
 Senza questi dati il Guardiano decide solo in base all'hardware. Quando la finestra di 5 ore o la settimana si azzera, il dato vecchio viene ignorato.
 
