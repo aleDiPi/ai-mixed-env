@@ -4,7 +4,7 @@ use crate::config::Config;
 use crate::elenco::{Modello, Tipo};
 use crate::hardware::{self, Letture};
 use crate::taratura::{self, Risultato};
-use crate::{modello, motore, registro};
+use crate::{modello, motore, registro, uso};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -83,7 +83,7 @@ fn calcola(
     // il massimo misurato. Senza una prova non si va oltre il predefinito.
     if let Some(n) = contesto_provato {
         c.contesto = n;
-        c.max_token = c.max_token.max(n / 8).min(n / 4);
+        c.max_token = uso::risposta(n);
         motivi.insert("contesto", "il massimo misurato con il modello principale".into());
         motivi.insert("max_token", "un ottavo del contesto, almeno 2000".into());
     } else if let Some(n) = contesto_server.and_then(|n| u32::try_from(n).ok()).filter(|&n| n >= 512) {

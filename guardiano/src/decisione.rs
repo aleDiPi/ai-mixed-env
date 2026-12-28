@@ -2,6 +2,7 @@
 use crate::config::{Config, Preferenza, QuandoGrafica, SeEntrambi};
 use crate::hardware::Letture;
 use crate::limiti::Limiti;
+use crate::uso::Uso;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -25,6 +26,8 @@ pub enum Livello {
 #[derive(Clone, Debug, Serialize)]
 pub struct Decisione {
     pub livello: Livello,
+    /// Il livello di uso del PC per questo momento: mai Auto.
+    pub uso: Uso,
     pub scelta: Scelta,
     pub motivi: Vec<String>,
     /// Il piano Claude è praticamente finito.
@@ -110,6 +113,9 @@ pub fn decidi(c: &Config, l: &Letture, lim: &Limiti, in_uso: bool) -> Decisione 
             hardware.extend(grafica);
         }
     }
+    if c.uso_pc == Uso::Leggero && crate::motore::gestito(c) && !c.modello_leggero.is_empty() {
+        livello = Livello::Leggero;
+    }
     let mut token = vec![];
     let mut esauriti = false;
     for (nome, f, max) in [
@@ -123,6 +129,13 @@ pub fn decidi(c: &Config, l: &Letture, lim: &Limiti, in_uso: bool) -> Decisione 
         esauriti |= c.token_esauriti > 0 && f.percento >= c.token_esauriti.into();
     }
     let (h, t) = (!hardware.is_empty(), !token.is_empty() || esauriti);
+    let uso = match c.uso_pc {
+        Uso::Personalizzato => Uso::Personalizzato,
+        _ if livello == Livello::Leggero => Uso::Leggero,
+        Uso::Auto if t => Uso::Massimo,
+        Uso::Auto => Uso::Bilanciato,
+        fisso => fisso,
+    };
     let scelta = match (c.preferenza, h, t) {
         (Preferenza::Cloud, ..) => Scelta::Cloud,
         (Preferenza::Locale, false, _) | (_, false, true) => Scelta::Locale,
@@ -141,7 +154,7 @@ pub fn decidi(c: &Config, l: &Letture, lim: &Limiti, in_uso: bool) -> Decisione 
     if matches!((c.preferenza, scelta), (Preferenza::Cloud, _) | (Preferenza::Locale, Scelta::Locale)) {
         motivi.insert(0, "Scelta manuale nella plancia".into());
     }
-    Decisione { livello, scelta, motivi, esauriti }
+    Decisione { livello, uso, scelta, motivi, esauriti }
 }
 
 #[cfg(test)]
@@ -196,6 +209,33 @@ mod prove {
         assert_eq!(d(&Config { modello_leggero: String::new(), ..c.clone() }, &gioco).0, Scelta::Cloud);
         // Durante un compito il carico è del modello stesso.
         assert_eq!(decidi(&c, &gioco, &lim(0.0), true).livello, Livello::Normale);
+    }
+
+    #[test]
+    fn livelli_di_uso() {
+        let c = Config {
+            llama_server: "s".into(),
+            modello_normale: "n".into(),
+            modello_leggero: "l".into(),
+            ..Config::default()
+        };
+        let d = |uso_pc, l: &Letture, p| {
+            let d = decidi(&Config { uso_pc, ..c.clone() }, l, &lim(p), false);
+            (d.uso, d.livello)
+        };
+        let gioco = Letture { gioco_a_schermo_intero: true, ..caldo(60) };
+        assert_eq!(d(Uso::Auto, &caldo(60), 0.0), (Uso::Bilanciato, Livello::Normale));
+        assert_eq!(d(Uso::Auto, &caldo(60), 85.0), (Uso::Massimo, Livello::Normale));
+        assert_eq!(d(Uso::Auto, &gioco, 85.0), (Uso::Leggero, Livello::Leggero));
+        assert_eq!(d(Uso::Leggero, &caldo(60), 85.0), (Uso::Leggero, Livello::Leggero));
+        assert_eq!(d(Uso::Massimo, &caldo(60), 0.0), (Uso::Massimo, Livello::Normale));
+        // Un gioco conta più di un livello fisso.
+        assert_eq!(d(Uso::Massimo, &gioco, 0.0), (Uso::Leggero, Livello::Leggero));
+        assert_eq!(d(Uso::Personalizzato, &gioco, 0.0), (Uso::Personalizzato, Livello::Leggero));
+        // Senza un modello leggero resta il principale, con meno contesto.
+        let senza = Config { uso_pc: Uso::Leggero, modello_leggero: String::new(), ..c.clone() };
+        let s = decidi(&senza, &caldo(60), &lim(0.0), false);
+        assert_eq!((s.uso, s.livello), (Uso::Leggero, Livello::Normale));
     }
 
     #[test]

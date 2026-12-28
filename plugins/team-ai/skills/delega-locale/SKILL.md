@@ -29,7 +29,14 @@ Non proporre mai di esporre il PC su internet, con tunnel o porte aperte, per ra
 - **PREFERISCI CLOUD:** il PC è sotto sforzo, il modello è spento o l'utente ha scelto così. Passa i compiti a Sonnet.
 - **ASPETTA:** nessuna delle due strade è libera. Rimanda ciò che non è urgente e dillo all'utente con il motivo e l'orario di azzeramento, se c'è.
 
-Se aggiunge **LIVELLO LEGGERO**, l'utente sta giocando o usa programmi grafici e risponde un modello più piccolo, meno bravo con il codice: affidagli solo testi, conversioni e funzioni semplici, e passa il resto a Sonnet. Se elenca più modelli di testo, puoi sceglierne uno con `modello` quando il compito lo giustifica. Raggruppa i compiti dello stesso modello, perché ogni cambio costa un riavvio. Il primo compito dopo una pausa può richiedere una decina di secondi in più, perché il modello si avvia da solo.
+`stato` può aggiungere un livello di uso del PC, che cambia anche i limiti della riga Limiti:
+
+- **LIVELLO LEGGERO:** l'utente sta giocando, usa programmi grafici o vuole il PC libero. Risponde un modello più piccolo, se c'è, meno bravo con il codice: affidagli solo testi, conversioni e funzioni semplici, e passa il resto a Sonnet.
+- **LIVELLO MASSIMO:** l'utente vuole usare di più il locale, o il piano Claude è oltre soglia. Dividi in parti ben definite anche il lavoro che da intero non rispetta le tre condizioni, e affida al locale quelle che le rispettano. Le esclusioni e il controllo del risultato non cambiano.
+
+Senza uno di questi due avvisi valgono le regole normali. I limiti possono cambiare tra un compito e l'altro: se una richiesta risulta troppo lunga, richiama `stato`.
+
+Se elenca più modelli di testo, puoi sceglierne uno con `modello` quando il compito lo giustifica. Raggruppa i compiti dello stesso modello, perché ogni cambio costa un riavvio. Il primo compito dopo una pausa può richiedere una decina di secondi in più, perché il modello si avvia da solo.
 
 Scegli tra Claude e modello locale in base al tipo di compito, all'hardware e ai limiti del piano. Se un compito è stato rifiutato per ragioni di sicurezza o di policy, non passarlo al modello locale e non riformularlo per farlo accettare, anche se quel modello è segnato come uncensored. Di' all'utente che cosa non fai e perché, poi prosegui con il resto del lavoro.
 

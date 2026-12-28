@@ -67,8 +67,8 @@ await test('plancia: protetta e funzionante',async()=>{const p=spawn(BIN,['planc
  const altro=await new Promise(z=>http.get({host:'127.0.0.1',port:url.port,path:'/',headers:{Host:'evil.com'}},r=>{r.resume();z(r.statusCode);}));assert.equal(altro,403);
  const {config,consigli}=await (await q('/api/config')).json();assert.deepEqual(Object.keys(consigli).sort(),Object.keys(config).sort());assert.equal(consigli.contesto.valore,4096);assert.match(consigli.ram_libera_min_gb.motivo,/un decimo/);assert.equal(consigli.temperatura.motivo,null);const salva=x=>q('/api/config',{method:'POST',body:JSON.stringify({...config,...x})});
  assert.equal((await salva({gpu_temp_max:70})).status,200);assert.equal(JSON.parse(fs.readFileSync(cfgF)).gpu_temp_max,70);
- for(const x of [{indirizzo:'http://evil.com:80'},{cartelle_scrittura:[path.parse(ok).root]},{cartelle_scrittura:['relativa']},{sottocartella:'../x'},{sottocartella:'.git'},{unione_pr:'boh'},{contesto:-1},{inventato:1}])assert.equal((await salva(x)).status,400,JSON.stringify(x));
- assert.equal((await q('/api/limiti',{method:'POST',body:'{"settimana":{"percento":50,"ore":10}}'})).status,200);const s=await (await q('/api/stato')).json();assert.equal(s.limiti.settimana.percento,50);assert.equal(s.limiti.cinque_ore.percento,10);assert.ok(s.hardware.ram_totale_gb>0);assert.match(s.versione,/^\d+\.\d+\.\d+$/);assert.equal(s.versione_nuova,null);assert.equal(s.versione_pubblicata,null);assert.ok(s.registro.length>0);assert.ok(!JSON.stringify(s.registro).includes('Aspetta'));const uscita=new Promise(z=>p.on('exit',z)),t0=Date.now();assert.equal((await q('/api/chiusa',{method:'POST'})).status,200);await uscita;const t=Date.now()-t0;assert.ok(t>3000&&t<9000,'spenta dopo '+t);});
+ for(const x of [{indirizzo:'http://evil.com:80'},{cartelle_scrittura:[path.parse(ok).root]},{cartelle_scrittura:['relativa']},{sottocartella:'../x'},{sottocartella:'.git'},{unione_pr:'boh'},{uso_pc:'boh'},{contesto:-1},{inventato:1}])assert.equal((await salva(x)).status,400,JSON.stringify(x));
+ assert.equal((await q('/api/limiti',{method:'POST',body:'{"settimana":{"percento":50,"ore":10}}'})).status,200);const s=await (await q('/api/stato')).json();assert.equal(s.limiti.settimana.percento,50);assert.equal(s.limiti.cinque_ore.percento,10);assert.ok(s.hardware.ram_totale_gb>0);assert.match(s.versione,/^\d+\.\d+\.\d+$/);assert.equal(s.uso.attivo,'personalizzato');assert.equal(s.uso.contesto,config.contesto);assert.equal(s.versione_nuova,null);assert.equal(s.versione_pubblicata,null);assert.ok(s.registro.length>0);assert.ok(!JSON.stringify(s.registro).includes('Aspetta'));const uscita=new Promise(z=>p.on('exit',z)),t0=Date.now();assert.equal((await q('/api/chiusa',{method:'POST'})).status,200);await uscita;const t=Date.now()-t0;assert.ok(t>3000&&t<9000,'spenta dopo '+t);});
 const isolata=(x)=>c.t('esegui_isolato',{immagine:'busybox',comando:['true'],...x});
 await test('coda: uno alla volta, priorità, attesa e ripresa',async()=>{
  cfg({secondi_senza_risposta:60});modo='lento';const m=(tipo,file,x={})=>c.t('metti_in_coda',{tipo,compito:'SEGRETO',file:f(file),...x});const Q=path.join(G,'coda.json');
@@ -117,8 +117,15 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  await c.t('rispondi',{compito:'x'});assert.equal(pid(),p1,'riavviato senza motivo');
  // Il modello principale cambia: il vecchio processo si chiude e ne parte un altro.
  M({modello_normale:piccolo});r=await c.t('rispondi',{compito:'x'});assert.match(r.x,/sono piccolo/);assert.ok(!vivo(p1));const p2=pid();assert.notEqual(p1,p2);
+ // I livelli di uso del PC: modello, contesto e delega cambiano insieme.
+ const argom=()=>fs.readFileSync(path.join(G,'motore.log'),'utf8');
+ M({uso_pc:'bilanciato',contesto:16384});assert.match((await c.t('stato')).x,/Limiti: 16384 token in tutto, 2048 di risposta, uso del PC bilanciato/);
+ r=await c.t('rispondi',{compito:'x'});assert.match(r.x,/sono grande/);assert.ok(argom().includes('-c 16384'));const pb=pid();
+ M({uso_pc:'massimo',contesto:16384});assert.match((await c.t('stato')).x,/LIVELLO MASSIMO/);await c.t('rispondi',{compito:'x'});assert.equal(pid(),pb,'riavviato senza motivo');
+ M({uso_pc:'leggero',contesto:16384});assert.match((await c.t('stato')).x,/LIVELLO LEGGERO[^]*Limiti: 8192 token in tutto, 2000 di risposta, uso del PC leggero/);
+ r=await c.t('rispondi',{compito:'x'});assert.match(r.x,/sono piccolo/);assert.ok(argom().includes('-c 8192'));const p2b=pid();
  // Solo cloud: la sorveglianza lo spegne.
- M({modello_normale:piccolo,preferenza:'cloud'});for(let i=0;i<30&&vivo(p2);i++)await new Promise(z=>setTimeout(z,500));assert.ok(!vivo(p2));
+ assert.ok(!vivo(p2));M({modello_normale:piccolo,preferenza:'cloud'});for(let i=0;i<30&&vivo(p2b);i++)await new Promise(z=>setTimeout(z,500));assert.ok(!vivo(p2b));
  M({modello_normale:rotto});r=await c.t('rispondi',{compito:'x'});assert.match(r.x,/chiuso subito[^]*modello rotto/);
  // Un server avviato da altri si usa, ma non si ferma.
  const altro=spawn(LS,['-m',grande,'--port',String(porta),'-c','8192']);await new Promise(z=>setTimeout(z,1500));M({modello_normale:piccolo});r=await c.t('rispondi',{compito:'x'});assert.match(r.x,/sono grande/);M({preferenza:'cloud'});await new Promise(z=>setTimeout(z,6000));assert.ok(vivo(altro.pid));altro.kill();await new Promise(z=>setTimeout(z,300));

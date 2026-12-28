@@ -2,6 +2,7 @@
 use crate::config::Config;
 use crate::decisione::{self, Decisione, Scelta};
 use crate::modello::{self, Richiesta};
+use crate::uso::{self, Uso};
 use crate::{coda, collegamento, config, conteggio, elenco, hardware, icona, immagini, isolato, limiti, motore, percorsi, plancia, registro, ruoli, versione};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -109,10 +110,13 @@ fn stato() -> Result<String, String> {
     let acceso = modello::pronto(&c);
     motore::completa(&mut l, acceso.is_ok());
     let mut d = decisione::decidi(&c, &l, &lim, in_uso);
+    let (livello, uso) = motore::prossimo(&c, &d);
+    let c = uso::applica(&c, uso, c.per_livello(livello));
     let modello = match acceso {
         Ok((nome, n)) => {
             let avviso = match n {
-                Some(n) if n < c.contesto.into() => format!(" ATTENZIONE: il server ha solo {n} token di contesto."),
+                // Un modello del Guardiano si riavvia da solo con il contesto giusto.
+                Some(n) if n < c.contesto.into() && motore::caricato().is_none() => format!(" ATTENZIONE: il server ha solo {n} token di contesto."),
                 _ => String::new(),
             };
             format!("Modello locale: {nome}, {}.{avviso}", if in_uso { "OCCUPATO" } else { "libero" })
@@ -126,14 +130,16 @@ fn stato() -> Result<String, String> {
     };
     let v = |x: Option<u32>, u: &str| x.map_or("n.d.".into(), |x| format!("{x}{u}"));
     Ok(format!(
-        "{}{}\n{modello}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta.\nPull request: {}.\nImmagini: {}.\n{}{}",
+        "{}{}\n{modello}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta{}.\nPull request: {}.\nImmagini: {}.\n{}{}",
         versione::piu_nuova_installata().map_or(String::new(), |v| format!(
             "AGGIORNAMENTO: è installata la versione {v}, questa sessione usa ancora la {}. Dillo all'utente: vale dalla prossima sessione, o subito con /reload-plugins.\n",
             versione::QUESTA
         )),
         consiglio(&d),
-        if motore::gestito(&c) && c.per_livello(d.livello) == c.modello_leggero {
+        if uso == Uso::Leggero || motore::gestito(&c) && c.per_livello(livello) == c.modello_leggero {
             " LIVELLO LEGGERO: affida solo testi e codice semplice, il resto a Sonnet."
+        } else if uso == Uso::Massimo && d.permette_locale() {
+            " LIVELLO MASSIMO: dividi il lavoro in compiti ben definiti per affidarne di più al modello locale."
         } else {
             ""
         },
@@ -148,6 +154,7 @@ fn stato() -> Result<String, String> {
         c.per_leggere().join("; "),
         c.contesto,
         c.max_token,
+        if uso == Uso::Personalizzato { String::new() } else { format!(", uso del PC {}", uso.nome()) },
         match c.unione_pr {
             config::UnionePr::Automatica => "unione automatica a main, quando i controlli sono superati",
             config::UnionePr::Chiedi => "chiedi all'utente prima di unire a main",
@@ -224,7 +231,8 @@ fn genera(
         m if !m.is_empty() && c.ruolo_locale == elenco::AUTOMATICO => Some(c.scegli(m, elenco::Tipo::Testo)?),
         _ => None,
     };
-    let usato = motore::prepara(c, d.livello, scelto, annulla).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None))?;
+    let (usato, c) = motore::prepara(c, d, scelto, annulla).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None))?;
+    let c = &c;
     let r = modello::genera(c, a, annulla, |n, _| if n.is_multiple_of(100) { avanza(n) }).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None));
     motore::usato();
     let r = r?;
