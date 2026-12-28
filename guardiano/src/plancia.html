@@ -13,6 +13,8 @@ main{max-width:1120px;margin:0 auto;padding:20px}
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}
 header>svg{width:40px;height:40px;margin-right:-4px}
 h1{font-size:1rem;font-weight:600;margin:0}
+.versione{padding:2px 10px;font-size:.875rem;color:var(--tenue)}
+.versione.nuova{color:var(--ambra);border-color:var(--ambra)}
 header .comandi:last-child{margin-left:auto}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:transparent;border:1px solid var(--linea);border-radius:6px;padding:6px 14px}
@@ -84,6 +86,7 @@ dialog h2{font-size:1.2rem;margin:0}
 .conferma button{width:34px;height:34px;padding:0;font-size:1.05rem}
 .conferma .si{background:var(--verde);color:var(--fondo);border-color:var(--verde);font-weight:700}
 .sotto{font-size:.875rem;color:var(--tenue);margin:5px 0 0}
+#modo{margin:0 0 14px}
 .sotto button{border:0;padding:0 2px;color:var(--verde);text-decoration:underline}
 .sotto button:hover{background:transparent}
 .errore{color:var(--rosso)}
@@ -99,7 +102,7 @@ th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--linea
 </head>
 <body>
 <main>
-<header><!--cavaliere--><h1>Guardiano</h1><div class="comandi"><button type="button" class="usa" id="chat" hidden>Chat</button><button type="button" class="usa" id="crea" hidden>Crea immagine</button></div><div class="comandi"><button type="button" id="token">Token usati</button><button type="button" id="compiti">Ultimi compiti</button></div></header>
+<header><!--cavaliere--><h1>Guardiano</h1><button type="button" class="versione" id="versione" hidden></button><div class="comandi"><button type="button" class="usa" id="chat" hidden>Chat</button><button type="button" class="usa" id="crea" hidden>Crea immagine</button></div><div class="comandi"><button type="button" id="token">Token usati</button><button type="button" id="compiti">Ultimi compiti</button></div></header>
 <section class="esito" id="esito">
 <div aria-live="polite"><strong>Lettura in corso</strong><p></p></div>
 <div class="comandi"><button type="button" id="ferma" hidden>Ferma i modelli locali</button><div class="scelta" role="group" aria-label="Chi preferire" id="preferenza"></div></div>
@@ -317,6 +320,15 @@ function inCoda(){
   corpo.replaceChildren(...(q.length?[el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['In coda','Tipo','Stato',''].map(t=>el('th',{textContent:t})))),el('tbody',{},...q.map(x=>{const b=el('button',{type:'button',textContent:'Togli',onclick:async()=>{b.disabled=true;try{await api('/api/coda',{annulla:x.id})}catch(e){b.textContent=e.message}}});b.setAttribute('aria-label','Togli '+x.titolo);return el('tr',{},el('td',{textContent:x.titolo}),el('td',{textContent:x.tipo}),el('td',{style:'white-space:normal',textContent:(x.in_corso?'in corso':'aspetta')+(x.nota?': '+x.nota:'')}),el('td',{},b))}))))]:[]))};
  aggiornaPopup();return corpo;
 }
+function piuNuova(a,b){if(!a)return false;const x=a.split('.'),y=b.split('.');for(let i=0;i<3;i++)if(+x[i]!==+y[i])return +x[i]>+y[i];return false}
+function apriVersione(){aggiornaPopup=null;
+ const {versione:usata,versione_nuova:pronta,versione_pubblicata:uscita}=stato,installata=pronta||usata;
+ const che=pronta?'La versione nuova è già sul PC. Apri una nuova sessione di Claude, poi chiudi questa pagina e riaprila dall\'icona.'
+  :piuNuova(uscita,usata)?'È uscita una versione nuova. Se gli aggiornamenti automatici sono accesi la scarica Claude Code; altrimenti aggiorna il plugin da lì.'
+  :uscita?'Stai usando la versione più recente che Claude Code conosce.':'Non trovo la copia del marketplace, quindi non so se c\'è una versione più recente.';
+ const riga=(t,v)=>el('div',{className:'scatola modello'},el('span',{textContent:t}),el('b',{textContent:v}));
+ apri('Versione',che,riga('In uso in questa pagina',usata),riga('Installata sul PC',installata),riga('Pubblicata',uscita||'non nota'),
+  el('p',{className:'sotto',textContent:'Il Guardiano non si collega a internet: la versione pubblicata è quella dell\'ultimo controllo di Claude Code.'}))}
 function apriCompiti(){aggiornaPopup=null;
  const r=stato.registro;
  apri('Compiti in locale','Ne gira uno alla volta e le immagini passano avanti. '+(r.length?'Gli ultimi compiti finiti sono in fondo.':'Ancora nessun compito finito.'),inCoda(),r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token','Secondi','Token/s'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file',chat:'chat',immagine:'immagine'}[x.strumento]||x.strumento,x.esito,x.token,num(x.secondi),x.token_s?num(x.token_s):''].map(t=>el('td',{textContent:t}))))))):'');
@@ -427,7 +439,10 @@ function disegna(){
  scrivi($('compiti'),stato.coda.length?`In coda: ${stato.coda.length}`:'Ultimi compiti');
  $('chat').hidden=!stato.azioni.chat;$('crea').hidden=!stato.azioni.immagine;
  $('ferma').hidden=!stato.modello.in_uso;
- scrivi($('modo'),`${MODI[config.preferenza]} Versione ${stato.versione}.`+(stato.versione_nuova?` È già installata la ${stato.versione_nuova}: apri una nuova sessione di Claude, poi riapri la plancia.`:''));
+ scrivi($('modo'),MODI[config.preferenza]);
+ const nuova=stato.versione_nuova||(piuNuova(stato.versione_pubblicata,stato.versione)&&stato.versione_pubblicata);
+ scrivi($('versione'),`Versione ${stato.versione}`+(nuova?`, ${stato.versione_nuova?'pronta':'disponibile'} la ${nuova}`:''));
+ $('versione').classList.toggle('nuova',!!nuova);$('versione').hidden=false;
  for(const b of $('preferenza').children)b.setAttribute('aria-pressed',b.value===config.preferenza);
  for(const c of CASELLE){
   const l=c.leggi(),oltre=l.oltre||(l.v!=null&&l.limite>0&&(l.sotto?l.v<l.limite:l.v>=l.limite));
@@ -452,6 +467,7 @@ $('ferma').title='Ferma il compito e passa a Solo cloud';
 $('token').onclick=()=>token&&apriToken();
 $('chat').onclick=()=>stato&&apriChat();
 $('crea').onclick=()=>stato&&apriCrea();
+$('versione').onclick=()=>stato&&apriVersione();
 $('compiti').onclick=()=>stato&&apriCompiti();
 $('chiudi').onclick=()=>$('popup').close();
 $('popup').onclick=e=>{if(e.target===$('popup')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}};

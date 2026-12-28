@@ -35,6 +35,28 @@ fn cerca(programma: &Path, questa: &str) -> Option<String> {
         .max_by_key(|v| numeri(v))
 }
 
+/// La versione pubblicata, dalla copia del marketplace che Claude Code tiene sul PC e aggiorna
+/// da solo. Il Guardiano non si collega a internet: può essere indietro di qualche ora.
+pub fn pubblicata() -> Option<String> {
+    dal_marketplace(&std::env::current_exe().ok()?)
+}
+
+/// Da `plugins/cache/<marketplace>/<plugin>/<versione>/server/guardiano.exe`.
+fn dal_marketplace(programma: &Path) -> Option<String> {
+    let plugin = programma.ancestors().nth(3)?;
+    let marketplace = plugin.parent()?;
+    let plugins = marketplace.ancestors().nth(2)?;
+    let file = plugins
+        .join("marketplaces")
+        .join(marketplace.file_name()?)
+        .join("plugins")
+        .join(plugin.file_name()?)
+        .join(".claude-plugin")
+        .join("plugin.json");
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
+    v["version"].as_str().filter(|v| numeri(v).is_some()).map(String::from)
+}
+
 #[cfg(test)]
 mod prove {
     use super::*;
@@ -46,6 +68,20 @@ mod prove {
         assert!(!piu_vecchia("0.4.0", "0.4.0"));
         assert!(!piu_vecchia("1.0.0", "0.4.0"));
         assert!(!piu_vecchia("0.4.0", "sconosciuta"));
+    }
+
+    #[test]
+    fn versione_dal_marketplace() {
+        let d = std::env::temp_dir().join(format!("guardiano-pubblicata-{}", std::process::id()));
+        let exe = d.join("cache").join("mio").join("team").join("0.4.0").join("server").join("g.exe");
+        assert_eq!(dal_marketplace(&exe), None);
+        let m = d.join("marketplaces").join("mio").join("plugins").join("team").join(".claude-plugin");
+        std::fs::create_dir_all(&m).unwrap();
+        std::fs::write(m.join("plugin.json"), r#"{"version": "0.5.0"}"#).unwrap();
+        assert_eq!(dal_marketplace(&exe).as_deref(), Some("0.5.0"));
+        std::fs::write(m.join("plugin.json"), r#"{"version": "<b>"}"#).unwrap();
+        assert_eq!(dal_marketplace(&exe), None);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

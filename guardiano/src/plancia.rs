@@ -246,6 +246,7 @@ pub fn stato() -> Result<Value, String> {
         "decisione": d, "hardware": l, "limiti": lim, "modello": modello,
         "scrive": c.per_scrivere(), "legge": c.per_leggere(),
         "versione": versione::QUESTA, "versione_nuova": versione::piu_nuova_installata(),
+        "versione_pubblicata": versione::pubblicata(),
         "registro": registro::ultimi(12), "ora": limiti::adesso(), "firewall": firewall::ultimo(),
         "azioni": azioni, "diretto": diretto::stato(), "collegamento": collegamento::presente(), "windows": cfg!(windows),
         "coda": coda::stato(), "taratura": taratura::stato(&c, in_uso), "token_s": modello::velocita_attuale().filter(|_| in_uso),
