@@ -1,6 +1,6 @@
 # Team AI
 
-Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.2.0.
+Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.3.0.
 
 ## Che cosa funziona dove
 
@@ -8,7 +8,7 @@ Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppator
 |---|---|---|---|
 | Claude Code sul PC | Sì | Sì | Sì, se è acceso |
 | Cowork sul PC | Sì | Sì | Sì, se la sessione gira sul PC |
-| Thread dei progetti in cloud | Sì | Sì | No, passa a Sonnet |
+| Thread dei progetti in cloud | Sì | Sì | Solo se il PC è acceso e collegato al progetto, per immagini e gruppi di compiti. Altrimenti passa a Claude |
 | Chat | Sì | No, Claude svolge i ruoli da solo | No |
 
 ## Il Guardiano
@@ -24,11 +24,20 @@ Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppator
 
 I limiti valgono per il modello locale, non per Claude, che ha i propri permessi.
 
-## Modello principale e modello leggero
+## I modelli disponibili
 
-Nella plancia apri **Qwen** e indica il percorso di `llama-server.exe` e del modello principale. Da quel momento il Guardiano avvia il modello al primo compito, gli applica un tetto di RAM (4 GB se non lo cambi, uno per ogni modello) e lo spegne dopo 10 minuti senza lavoro o quando chiudi l'ultima sessione di Claude.
+Il Guardiano non contiene e non scarica modelli: lavora con quelli che hai già sul PC. L'elenco è nella casella **Modelli** della plancia, dove puoi aggiungerli, cambiarne i limiti e toglierli. Toglierne uno non cancella i suoi file. Se indichi una cartella, il Guardiano cerca i modelli che contiene e propone il tipo di ognuno.
 
-Puoi indicare anche un modello leggero, che occupa meno memoria video. Il Guardiano lo usa mentre giochi o lavori con programmi grafici, e torna al principale dopo 3 minuti. Riconosce questi casi da:
+| Tipo | Programma da indicare | Che cosa compare |
+|---|---|---|
+| Testo | `llama-server` di llama.cpp | Il pulsante **Chat** e i compiti di testo affidati da Claude |
+| Immagini | `sd-cli` di stable-diffusion.cpp | Il pulsante **Crea immagine** e le immagini chieste da Claude |
+
+Ne gira uno alla volta. Il Guardiano lo avvia quando serve, gli applica il suo tetto di RAM (4 GB se non lo cambi) e lo spegne dopo 10 minuti senza lavoro, o quando chiudi l'ultima sessione di Claude e la plancia. I due programmi si indicano in **Modelli**, sotto **Altre opzioni**.
+
+Se arrivi dalla 0.2.0, i modelli già configurati entrano da soli nell'elenco. Alla prima modifica la vecchia configurazione resta in `.guardiano/config-prima-dell-elenco.json`.
+
+Tra i modelli di testo scegli il principale e, se vuoi, uno leggero che occupa meno memoria video. Il Guardiano lo usa mentre giochi o lavori con programmi grafici, e torna al principale dopo 3 minuti. Riconosce questi casi da:
 
 - un programma a schermo intero che usa la scheda video;
 - il carico della scheda video dovuto ad altri programmi;
@@ -38,7 +47,7 @@ Il modello cambia solo tra un compito e l'altro. Se il principale è fermo in me
 
 Se non indichi i percorsi, il Guardiano usa il server già in ascolto su `127.0.0.1:8091` e non lo avvia né lo ferma. Lo stesso vale per un server che hai acceso tu. Il tetto di RAM vale solo per i modelli avviati dal Guardiano.
 
-La casella **Qwen** mostra i token al secondo durante il lavoro e, a riposo, quelli dell'ultimo compito. Se il nome del file lo dichiara, segnala anche che il modello è uncensored. È solo un'etichetta: non cambia i compiti che riceve.
+La casella **Modelli** mostra i token al secondo durante il lavoro e, a riposo, quelli dell'ultimo compito. Se il nome del file lo dichiara, segnala anche che un modello è uncensored. È solo un'etichetta: non cambia i compiti che riceve.
 
 ## La coda
 
@@ -48,33 +57,33 @@ In alto a destra la plancia mostra quanti compiti sono in coda. Con un clic vedi
 
 ## Uso diretto, senza Claude
 
-In alto nella plancia ci sono due pulsanti:
+In alto nella plancia compaiono i pulsanti per i modelli che hai:
 
-- **Chatta con Qwen:** scegli il modello e scrivi. La conversazione resta solo nella pagina e sparisce quando la chiudi.
+- **Chat:** scegli il modello e scrivi. La conversazione resta solo nella pagina e sparisce quando la chiudi.
 - **Crea immagine:** scrivi la descrizione e scegli il formato. L'immagine appare nella pagina e resta in `.guardiano/immagini`, nella tua cartella utente.
 
-Valgono gli stessi limiti dei compiti di Claude. Se il modello è occupato aspetti la fine del compito in corso, poi passi davanti alla coda. Con **Sempre cloud** Qwen resta spento anche per te. Il diario registra solo ora, durata ed esito.
+Valgono gli stessi limiti dei compiti di Claude. Se il modello è occupato aspetti la fine del compito in corso, poi passi davanti alla coda. Con **Sempre cloud** i modelli locali restano spenti anche per te. Il diario registra solo ora, durata ed esito.
 
-Per aprire il Guardiano senza Claude, premi **Aggiungi** alla voce **Guardiano nel menu Start**, nella casella **Qwen**. Se nessuna sessione di Claude è aperta, Qwen si spegne quando chiudi la pagina.
+Per aprire il Guardiano senza Claude, premi **Aggiungi** alla voce **Guardiano nel menu Start**, nella casella **Modelli**, sotto **Altre opzioni**. Se nessuna sessione di Claude è aperta, il modello si spegne quando chiudi la pagina.
 
 ## Immagini
 
-Servono `sd-cli` di [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/releases) e tre file: modello, text encoder e vae. I percorsi si indicano nella casella **Qwen**, alla voce **Immagini**. Provato con FLUX 3 klein: controlla la sua licenza prima di un uso commerciale.
+Serve `sd-cli` di [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/releases). Se il modello è diviso in più file, nella sua scheda indica anche text encoder e vae. Provato con FLUX 3 klein: controlla la licenza di ogni modello prima di un uso commerciale.
 
-Per ogni immagine il Guardiano spegne Qwen, crea il file `.png` in una cartella consentita e libera la memoria video. Qwen riparte al compito successivo. Con un gioco aperto le immagini aspettano, anche se i testi passano al modello leggero. La descrizione non viene salvata dentro l'immagine.
+Per ogni immagine il Guardiano spegne il modello di testo, crea il file `.png` in una cartella consentita e libera la memoria video. Il modello di testo riparte al compito successivo. Con un gioco aperto le immagini aspettano, anche se i testi passano al modello leggero. La descrizione non viene salvata dentro l'immagine.
 
 ## Token usati
 
-In alto la plancia mostra i token scritti oggi da Claude e da Qwen. Con un clic si aprono i conteggi di oggi, degli ultimi 7 giorni e totali, divisi tra letti, presi dalla cache e scritti.
+In alto la plancia mostra i token scritti oggi da Claude e dai modelli locali. Con un clic si aprono i conteggi di oggi, degli ultimi 7 giorni e totali, divisi tra letti, presi dalla cache e scritti.
 
 - **Claude:** il Guardiano legge i registri che Claude Code salva sul PC in `~/.claude/projects`, subagenti compresi. Ne estrae solo identificativo, data e consumo di ogni risposta, e non salva il testo delle conversazioni. Il formato dei registri non è documentato e potrebbe cambiare. Restano fuori le chat sul web, i thread in cloud e gli altri computer.
-- **Qwen:** conta i compiti affidati da Claude, non la prova dei limiti. Se un compito viene fermato a metà conta solo i token scritti.
+- **Modelli locali:** contano i compiti affidati da Claude e la chat della plancia, non la prova dei limiti. Se un compito viene fermato a metà conta solo i token scritti.
 
-Claude Code cancella i registri vecchi, ma quelli già contati restano nel totale. I token di Qwen non sono token di Claude risparmiati: i due modelli contano e lavorano in modo diverso.
+Claude Code cancella i registri vecchi, ma quelli già contati restano nel totale. I token locali non sono token di Claude risparmiati: i modelli contano e lavorano in modo diverso.
 
 ## Trovare i limiti di un modello
 
-In **RAM libera** scegli quale modello provare. La prova parte solo da lì, o con `guardiano.exe taratura normale`, e dura alcuni minuti:
+In **RAM libera** scegli quale modello provare. La prova parte solo da lì, o con `guardiano.exe taratura` seguito dal nome del modello, e dura alcuni minuti:
 
 1. abbassa il tetto di RAM da 10 a 2 GB e si ferma quando il modello rallenta di oltre il 5% o legge più di 500 MB dall'SSD ogni 1000 token;
 2. con il tetto trovato prova contesti da 16384 e 32768 token, finché la memoria video basta e la lettura del testo resta sotto il silenzio massimo.
@@ -88,19 +97,19 @@ La casella **Team** della plancia permette di fissare il modello di ogni ruolo. 
 | Ruolo | Che cosa fa la scelta |
 | --- | --- |
 | Sviluppatori e revisore | Viene applicata a ogni avvio dell'agente, anche se il Regista ne chiede un altro. |
-| Modello locale | Può restare sempre sul leggero. |
+| Modello locale per i testi | Con Automatico il Regista può scegliere tra quelli dell'elenco. Se ne fissi uno vale quello, tranne mentre giochi. |
 | Regista | È un promemoria: usa il modello della sessione, che si cambia con `/model`. |
 | Immagini | Vanno sempre al modello locale, se è installato: Claude non le genera. |
 
-## Togliere internet al programma di Qwen
+## Togliere internet al programma dei modelli di testo
 
 Il Guardiano può aggiungere al firewall di Windows una regola che blocca `llama-server.exe`, in entrata e in uscita. Il collegamento con Claude resta attivo, perché avviene dentro il PC.
 
-Nella plancia apri **Accessi di Qwen** e scegli Aggiungi. Windows chiede la conferma di amministratore ogni volta che aggiungi o togli la regola. Se il programma cambia cartella, la plancia segnala che la regola va aggiornata. Dal terminale puoi usare `guardiano.exe firewall`, `firewall aggiungi` e `firewall togli`.
+Nella plancia apri **Accessi dei modelli** e scegli Aggiungi. Windows chiede la conferma di amministratore ogni volta che aggiungi o togli la regola. Se il programma cambia cartella, la plancia segnala che la regola va aggiornata. Dal terminale puoi usare `guardiano.exe firewall`, `firewall aggiungi` e `firewall togli`.
 
 ## Icona e plancia
 
-Quando Claude usa il plugin compare uno scudo vicino all'orologio, che cambia segno e colore: spunta verde per tutto bene, casa blu se preferisce il locale, nuvola arancione se preferisce il cloud, pausa grigia se aspetta, punto esclamativo rosso se Qwen è stato fermato da poco. Sparisce quando chiudi l'ultima sessione. Windows può metterlo tra le icone nascoste: trascinalo fuori per vederlo sempre.
+Quando Claude usa il plugin compare un cavaliere dietro uno scudo vicino all'orologio. Lo scudo cambia segno e colore: spunta verde per tutto bene, casa blu se preferisce il locale, nuvola arancione se preferisce il cloud, pausa grigia se aspetta, punto esclamativo rosso se un modello locale è stato fermato da poco. Sparisce quando chiudi l'ultima sessione. Windows può metterlo tra le icone nascoste: trascinalo fuori per vederlo sempre.
 
 Fai clic sullo scudo per aprire la plancia, una pagina nel browser con lo stato attuale e tutti i parametri. Puoi anche chiedere a Claude "apri la plancia" o fare doppio clic su `guardiano.exe`. È raggiungibile solo dal tuo PC e solo con la chiave contenuta nel link, che cambia a ogni avvio. Quando chiudi la pagina si spegne e libera la memoria: resta solo lo scudo.
 

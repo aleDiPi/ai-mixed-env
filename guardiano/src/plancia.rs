@@ -12,6 +12,7 @@ use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, Server};
 
 const PAGINA: &str = include_str!("plancia.html");
+const CAVALIERE: &str = include_str!("../icone/cavaliere.svg");
 /// La pagina chiede lo stato ogni 3 secondi, o una volta al minuto se è nascosta.
 /// Se tace più a lungo è stata chiusa e il programma libera la memoria.
 const SILENZIO: Duration = Duration::from_secs(150);
@@ -105,7 +106,7 @@ fn gestisci(mut r: Request, porta: u16) {
     let (codice, tipo, testo) = if testata(&r, "Host").as_deref() != Some(&host) {
         (403, "text/plain", b"Indirizzo non consentito".to_vec())
     } else if r.method() == &Method::Get && via == "/" {
-        (200, "text/html", PAGINA.into())
+        (200, "text/html", PAGINA.replacen("<!--cavaliere-->", CAVALIERE, 1).into_bytes())
     } else if testata(&r, "X-Guardiano").as_deref() != Some(chiave()) {
         (403, "text/plain", "Chiave non valida: riapri la plancia".into())
     } else {

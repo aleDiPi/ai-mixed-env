@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Guardiano</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1.5 28.5 6v9.5c0 7.6-5.2 12.6-12.5 15-7.3-2.4-12.5-7.4-12.5-15V6Z' fill='%234cc383'/%3E%3Cpath d='M9.5 16.5l4.6 4.6 8.6-9.6' fill='none' stroke='%23101412' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M15 6C14 1 21-1 26 2c3 2 4 5 3 9-2-3-6-4-9-3Z' fill='%23e5483c' stroke='%23101412' stroke-width='1.500'/%3E%3Cpath d='M1 25v-5c0-4 3-6 7-6h16c4 0 7 2 7 6v5Z' fill='%238d9a93' stroke='%23101412' stroke-width='1.500'/%3E%3Cpath d='M7 16V10c0-4 4-6.500 9-6.500s9 2.500 9 6.500v6Z' fill='%23e9efeb' stroke='%23101412' stroke-width='1.800'/%3E%3Cpath d='M9 10h14M16 8v7' stroke='%23101412' stroke-width='2.2'/%3E%3Cpath d='M5 14h22v7c0 5-4 8.500-11 10.500C9 29.500 5 26 5 21Z' fill='%234cc383' stroke='%23101412' stroke-width='1.800' stroke-linejoin='round'/%3E%3Cg transform='translate(16 21.500) scale(.95)'%3E%3Cpath d='M-5.4 .4l3.7 3.7 7-7.8' fill='none' stroke='%23101412' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 :root{color-scheme:dark;--fondo:#121614;--riquadro:#1c221f;--sopra:#262e2a;--campo:#111513;--testo:#e8ede9;--tenue:#9eaaa2;--linea:#3a453f;--verde:#62c892;--ambra:#ebaa4d;--rosso:#f4897f;--blu:#8fb8f7}
 *{box-sizing:border-box}
 body{margin:0;background:var(--fondo);color:var(--testo);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
 main{max-width:1120px;margin:0 auto;padding:20px}
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}
+header>svg{width:40px;height:40px;margin-right:-4px}
 h1{font-size:1rem;font-weight:600;margin:0}
 header .comandi:last-child{margin-left:auto}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -42,7 +43,7 @@ dialog.largo{width:min(800px,calc(100vw - 24px))}
 .modello{margin-top:8px;padding:8px 8px 8px 12px;flex-wrap:wrap}
 .modello>span:first-child{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 .modello b{display:block;font-weight:600}
-.modello select{flex:0 0 auto}
+.modello select{flex:0 0 auto;width:112px}
 .modello+button{margin-top:10px}
 .creata{display:block;max-width:100%;max-height:50vh;margin:14px auto 0;border-radius:6px}
 .scelta{display:flex;border:1px solid var(--linea);border-radius:6px;overflow:hidden}
@@ -98,7 +99,7 @@ th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--linea
 </head>
 <body>
 <main>
-<header><h1>Guardiano</h1><div class="comandi"><button type="button" class="usa" id="chat" hidden>Chat</button><button type="button" class="usa" id="crea" hidden>Crea immagine</button></div><div class="comandi"><button type="button" id="token">Token usati</button><button type="button" id="compiti">Ultimi compiti</button></div></header>
+<header><!--cavaliere--><h1>Guardiano</h1><div class="comandi"><button type="button" class="usa" id="chat" hidden>Chat</button><button type="button" class="usa" id="crea" hidden>Crea immagine</button></div><div class="comandi"><button type="button" id="token">Token usati</button><button type="button" id="compiti">Ultimi compiti</button></div></header>
 <section class="esito" id="esito">
 <div aria-live="polite"><strong>Lettura in corso</strong><p></p></div>
 <div class="comandi"><button type="button" id="ferma" hidden>Ferma i modelli locali</button><div class="scelta" role="group" aria-label="Chi preferire" id="preferenza"></div></div>

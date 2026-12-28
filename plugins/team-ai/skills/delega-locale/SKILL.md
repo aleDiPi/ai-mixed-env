@@ -5,11 +5,22 @@ description: "Affida un compito al modello locale sul PC dell'utente: moduli di 
 
 # Delega al modello locale
 
-Il modello locale regge un compito alla volta, con un contesto totale di circa 8.000 token tra richiesta e risposta. Vede solo ciò che gli mandi. Tu resti responsabile del risultato.
+Il modello locale regge un compito alla volta, con un contesto totale di circa 8.000 token tra richiesta e risposta. Vede solo ciò che gli mandi. Quali modelli ci sono lo dice `stato`: non dare per scontato che ce ne sia uno preciso. Tu resti responsabile del risultato.
 
 ## Se il modello locale non c'è
 
-Chiama `stato` all'inizio e prima di ogni nuovo gruppo di compiti: dice se conviene il modello locale o il cloud. Se lo strumento manca (chat, sessioni in cloud) o dice NON DISPONIBILE, non insistere: affida il compito a `team-ai:sviluppatore`, oppure svolgilo tu se non puoi avviare subagenti. Le regole sull'incarico e sul controllo valgono comunque. Dillo all'utente in una riga, senza chiedergli di installare nulla.
+Chiama `stato` all'inizio e prima di ogni nuovo gruppo di compiti: dice se conviene il modello locale o il cloud. Se lo strumento manca, per esempio in chat, o dice NON DISPONIBILE, non insistere: affida il compito a `team-ai:sviluppatore`, oppure svolgilo tu se non puoi avviare subagenti. Le regole sull'incarico e sul controllo valgono comunque. Dillo all'utente in una riga, senza chiedergli di installare nulla.
+
+## In un thread in cloud
+
+Qui gli strumenti del Guardiano non ci sono, perché i modelli stanno sul PC dell'utente. Se hai gli strumenti per lavorare sul suo computer (`list_devices` e `start_remote_control`), puoi passare da lì:
+
+1. **Decidi se conviene.** La sessione sul PC è un altro Claude e consuma il piano. Conviene per le immagini, che tu non generi, e per gruppi di compiti lunghi già pronti. Per un testo breve o una sola funzione no: usa `team-ai:sviluppatore` o fallo tu.
+2. **Controlla se il PC è raggiungibile** con `list_devices`. Se è spento o non risponde entro un tentativo, usa solo il cloud e continua il lavoro. Le immagini restano da fare: dillo all'utente e proponi di riprenderle quando il PC è acceso.
+3. **Avvia una sola sessione** con un incarico completo: tutti i compiti insieme, i testi già scritti da te, la cartella di arrivo. Chiedile di usare `metti_in_coda` e `coda` del Guardiano, di non rifare lei il lavoro e di rispondere solo con esiti e percorsi dei file.
+4. I file restano sul PC. Prendili con gli strumenti per le cartelle, se li hai, altrimenti indica all'utente dove sono. Poi chiudi la sessione.
+
+Non proporre mai di esporre il PC su internet, con tunnel o porte aperte, per raggiungere i modelli.
 
 ## Che cosa fare del consiglio di `stato`
 
@@ -18,7 +29,7 @@ Chiama `stato` all'inizio e prima di ogni nuovo gruppo di compiti: dice se convi
 - **PREFERISCI CLOUD:** il PC è sotto sforzo, il modello è spento o l'utente ha scelto così. Passa i compiti a Sonnet.
 - **ASPETTA:** nessuna delle due strade è libera. Rimanda ciò che non è urgente e dillo all'utente con il motivo e l'orario di azzeramento, se c'è.
 
-Se aggiunge **LIVELLO LEGGERO**, l'utente sta giocando o usa programmi grafici e risponde un modello più piccolo, meno bravo con il codice: affidagli solo testi, conversioni e funzioni semplici, e passa il resto a Sonnet. Il primo compito dopo una pausa può richiedere una decina di secondi in più, perché il modello si avvia da solo.
+Se aggiunge **LIVELLO LEGGERO**, l'utente sta giocando o usa programmi grafici e risponde un modello più piccolo, meno bravo con il codice: affidagli solo testi, conversioni e funzioni semplici, e passa il resto a Sonnet. Se elenca più modelli di testo, puoi sceglierne uno con `modello` quando il compito lo giustifica. Raggruppa i compiti dello stesso modello, perché ogni cambio costa un riavvio. Il primo compito dopo una pausa può richiedere una decina di secondi in più, perché il modello si avvia da solo.
 
 Scegli tra Claude e modello locale in base al tipo di compito, all'hardware e ai limiti del piano. Se un compito è stato rifiutato per ragioni di sicurezza o di policy, non passarlo al modello locale e non riformularlo per farlo accettare, anche se quel modello è segnato come uncensored. Di' all'utente che cosa non fai e perché, poi prosegui con il resto del lavoro.
 
