@@ -3,7 +3,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limiti::{self, Finestra, Limiti};
-use crate::{aggiornamenti, coda, collegamento, consigli, conteggio, decisione, diretto, elenco, firewall, hardware, icona, immagini, modello, motore, registro, taratura, uso, versione};
+use crate::{aggiornamenti, coda, collegamento, consigli, conteggio, decisione, diretto, elenco, firewall, hardware, icona, immagini, modello, motore, registro, storia, taratura, uso, versione};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -108,6 +108,8 @@ fn gestisci(mut r: Request, porta: u16) {
         let _ = r.as_reader().take(1_000_000).read_to_string(&mut corpo);
         let esito = if via == "/api/immagine" && r.method() == &Method::Get {
             diretto::ultima().map(|b| (200, "image/png", b))
+        } else if let Some(n) = via.strip_prefix("/api/storia/") {
+            storia::immagine(n).map(|b| (200, "image/png", b))
         } else {
             api(r.method(), &via, &corpo).map(|v| (200, "application/json", v.to_string().into_bytes()))
         };
@@ -192,6 +194,9 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
         (Method::Post, "/api/traduci") => diretto::traduci(leggi()?),
         (Method::Post, "/api/chat") => diretto::chat(leggi()?),
         (Method::Post, "/api/immagine") => diretto::immagine(leggi()?),
+        (Method::Get, "/api/storia") => Ok(storia::stato()),
+        (Method::Post, "/api/storia") => storia::crea(leggi()?),
+        (Method::Post, "/api/prosegui") => storia::prosegui(),
         (Method::Post, "/api/cerca") => elenco::cerca(leggi()?["percorso"].as_str().unwrap_or("")),
         (Method::Post, "/api/ferma") => {
             diretto::ferma();

@@ -7,7 +7,7 @@ fn main() {
     let dopo = |n: &str| a.iter().position(|x| x == n).map(|i| a[i + 1].clone()).unwrap_or_default();
     let testo = std::fs::read_to_string(dopo("--prompt-file")).unwrap();
     println!("[I] loading");
-    if testo.contains("rotta") {
+    if testo.contains("rotta") || testo.contains("NORIF") && !dopo("--ref-image").is_empty() {
         eprintln!("[E] errore: descrizione rotta");
         std::process::exit(1);
     }

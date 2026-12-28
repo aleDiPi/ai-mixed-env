@@ -197,6 +197,18 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  // Sopra la misura normale il calcolo va diviso in parti.
  await q('/api/immagine',{descrizione:'grande',larghezza:2048,altezza:1152});d1=await esito();assert.equal(d1.errore,null);assert.match(await q('/api/immagine'),/^grande 2048x1152 seme \d+ a pezzi$/);
  assert.ok(!fs.readdirSync(G).some(x=>/^immagine/.test(x)));
+ // Una storia: una sceneggiatura, poi una scena alla volta che guarda la precedente. Fermata, riprende da dove era.
+ const storia=()=>q('/api/storia'),pronte=async()=>(await storia()).storia.scene.filter(x=>x.pronta).length;
+ assert.equal((await storia()).storia,null);await assert.rejects(q('/api/prosegui',{}),/Nessuna storia/);
+ for(const [x,errore] of [[{testo:' ',immagini:4},/Scrivi/],[{testo:'x',immagini:2},/da 3 a 20/],[{testo:'x'.repeat(6001),immagini:4},/troppo lungo/]])await assert.rejects(q('/api/storia',x),errore);
+ await q('/api/storia',{testo:'PRIVATO Ada va al mare',immagini:4});for(let k=0;k<200&&!((await storia()).storia&&await pronte()>=2);k++)await new Promise(z=>setTimeout(z,100));
+ d1=await q('/api/diretto');assert.equal(d1.storia,true);assert.equal(d1.testo,'');assert.match(d1.nota,/immagine [234] di 4/);await q("/api/ferma",{});d1=await esito();assert.match(d1.errore,/annullat|fermato/i);const fatte=await pronte();assert.ok(fatte>=2&&fatte<4);
+ await q('/api/prosegui',{});d1=await esito();assert.equal(d1.errore,null);let st=(await storia()).storia;assert.deepEqual([st.titolo,st.solo_testo,st.scene.length,st.scene[3]],['Prova',false,4,{testo:'PRIVATO 4',secondi:4,pronta:true,cancellata:false}]);
+ assert.match(await q('/api/storia/1'),/^scena 1\n[^\[]*Ada: cappotto rosso[^\[]*1024x688 seme \d+$/);assert.match(await q('/api/storia/2'),/^scena 2\n[^\[]*reference image[^]*\[prima: scena 1\n/);
+ await assert.rejects(q('/api/storia/5'),/non disponibile/);await assert.rejects(q('/api/prosegui',{}),/già completa/);assert.ok((await storia()).secondi_immagine>0);
+ // Un modello che non accetta riferimenti racconta lo stesso, con le sole descrizioni.
+ await q('/api/storia',{testo:'NORIF',immagini:3});d1=await esito();assert.equal(d1.errore,null);st=(await storia()).storia;assert.ok(st.solo_testo&&st.scene.every(x=>x.pronta));assert.ok(!(await q('/api/storia/3')).includes('[prima'));
+ for(const x of fs.readdirSync(G).filter(x=>fs.statSync(path.join(G,x)).isFile()))assert.ok(!/^immagine/.test(x)&&!fs.readFileSync(path.join(G,x),'utf8').includes('PRIVATO'),x);
  // Mentre si scrive si carica il modello leggero, ma un'immagine lo interrompe. Poi traduce il modello già acceso.
  assert.ok(!pid());await q('/api/scalda',{});await q('/api/immagine',{descrizione:'x',larghezza:256,altezza:256});d1=await esito();assert.equal(d1.errore,null);assert.ok(!pid());
  await q('/api/scalda',{});for(let k=0;k<100&&!pid();k++)await new Promise(z=>setTimeout(z,100));const caldo=pid();assert.ok(vivo(caldo));

@@ -1,6 +1,6 @@
 [package]
 name = "guardiano"
-version = "0.5.8"
+version = "0.6.0"
 edition = "2024"
 description = "Collega Claude a un modello locale, controlla loop, hardware e limiti del piano"
 license = "MIT"
@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 getrandom = "0.3"
+miniz_oxide = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }

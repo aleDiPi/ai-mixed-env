@@ -39,6 +39,22 @@ pub fn ultimi(n: usize) -> Vec<Value> {
     t.lines().rev().take(n).filter_map(|l| serde_json::from_str(l).ok()).collect()
 }
 
+/// Quanto dura di solito un'immagine di questa misura: la mediana delle ultime.
+pub fn durata_immagine(misura: &str) -> Option<f64> {
+    mediana(&fs::read_to_string(file()).unwrap_or_default(), misura)
+}
+
+fn mediana(diario: &str, misura: &str) -> Option<f64> {
+    let righe = diario.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok());
+    let mut v: Vec<f64> = righe
+        .filter(|r| r["strumento"] == "immagine" && r["esito"] == "riuscito" && r["misura"] == misura)
+        .filter_map(|r| r["secondi"].as_f64())
+        .take(15)
+        .collect();
+    v.sort_by(f64::total_cmp);
+    v.get(v.len() / 2).copied()
+}
+
 /// Quante immagini riuscite e in quanti secondi, dall'inizio di ogni periodo.
 pub fn immagini(oggi: u64, settimana: u64) -> Value {
     let f = file();
@@ -64,6 +80,14 @@ fn somma(diario: &str, oggi: u64, settimana: u64) -> Value {
 #[cfg(test)]
 mod prove {
     use super::*;
+
+    #[test]
+    fn durata_tipica() {
+        let riga = |secondi: f64, misura: &str| json!({"strumento": "immagine", "esito": "riuscito", "secondi": secondi, "misura": misura}).to_string() + "\n";
+        let t = [riga(60.0, "a"), riga(9.0, "b"), riga(300.0, "a"), riga(62.0, "a")].concat();
+        assert_eq!(mediana(&t, "a"), Some(62.0));
+        assert_eq!(mediana(&t, "c"), None);
+    }
 
     #[test]
     fn conta_le_immagini_riuscite() {
