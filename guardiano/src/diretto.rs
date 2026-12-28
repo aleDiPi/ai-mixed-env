@@ -1,14 +1,12 @@
 //! Uso diretto dalla plancia, senza Claude: chat e creazione di immagini.
-//! Stessi limiti e stesso turno dei compiti di Claude. La chat vive solo in memoria.
+//! Stessi limiti e stesso turno dei compiti di Claude. Chat e immagini vivono solo in memoria.
 use crate::config::{self, Config, Preferenza};
 use crate::decisione::{self, Decisione};
 use crate::elenco::{Modello, Tipo};
 use crate::modello::{self, Turno};
-use crate::{conteggio, hardware, immagini, limiti, motore, percorsi, registro, uso};
+use crate::{conteggio, hardware, immagini, limiti, motore, registro, uso};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::fs;
-use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -24,8 +22,6 @@ struct Lavoro {
     /// Il nome del modello che ha risposto davvero.
     modello: String,
     errore: Option<String>,
-    /// Il nome dell'ultima immagine creata.
-    file: Option<String>,
 }
 
 static LAVORO: Mutex<Lavoro> = Mutex::new(Lavoro {
@@ -36,8 +32,9 @@ static LAVORO: Mutex<Lavoro> = Mutex::new(Lavoro {
     testo: String::new(),
     modello: String::new(),
     errore: None,
-    file: None,
 });
+/// L'ultima immagine creata: la salva l'utente dalla pagina, se la vuole.
+static CREATA: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 static FERMA: AtomicBool = AtomicBool::new(false);
 
 fn col_lavoro<T>(f: impl FnOnce(&mut Lavoro) -> T) -> T {
@@ -80,17 +77,15 @@ struct Immagine {
     altezza: u32,
     #[serde(default)]
     modello: String,
-}
-
-/// Le immagini chieste da qui non appartengono a un progetto.
-pub fn cartella_immagini() -> PathBuf {
-    config::cartella().join("immagini")
+    /// Parte dall'ultima immagine creata.
+    #[serde(default)]
+    modifica: bool,
 }
 
 /// L'ultima immagine creata da questa pagina.
 pub fn ultima() -> Result<Vec<u8>, String> {
-    let nome = col_lavoro(|l| l.file.clone()).ok_or("Nessuna immagine.")?;
-    fs::read(cartella_immagini().join(nome)).map_err(|e| format!("Immagine non leggibile: {e}"))
+    let dati = CREATA.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if dati.is_empty() { Err("Nessuna immagine.".into()) } else { Ok(dati) }
 }
 
 pub fn ferma() {
@@ -114,7 +109,7 @@ fn comincia(immagine: bool, f: impl FnOnce(&Config) -> Result<(), String> + Send
         if l.in_corso {
             return Err("Aspetta che finisca la richiesta in corso.".to_string());
         }
-        *l = Lavoro { numero: l.numero + 1, immagine, in_corso: true, file: l.file.take(), ..Lavoro::default() };
+        *l = Lavoro { numero: l.numero + 1, immagine, in_corso: true, ..Lavoro::default() };
         FERMA.store(false, Ordering::Relaxed);
         Ok(l.numero)
     })?;
@@ -242,26 +237,23 @@ pub fn immagine(v: Value) -> Result<Value, String> {
     if !a.modello.is_empty() {
         config::leggi()?.scegli(&a.modello, Tipo::Immagini)?;
     }
-    let d = cartella_immagini();
-    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    let nome = format!("immagine-{}.png", limiti::adesso());
     let r = immagini::Richiesta {
         compito: a.descrizione,
-        file: percorsi::mostra(&d.join(&nome)),
+        file: "immagine.png".into(), // Non si usa: resta in memoria.
         larghezza: a.larghezza,
         altezza: a.altezza,
         seme: None,
         sovrascrivi: false,
         modello: a.modello,
+        partenza: if a.modifica { ultima()? } else { Vec::new() },
     };
     r.verifica()?;
     comincia(true, move |c| {
         let _turno = turno()?;
         nota("Preparazione della scheda video.");
         immagini::pronto(c).map_err(|e| format!("Ora non si può: {e}."))?;
-        let c = Config { cartelle_scrittura: vec![percorsi::mostra(&d)], ..c.clone() };
-        immagini::genera(&c, &r, &FERMA)?;
-        col_lavoro(|l| l.file = Some(nome));
+        let dati = immagini::in_memoria(c, &r, &FERMA)?;
+        *CREATA.lock().unwrap_or_else(|e| e.into_inner()) = dati;
         Ok(())
     })
 }

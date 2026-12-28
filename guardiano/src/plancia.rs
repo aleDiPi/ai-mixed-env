@@ -65,14 +65,6 @@ fn apri_browser(url: &str) {
     let _ = Command::new(p).args(a).spawn();
 }
 
-fn apri_cartella(d: &std::path::Path) {
-    if std::env::var_os("GUARDIANO_SENZA_BROWSER").is_some() {
-        return;
-    }
-    let p = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    let _ = Command::new(p).arg(d).spawn();
-}
-
 pub fn avvia() -> Result<(), String> {
     let s = Server::http("127.0.0.1:0").map_err(|e| format!("Non riesco ad aprire la plancia: {e}"))?;
     let porta = s.server_addr().to_ip().ok_or("porta sconosciuta")?.port();
@@ -198,10 +190,6 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
         (Method::Post, "/api/cerca") => elenco::cerca(leggi()?["percorso"].as_str().unwrap_or("")),
         (Method::Post, "/api/ferma") => {
             diretto::ferma();
-            Ok(json!({"ok": true}))
-        }
-        (Method::Post, "/api/apri_immagini") => {
-            apri_cartella(&diretto::cartella_immagini());
             Ok(json!({"ok": true}))
         }
         (Method::Post, "/api/collegamento") => {

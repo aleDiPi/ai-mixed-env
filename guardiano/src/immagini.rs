@@ -6,7 +6,7 @@ use crate::{decisione, hardware, modello, motore, percorsi, registro};
 use serde::Deserialize;
 use std::fs;
 use std::io::Read;
-use std::path::Path;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +30,9 @@ pub struct Richiesta {
     /// Nome o file, se l'elenco ne ha più di uno.
     #[serde(default)]
     pub modello: String,
+    /// L'immagine da modificare. Vuota: si parte solo dalla descrizione.
+    #[serde(skip)]
+    pub partenza: Vec<u8>,
 }
 
 fn lato() -> u32 {
@@ -111,44 +114,24 @@ fn ascolta(mut da: impl Read + Send + 'static) -> std::thread::JoinHandle<String
     })
 }
 
-/// A turno già preso.
+/// A turno già preso. Salva l'immagine nel file richiesto.
 pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool) -> Result<String, String> {
     a.verifica()?;
-    let predefinito = c.per_immagini().ok_or("Nessun modello per le immagini installato.")?;
-    let modello = if a.modello.is_empty() { predefinito } else { c.scegli(&a.modello, Tipo::Immagini)? };
     let finale = percorsi::verifica(&a.file, &c.per_scrivere(), "la scrittura")?;
     if finale.exists() && !a.sovrascrivi {
         return Err(format!("Il file esiste già: {}", percorsi::mostra(&finale)));
     }
-    motore::spegni();
-    let inizio = Instant::now();
-    let casa = config::cartella();
-    let (richiesta, provvisoria) = (casa.join("immagine.txt"), casa.join("immagine.png"));
-    let _ = fs::remove_file(&provvisoria);
-    // Il testo passa da un file: virgolette e accenti arrivano intatti.
-    fs::write(&richiesta, &a.compito).map_err(|e| e.to_string())?;
-    let seme = a.seme.unwrap_or_else(|| {
-        let mut b = [0; 4];
-        let _ = getrandom::fill(&mut b);
-        u32::from_le_bytes(b)
-    }) & 0x7fff_ffff;
-    segna("caricamento del modello".into());
-    let esito = esegui(c, modello, a, seme, &richiesta, &provvisoria, annulla);
-    segna(String::new());
-    let _ = fs::remove_file(&richiesta);
-    let secondi = inizio.elapsed().as_secs_f64();
-    let salva = || {
+    let seme = seme(a);
+    let secondi = annotata(|| {
+        let dati = crea(c, a, seme, annulla)?;
         // Ricontrolla: durante la generazione le cartelle possono essere cambiate.
         let finale = percorsi::verifica(&a.file, &c.per_scrivere(), "la scrittura")?;
         if let Some(p) = finale.parent() {
             fs::create_dir_all(p).map_err(|e| e.to_string())?;
         }
-        fs::copy(&provvisoria, &finale).map_err(|e| format!("Non riesco a scrivere {}: {e}", percorsi::mostra(&finale)))
-    };
-    let r = esito.and_then(|()| salva());
-    let _ = fs::remove_file(&provvisoria);
-    registro::annota("immagine", if r.is_ok() { "riuscito" } else { "fermato" }, 0, secondi, None);
-    r?;
+        fs::write(&finale, dati).map_err(|e| format!("Non riesco a scrivere {}: {e}", percorsi::mostra(&finale)))
+    })?
+    .1;
     Ok(format!(
         "Salvata {}: {}x{}, seme {seme}, {secondi:.0} s. Guardala prima di usarla.",
         percorsi::mostra(&finale),
@@ -157,13 +140,76 @@ pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool) -> Result<String,
     ))
 }
 
+/// A turno già preso. L'immagine resta in memoria: chi la chiede decide se salvarla.
+pub fn in_memoria(c: &Config, a: &Richiesta, annulla: &AtomicBool) -> Result<Vec<u8>, String> {
+    a.verifica()?;
+    annotata(|| crea(c, a, seme(a), annulla)).map(|(dati, _)| dati)
+}
+
+/// Segna nel diario esito e durata, che restituisce in secondi.
+fn annotata<T>(f: impl FnOnce() -> Result<T, String>) -> Result<(T, f64), String> {
+    let inizio = Instant::now();
+    let r = f();
+    let secondi = inizio.elapsed().as_secs_f64();
+    registro::annota("immagine", if r.is_ok() { "riuscito" } else { "fermato" }, 0, secondi, None);
+    r.map(|t| (t, secondi))
+}
+
+fn seme(a: &Richiesta) -> u32 {
+    a.seme.unwrap_or_else(|| {
+        let mut b = [0; 4];
+        let _ = getrandom::fill(&mut b);
+        u32::from_le_bytes(b)
+    }) & 0x7fff_ffff
+}
+
+/// sd-cli legge e scrive solo file: quelli provvisori spariscono subito dopo.
+fn crea(c: &Config, a: &Richiesta, seme: u32, annulla: &AtomicBool) -> Result<Vec<u8>, String> {
+    let predefinito = c.per_immagini().ok_or("Nessun modello per le immagini installato.")?;
+    let modello = if a.modello.is_empty() { predefinito } else { c.scegli(&a.modello, Tipo::Immagini)? };
+    motore::spegni();
+    let casa = config::cartella();
+    let file = Provvisori { richiesta: casa.join("immagine.txt"), partenza: casa.join("immagine-prima.png"), uscita: casa.join("immagine.png") };
+    file.togli();
+    // Il testo passa da un file: virgolette e accenti arrivano intatti.
+    fs::write(&file.richiesta, &a.compito).map_err(|e| e.to_string())?;
+    if !a.partenza.is_empty() {
+        fs::write(&file.partenza, &a.partenza).map_err(|e| e.to_string())?;
+    }
+    segna("caricamento del modello".into());
+    let esito = esegui(c, modello, a, seme, &file, annulla);
+    segna(String::new());
+    esito?;
+    fs::read(&file.uscita).map_err(|e| format!("Immagine non leggibile: {e}"))
+}
+
+/// Spariscono comunque vada, anche se la generazione non riesce.
+struct Provvisori {
+    richiesta: PathBuf,
+    partenza: PathBuf,
+    uscita: PathBuf,
+}
+
+impl Provvisori {
+    fn togli(&self) {
+        for f in [&self.richiesta, &self.partenza, &self.uscita] {
+            let _ = fs::remove_file(f);
+        }
+    }
+}
+
+impl Drop for Provvisori {
+    fn drop(&mut self) {
+        self.togli();
+    }
+}
+
 fn esegui(
     c: &Config,
     m: &Modello,
     a: &Richiesta,
     seme: u32,
-    richiesta: &Path,
-    uscita: &Path,
+    file: &Provvisori,
     annulla: &AtomicBool,
 ) -> Result<(), String> {
     let mut comando = Command::new(&c.programma_immagini);
@@ -175,14 +221,20 @@ fn esegui(
             comando.args([opzione, file]);
         }
     }
+    if !a.partenza.is_empty() {
+        comando.arg("--ref-image").arg(&file.partenza);
+        if !m.visione.is_empty() {
+            comando.args(["--llm_vision", &m.visione]);
+        }
+    }
     if !m.sequenza.is_empty() {
         comando.args(["--sigmas", &m.sequenza]);
     }
     comando
         .arg("--prompt-file")
-        .arg(richiesta)
+        .arg(&file.richiesta)
         .arg("-o")
-        .arg(uscita)
+        .arg(&file.uscita)
         // La descrizione non finisce dentro il file dell'immagine.
         .args(["--disable-image-metadata", "--cfg-scale", &m.guida.to_string(), "--sampling-method", "euler"])
         .args(["--steps", &m.passi.to_string(), "-s", &seme.to_string()])
@@ -224,10 +276,15 @@ fn esegui(
         let _ = figlio.wait();
     }
     let testi: Vec<String> = [uscite.0, uscite.1].into_iter().flatten().filter_map(|u| u.join().ok()).collect();
-    if !esito? || !uscita.is_file() {
+    if !esito? || !file.uscita.is_file() {
         let testo = testi.join("\n");
         let righe: Vec<&str> = testo.split(['\r', '\n']).filter(|r| !r.trim().is_empty() && !r.contains("|=")).collect();
-        return Err(format!("Generazione non riuscita.\n{}", righe[righe.len().saturating_sub(5)..].join("\n")));
+        let aiuto = if a.partenza.is_empty() || !m.visione.is_empty() {
+            ""
+        } else {
+            " Forse questo modello non sa modificare le immagini, o gli serve il file Visione: si indica nella sua scheda."
+        };
+        return Err(format!("Generazione non riuscita.{aiuto}\n{}", righe[righe.len().saturating_sub(5)..].join("\n")));
     }
     Ok(())
 }
