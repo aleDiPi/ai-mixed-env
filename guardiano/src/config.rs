@@ -210,7 +210,7 @@ fn scelte_o_bozze(scelte: &[String], sottocartella: &str) -> Vec<String> {
 
 /// Il progetto aperto in Claude Code. Se non c'è, o se è la cartella utente,
 /// quella di Windows o un disco intero, si usa la cartella del Guardiano.
-fn progetto() -> PathBuf {
+pub fn progetto() -> PathBuf {
     let reale = |p: PathBuf| p.canonicalize().ok();
     let utente = env::home_dir().and_then(reale);
     let windows = env::var_os("SystemRoot").map(PathBuf::from).and_then(reale);

@@ -42,9 +42,19 @@ Una libreria o un microservizio più grandi si dividono in moduli. Progetta tu i
 
 - **`genera_su_file`** per il codice: salva il file e ti restituisce solo l'esito, così non devi riscriverlo.
 - **`rispondi`** per risposte brevi: riassunti, revisioni, conversioni.
-- In entrambi, passa i file da leggere con `file_contesto` invece di copiarne il testo.
+- **`metti_in_coda`** quando hai più compiti, o quando il modello è occupato e il compito può aspettare. Risponde subito e tu continui con il resto. Segui gli esiti con `coda`.
+- In tutti, passa i file da leggere con `file_contesto` invece di copiarne il testo.
 
 Legge e scrive solo nelle cartelle indicate da `stato`. Se l'utente non ne ha scelte, il Guardiano crea la sottocartella `bozze` nel progetto aperto, esclusa da git. Se un percorso viene rifiutato, usa una cartella consentita oppure chiedi all'utente. Non modificare tu i parametri del Guardiano per aggirare il blocco.
+
+## La coda
+
+In locale gira un solo compito alla volta, di testo o di immagini. L'ordine lo decidi tu con `priorita`: metti prima ciò che sblocca altro lavoro.
+
+- **Immagini:** vanno sempre al modello locale con `tipo: immagine`, perché tu non le generi. Passano avanti ai testi senza interrompere il compito in corso. Se il PC è sotto sforzo, l'utente ha scelto il cloud o manca il modello, restano in coda: dillo all'utente con il motivo. Icone, schemi e grafici in SVG o codice puoi farli tu.
+- **Testi e codice:** se `coda` dice che aspettano per il PC sotto sforzo o per la scelta dell'utente, toglili con `annulla` e passali a Sonnet.
+- Quando non hai altro da fare chiama `coda` con `aspetta_secondi`. Non dichiarare finito il lavoro con compiti ancora in attesa senza dirlo.
+- Se la sessione si chiude, i compiti in attesa ripartono quando l'utente riapre Claude nello stesso progetto.
 
 ## Come scrivere l'incarico
 
@@ -64,7 +74,7 @@ Il programma controlla il testo mentre viene generato e lo ferma in caso di loop
 
 - **FERMATO (hardware)** o **FERMATO (utente):** passa il compito a Sonnet.
 - **FERMATO**, altri casi: riparti da capo con un compito più piccolo o più preciso. Non chiedere di continuare.
-- **OCCUPATO:** un'altra sessione lo sta usando. Passa il compito a Sonnet invece di aspettare.
+- **OCCUPATO:** sta già lavorando. Mettilo in coda se può aspettare, altrimenti passalo a Sonnet.
 - Dopo due tentativi falliti sullo stesso compito, passalo a Sonnet.
 
 ## Controllo del risultato

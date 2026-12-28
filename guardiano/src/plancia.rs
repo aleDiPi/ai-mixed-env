@@ -3,7 +3,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limiti::{self, Finestra, Limiti};
-use crate::{consigli, conteggio, decisione, firewall, hardware, modello, motore, registro, taratura};
+use crate::{coda, consigli, conteggio, decisione, firewall, hardware, modello, motore, registro, taratura};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -148,6 +148,10 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
             })?;
             Ok(json!({"ok": true}))
         }
+        (Method::Post, "/api/coda") => {
+            coda::annulla(leggi()?["annulla"].as_u64().ok_or("Manca il numero.")?)?;
+            Ok(json!({"ok": true}))
+        }
         (Method::Post, "/api/token") => {
             let v = leggi()?;
             let da = |n: &str| v[n].as_u64().ok_or("Manca l'inizio del periodo.");
@@ -202,6 +206,6 @@ pub fn stato() -> Result<Value, String> {
         "decisione": d, "hardware": l, "limiti": lim, "modello": modello,
         "scrive": c.per_scrivere(), "legge": c.per_leggere(),
         "registro": registro::ultimi(12), "ora": limiti::adesso(), "firewall": firewall::ultimo(),
-        "taratura": taratura::stato(&c, in_uso), "token_s": modello::velocita_attuale().filter(|_| in_uso),
+        "coda": coda::stato(), "taratura": taratura::stato(&c, in_uso), "token_s": modello::velocita_attuale().filter(|_| in_uso),
     }))
 }

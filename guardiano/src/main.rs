@@ -1,3 +1,4 @@
+mod coda;
 mod config;
 mod consigli;
 mod conteggio;

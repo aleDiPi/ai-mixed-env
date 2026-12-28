@@ -226,9 +226,15 @@ function apriToken(){
  const blocco=(nome,t,voci)=>el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...[nome,'Oggi','7 giorni','Totale'].map(x=>el('th',{textContent:x})))),el('tbody',{},...voci.map(([v,n])=>el('tr',{},el('td',{textContent:n}),...['oggi','settimana','totale'].map(p=>el('td',{textContent:migliaia(t[p][v])})))))),t.dal&&el('p',{className:'sotto',textContent:'Totale dal '+new Date(t.dal*1000).toLocaleDateString('it-IT')+'.'}));
  aggiornaPopup=()=>{const c=token.cloud?blocco('Claude Code',token.cloud,VOCI):el('p',{className:'sotto',textContent:'Lettura dei registri di Claude Code in corso.'}),n=el('div',{},c,blocco('Qwen',token.locale,VOCI.filter(x=>x[0]!=='cache_scritta')));if(n.innerHTML!==corpo.innerHTML)corpo.replaceChildren(...n.childNodes)};
  apri('Token usati','Le righe non vanno sommate: un token preso dalla cache pesa molto meno di uno nuovo o scritto.',corpo,el('p',{className:'sotto',textContent:'Claude: solo Claude Code su questo PC. Restano fuori le chat sul web, i thread in cloud e gli altri computer. Qwen: solo i compiti affidati da Claude. Un token di Qwen non equivale a uno di Claude, quindi non è un risparmio.'}))}
+function inCoda(){
+ const corpo=el('div');let prima;
+ aggiornaPopup=()=>{const q=stato.coda,s=JSON.stringify(q);if(s===prima)return;prima=s;
+  corpo.replaceChildren(...(q.length?[el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['In coda','Tipo','Stato',''].map(t=>el('th',{textContent:t})))),el('tbody',{},...q.map(x=>{const b=el('button',{type:'button',textContent:'Togli',onclick:async()=>{b.disabled=true;try{await api('/api/coda',{annulla:x.id})}catch(e){b.textContent=e.message}}});b.setAttribute('aria-label','Togli '+x.titolo);return el('tr',{},el('td',{textContent:x.titolo}),el('td',{textContent:x.tipo}),el('td',{style:'white-space:normal',textContent:x.in_corso?'in corso':'aspetta'+(x.nota?': '+x.nota:'')}),el('td',{},b))}))))]:[]))};
+ aggiornaPopup();return corpo;
+}
 function apriCompiti(){aggiornaPopup=null;
  const r=stato.registro;
- apri('Ultimi compiti di Qwen',r.length?'Il contenuto non viene registrato.':'Ancora nessun compito.',r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token','Secondi','Token/s'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file'}[x.strumento]||x.strumento,x.esito,x.token,num(x.secondi),x.token_s?num(x.token_s):''].map(t=>el('td',{textContent:t}))))))):'');
+ apri('Compiti in locale','Ne gira uno alla volta e le immagini passano avanti. '+(r.length?'Gli ultimi compiti finiti sono in fondo.':'Ancora nessun compito finito.'),inCoda(),r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token','Secondi','Token/s'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file'}[x.strumento]||x.strumento,x.esito,x.token,num(x.secondi),x.token_s?num(x.token_s):''].map(t=>el('td',{textContent:t}))))))):'');
 }
 
 // Chiusa la pagina, si spegne anche il programma che la serve.
@@ -239,6 +245,7 @@ function avviso(nome,colore,testo){$('esito').style.setProperty('--c',`var(${col
 function disegna(){
  const [nome,colore,testo]=NOMI[stato.decisione.scelta];
  avviso(nome,colore,[...stato.decisione.motivi,testo].filter(Boolean).join('. ')+'.');
+ scrivi($('compiti'),stato.coda.length?`In coda: ${stato.coda.length}`:'Ultimi compiti');
  $('ferma').hidden=!stato.modello.in_uso;
  for(const b of $('preferenza').children)b.setAttribute('aria-pressed',b.value===config.preferenza);
  for(const c of CASELLE){

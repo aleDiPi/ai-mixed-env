@@ -40,6 +40,14 @@ Se non indichi i percorsi, il Guardiano usa il server già in ascolto su `127.0.
 
 La casella **Qwen** mostra i token al secondo durante il lavoro e, a riposo, quelli dell'ultimo compito. Se il nome del file lo dichiara, segnala anche che il modello è uncensored. È solo un'etichetta: non cambia i compiti che riceve.
 
+## La coda
+
+In locale gira un solo compito alla volta, di testo o di immagini. Il Regista mette gli altri in coda e ne decide l'ordine. Le immagini passano avanti, perché Claude non le genera, ma non interrompono il compito in corso. Se il PC è sotto sforzo o hai scelto il cloud, la coda aspetta.
+
+In alto a destra la plancia mostra quanti compiti sono in coda. Con un clic vedi perché aspettano e puoi toglierli. Il testo delle richieste resta sul PC solo finché il compito non finisce.
+
+La generazione delle immagini non è ancora disponibile: quelle in coda aspettano un modello.
+
 ## Token usati
 
 In alto la plancia mostra i token scritti oggi da Claude e da Qwen. Con un clic si aprono i conteggi di oggi, degli ultimi 7 giorni e totali, divisi tra letti, presi dalla cache e scritti.

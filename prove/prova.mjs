@@ -20,9 +20,9 @@ function cliente(){const p=spawn(BIN,['mcp'],{env:ENV});let n=0,buf='';const at=
  const q=(method,params)=>new Promise(z=>{const id=++n;at.set(id,z);p.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n');});
  return {p,q,t:async(name,a={})=>{const r=(await q('tools/call',{name,arguments:a})).result;return {e:r.isError,x:r.content[0].text};}};}
 let c=cliente(); let n=0; const test=async(nome,f)=>{await f();n++;console.log('ok',nome);};
-await test('senza configurazione',async()=>{await c.q('initialize',{protocolVersion:'2025-06-18'});assert.equal((await c.q('tools/list')).result.tools.length,5);const x=(await c.t('stato')).x;assert.match(x,/NON DISPONIBILE/);assert.match(x,/bozze/);assert.match(x,/unione automatica/);assert.ok(!fs.existsSync(path.join(P,'bozze')));});
+await test('senza configurazione',async()=>{await c.q('initialize',{protocolVersion:'2025-06-18'});assert.equal((await c.q('tools/list')).result.tools.length,7);const x=(await c.t('stato')).x;assert.match(x,/NON DISPONIBILE/);assert.match(x,/bozze/);assert.match(x,/unione automatica/);assert.ok(!fs.existsSync(path.join(P,'bozze')));});
 cfg(); const f=x=>path.join(ok,x);
-await test('stato e avviso contesto',async()=>{assert.equal((await c.q('tools/list')).result.tools.length,5);const r=await c.t('stato');assert.match(r.x,/finto/);assert.match(r.x,/ATTENZIONE/);});
+await test('stato e avviso contesto',async()=>{assert.equal((await c.q('tools/list')).result.tools.length,7);const r=await c.t('stato');assert.match(r.x,/finto/);assert.match(r.x,/ATTENZIONE/);});
 await test('salva solo il codice',async()=>{const r=await c.t('genera_su_file',{compito:'x',file:f('sub/a.py'),file_contesto:[f('in.txt')]});assert.ok(!r.e,r.x);assert.equal(fs.readFileSync(f('sub/a.py'),'utf8'),'def f():\n    return "però"\n');assert.match(ultimo.messages[0].content,/CONTENUTO-INPUT/);assert.equal(ultimo.max_tokens,2000);assert.equal(ultimo.chat_template_kwargs.enable_thinking,false);assert.ok(!r.x.includes('def f'));});
 await test('non sovrascrive',async()=>{assert.match((await c.t('genera_su_file',{compito:'x',file:f('sub/a.py')})).x,/esiste/);assert.ok(!(await c.t('genera_su_file',{compito:'x',file:f('sub/a.py'),sovrascrivi:true})).e);});
 for(const [k,p] of Object.entries({'fuori':path.join(fuori,'a'),'..':ok+'/../fuori/a','link':f('link/a'),'prefisso simile':ok+'2/a','nascosto':f('.git/hooks/x'),'relativo':'a.py','flusso NTFS':f('a.txt:b'),'nome riservato':f('NUL.txt'),'punto finale':f('a.')})) await test('rifiuta scrittura: '+k,async()=>{const r=await c.t('genera_su_file',{compito:'x',file:p});assert.ok(r.e,r.x);assert.deepEqual(fs.readdirSync(fuori),['segreto.txt']);});
@@ -55,6 +55,22 @@ await test('plancia: protetta e funzionante',async()=>{const p=spawn(BIN,['planc
  for(const x of [{indirizzo:'http://evil.com:80'},{cartelle_scrittura:[path.parse(ok).root]},{cartelle_scrittura:['relativa']},{sottocartella:'../x'},{sottocartella:'.git'},{unione_pr:'boh'},{contesto:-1},{inventato:1}])assert.equal((await salva(x)).status,400,JSON.stringify(x));
  assert.equal((await q('/api/limiti',{method:'POST',body:'{"settimana":{"percento":50,"ore":10}}'})).status,200);const s=await (await q('/api/stato')).json();assert.equal(s.limiti.settimana.percento,50);assert.equal(s.limiti.cinque_ore.percento,10);assert.ok(s.hardware.ram_totale_gb>0);assert.ok(s.registro.length>0);assert.ok(!JSON.stringify(s.registro).includes('Aspetta'));const uscita=new Promise(z=>p.on('exit',z)),t0=Date.now();assert.equal((await q('/api/chiusa',{method:'POST'})).status,200);await uscita;const t=Date.now()-t0;assert.ok(t>3000&&t<9000,'spenta dopo '+t);});
 const isolata=(x)=>c.t('esegui_isolato',{immagine:'busybox',comando:['true'],...x});
+await test('coda: uno alla volta, priorità, attesa e ripresa',async()=>{
+ cfg({secondi_senza_risposta:60});modo='lento';const m=(tipo,file,x={})=>c.t('metti_in_coda',{tipo,compito:'SEGRETO',file:f(file),...x});const Q=path.join(G,'coda.json');
+ assert.ok((await m('testo','../fuori/a')).e);assert.ok((await m('video','a')).e);
+ const i=await m('immagine','q.png');assert.match(i.x,/numero 1\..*nessun modello per le immagini/);
+ for(const [n,p] of [['q1.txt',0],['q2.txt',0],['q3.txt',9]])assert.ok(!(await m('testo',n,{priorita:p})).e);
+ let r;for(let k=0;k<8;k++){r=(await c.t('coda',{aspetta_secondi:20})).x;if((r.match(/riuscito/g)||[]).length===3)break;}
+ console.log('  ',r.replaceAll('\n',' | '));assert.match(r,/1 q\.png, in attesa: nessun modello/);assert.equal((r.match(/riuscito/g)||[]).length,3);
+ const nata=n=>fs.statSync(f(n)).mtimeMs;assert.ok(nata('q3.txt')<nata('q2.txt')&&nata('q1.txt')<nata('q2.txt'));
+ // Sempre cloud: aspetta con il motivo, e riparte da solo.
+ cfg({preferenza:'cloud'});await m('testo','q4.txt');await new Promise(z=>setTimeout(z,2500));assert.match((await c.t('coda')).x,/q4\.txt, in attesa: PREFERISCI CLOUD/);assert.ok(!fs.existsSync(f('q4.txt')));
+ cfg();assert.match((await c.t('coda',{aspetta_secondi:20})).x,/q4\.txt, riuscito/);
+ // Togliere un lavoro in corso lo ferma; chiudere la sessione lo lascia alla prossima.
+ modo='muto';cfg({secondi_senza_risposta:60});await m('testo','q5.txt');await new Promise(z=>setTimeout(z,2500));const k=chiusi;assert.match((await c.t('coda')).x,/q5\.txt, in corso/);assert.match((await c.t('coda',{annulla:6})).x,/q5\.txt, annullato/);await new Promise(z=>setTimeout(z,900));assert.ok(chiusi>k);assert.ok((await c.t('coda',{annulla:6})).e);
+ await m('testo','q6.txt');await new Promise(z=>setTimeout(z,2500));await new Promise(z=>{c.p.on('exit',z);c.p.stdin.end();});modo='codice';assert.match(JSON.stringify(JSON.parse(fs.readFileSync(Q)).lavori.at(-1)),/attesa.*SEGRETO/);
+ c=cliente();for(let k=0;k<40&&!fs.existsSync(f('q6.txt'));k++)await new Promise(z=>setTimeout(z,200));assert.ok(fs.existsSync(f('q6.txt')));
+ assert.match((await c.t('coda',{aspetta_secondi:5})).x,/q6\.txt, riuscito/);await c.t('coda',{annulla:1});assert.ok(!fs.readFileSync(Q,'utf8').includes('SEGRETO'));});
 await test('token usati: ogni risposta una volta, locale a parte, nessun testo salvato',async()=>{
  const S=path.join(T,'claude','projects','p','s1','subagents');fs.mkdirSync(S,{recursive:true});const F=path.join(T,'claude','projects','p','s1.jsonl');
  const x=(id,out,quando=new Date())=>JSON.stringify({type:'assistant',timestamp:quando.toISOString(),message:{id,model:'claude-opus-5-6',content:[{type:'text',text:'SEGRETO'}],usage:{input_tokens:2,output_tokens:out,cache_read_input_tokens:1000,cache_creation_input_tokens:50}}})+'\n';

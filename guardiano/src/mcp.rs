@@ -1,11 +1,13 @@
 //! Strumenti offerti a Claude: un messaggio JSON per riga su stdin e stdout.
+use crate::config::Config;
 use crate::decisione::{self, Decisione, Scelta};
 use crate::modello::{self, Richiesta};
-use crate::{config, conteggio, hardware, icona, isolato, limiti, motore, percorsi, plancia, registro, ruoli};
+use crate::{coda, config, conteggio, hardware, icona, isolato, limiti, motore, percorsi, plancia, registro, ruoli};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, Write};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -24,7 +26,17 @@ fn strumenti() -> Value {
     let rispondi = json!({"type": "object", "properties": comuni, "required": ["compito"]});
     comuni["file"] = testo("Percorso completo del file da creare");
     comuni["sovrascrivi"] = json!({"type": "boolean", "description": "Predefinito no"});
+    let mut in_coda = comuni.clone();
+    in_coda["tipo"] = json!({"type": "string", "enum": ["testo", "immagine"]});
+    in_coda["priorita"] = json!({"type": "integer", "description": "Più alta passa prima, predefinita 0. Le immagini passano comunque avanti ai testi."});
     json!([
+        {"name": "metti_in_coda", "inputSchema": {"type": "object", "properties": in_coda, "required": ["tipo", "compito", "file"]},
+         "description": "Accoda un compito per il modello locale e risponde subito. Il risultato va nel file. In locale ne gira uno solo alla volta. Per le immagini il compito è la descrizione."},
+        {"name": "coda", "inputSchema": {"type": "object", "properties": {
+            "aspetta_secondi": {"type": "integer", "minimum": 0, "maximum": 300, "description": "Aspetta che finisca un lavoro di questo progetto"},
+            "annulla": {"type": "integer", "description": "Numero del lavoro da togliere"},
+         }},
+         "description": "Mostra i lavori in coda, il motivo dell'attesa e gli esiti."},
         {"name": "stato", "inputSchema": {"type": "object", "properties": {}},
          "description": "Consiglia se usare cloud o modello locale, in base a hardware e limiti del piano. Dice anche quali cartelle sono consentite."},
         {"name": "rispondi", "inputSchema": rispondi,
@@ -129,17 +141,44 @@ fn affida(nome: &str, argomenti: Value, annulla: &AtomicBool, avanza: impl FnMut
     } else {
         None
     };
-    let Some(_turno) = modello::aspetta_turno()? else {
-        return Err("OCCUPATO: il modello locale sta già lavorando. Affida il lavoro a Sonnet o riprova dopo.".into());
+    let turno = if coda::precedenza() { None } else { modello::aspetta_turno()? };
+    let Some(_turno) = turno else {
+        return Err("OCCUPATO: il modello locale sta già lavorando. Usa metti_in_coda, oppure affida il lavoro a Sonnet.".into());
     };
+    let d = adatto(&c)?;
+    genera(nome, &c, &a, file, &d, annulla, avanza)
+}
+
+/// A turno preso: il PC e le scelte dell'utente permettono di usare il modello locale?
+fn adatto(c: &Config) -> Result<Decisione, String> {
     let mut l = hardware::leggi_media();
-    motore::completa(&mut l, modello::pronto(&c).is_ok());
-    let d = decisione::decidi(&c, &l, &limiti::leggi(), false);
-    if !d.permette_locale() {
-        return Err(consiglio(&d));
+    motore::completa(&mut l, modello::pronto(c).is_ok());
+    let d = decisione::decidi(c, &l, &limiti::leggi(), false);
+    if d.permette_locale() { Ok(d) } else { Err(consiglio(&d)) }
+}
+
+/// Un lavoro della coda, a turno già preso.
+fn dalla_coda(argomenti: Value, annulla: &AtomicBool) -> Result<String, String> {
+    let c = config::leggi()?;
+    let a: Richiesta = serde_json::from_value(argomenti).map_err(|e| format!("Argomenti non validi: {e}"))?;
+    let file = percorsi::verifica(a.file.as_deref().unwrap_or(""), &c.per_scrivere(), "la scrittura")?;
+    if file.exists() && !a.sovrascrivi {
+        return Err(format!("Il file esiste già: {}", percorsi::mostra(&file)));
     }
-    let livello = motore::prepara(&c, d.livello, annulla).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None))?;
-    let r = modello::genera(&c, &a, annulla, avanza).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None));
+    genera("genera_su_file", &c, &a, Some(file), &adatto(&c)?, annulla, |_| ())
+}
+
+fn genera(
+    nome: &str,
+    c: &Config,
+    a: &Richiesta,
+    file: Option<PathBuf>,
+    d: &Decisione,
+    annulla: &AtomicBool,
+    avanza: impl FnMut(u64),
+) -> Result<String, String> {
+    let livello = motore::prepara(c, d.livello, annulla).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None))?;
+    let r = modello::genera(c, a, annulla, avanza).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None));
     motore::usato();
     let r = r?;
     conteggio::locale(&r.consumo);
@@ -214,6 +253,12 @@ pub fn avvia() {
     if cfg!(windows) && std::env::var_os("GUARDIANO_SENZA_ICONA").is_none() {
         let _ = plancia::a_parte(&["icona", "--con-claude"]);
     }
+    let chiusura = Arc::new(AtomicBool::new(false));
+    let coda = {
+        let chiusura = chiusura.clone();
+        let pronto = || config::leggi().and_then(|c| adatto(&c)).map(drop);
+        std::thread::spawn(move || coda::lavora(pronto, dalla_coda, &chiusura))
+    };
     let in_corso: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>> = Arc::default();
     for riga in std::io::stdin().lock().lines() {
         let Ok(riga) = riga else { break };
@@ -253,6 +298,8 @@ pub fn avvia() {
                     let argomenti = if p["arguments"].is_null() { json!({}) } else { p["arguments"].clone() };
                     let r = match p["name"].as_str().unwrap_or("") {
                         "stato" => stato(),
+                        "metti_in_coda" => coda::aggiungi(argomenti),
+                        "coda" => coda::mostra(&argomenti, &annulla),
                         "apri_plancia" => plancia::apri_a_parte(),
                         "esegui_isolato" => config::leggi().and_then(|c| {
                             let p = serde_json::from_value(argomenti).map_err(|e| format!("Argomenti non validi: {e}"))?;
@@ -272,12 +319,13 @@ pub fn avvia() {
             n => invia(json!({"id": id, "error": {"code": -32601, "message": format!("Metodo sconosciuto: {n}")}})),
         }
     }
-    // Claude ha chiuso la sessione: ferma la generazione.
+    // Claude ha chiuso la sessione: ferma la generazione. I lavori in coda restano per la prossima.
+    chiusura.store(true, Ordering::Relaxed);
     for a in in_corso.lock().unwrap().values() {
         a.store(true, Ordering::Relaxed);
     }
     for _ in 0..20 {
-        if in_corso.lock().unwrap().is_empty() {
+        if in_corso.lock().unwrap().is_empty() && coda.is_finished() {
             break;
         }
         std::thread::sleep(Duration::from_millis(100));
