@@ -121,15 +121,15 @@ fn tra_apici(t: &str) -> Result<String, String> {
 fn comandi(programma: Option<&str>) -> Result<String, String> {
     let nomi = REGOLE.map(|r| format!("'{}'", r.0)).join(",");
     let mut s = format!(
-        "$ErrorActionPreference='Stop'; $r=(New-Object -ComObject HNetCfg.FwPolicy2).Rules; \
-         foreach($n in {nomi}){{ @($r | Where-Object Name -eq $n) | ForEach-Object {{ $r.Remove($n) }} }}; "
+        "$ErrorActionPreference='Stop'; \
+         Get-NetFirewallRule -DisplayName {nomi} -ErrorAction SilentlyContinue | Remove-NetFirewallRule; "
     );
     if let Some(p) = programma {
         let p = tra_apici(p)?;
         for (nome, direzione) in REGOLE {
+            let direzione = if direzione == 1 { "Inbound" } else { "Outbound" };
             s += &format!(
-                "$x=New-Object -ComObject HNetCfg.FWRule; $x.Name='{nome}'; $x.Grouping='Guardiano'; $x.ApplicationName={p}; \
-                 $x.Direction={direzione}; $x.Action=0; $x.Profiles=2147483647; $x.Enabled=$true; $r.Add($x); "
+                "New-NetFirewallRule -DisplayName '{nome}' -Program {p} -Direction {direzione} -Action Block -Profile Any | Out-Null; "
             );
         }
     }
@@ -278,7 +278,7 @@ mod prove {
         assert_eq!(tra_apici(r"C:\l'IA $(calc)").unwrap(), r"'C:\l''IA $(calc)'");
         assert_eq!(tra_apici("a\u{2019}b").unwrap(), "'a\u{2019}\u{2019}b'");
         assert!(tra_apici("a\"b").is_err() && tra_apici("a\nb").is_err());
-        assert!(!comandi(None).unwrap().contains(".Add("));
+        assert!(!comandi(None).unwrap().contains("New-NetFirewallRule"));
         assert!(!comandi(Some(P)).unwrap().contains('"'));
     }
 }

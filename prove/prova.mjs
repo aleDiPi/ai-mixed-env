@@ -72,7 +72,7 @@ if(process.platform==='win32'&&process.env.PROVA_FIREWALL)await test('firewall: 
  const fw=(...a)=>{const r=spawnSync(BIN,['firewall',...a],{env:ENV,encoding:'utf8'});console.log('  ',a[0]||'verifica',':',(r.stdout+r.stderr).trim());return r.stdout;};
  cfg({indirizzo:'http://127.0.0.1:'+porta});assert.match(fw(),/sconosciuto/);let x=await su(D1);
  try{assert.match(fw(),/assente/);assert.equal(await esce(),'aperto');
- const aggiunta=fw('aggiungi');if(!/attiva/.test(aggiunta)){const s=spawnSync(BIN,['firewall','mostra'],{env:ENV,encoding:'utf8'}).stdout;for(const [k,v] of Object.entries({intero:s,'senza gruppo':s.replace(/\$x.Grouping='Guardiano'; /g,''),'senza due punti':s.replaceAll('Guardiano: Qwen','Guardiano Qwen')})){const r=spawnSync('powershell',['-NoProfile','-NonInteractive','-Command',v],{encoding:'utf8'});console.log(k,r.status,r.stderr);}}
+ const aggiunta=fw('aggiungi');if(!/attiva/.test(aggiunta)){const s=spawnSync(BIN,['firewall','mostra'],{env:ENV,encoding:'utf8'}).stdout;const r=spawnSync('powershell',['-NoProfile','-NonInteractive','-Command',s],{encoding:'utf8'});console.log(s,r.status,r.stderr);}
  assert.match(aggiunta,/attiva/);assert.equal(await esce(),'chiuso');
  await giu(x);assert.match(fw(),/attiva/);x=await su(D2);assert.match(fw(),/da aggiornare/);assert.equal(await esce(),'aperto');
  assert.match(fw('aggiungi'),/attiva/);assert.equal(await esce(),'chiuso');}
