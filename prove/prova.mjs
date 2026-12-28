@@ -160,6 +160,7 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  const q=async(via,dati)=>{const r=await fetch(u.origin+via,{method:dati?'POST':'GET',headers:{'X-Guardiano':u.hash.slice(1)},body:dati&&JSON.stringify(dati)});return r.ok?(r.headers.get('content-type').includes('json')?r.json():r.text()):Promise.reject(new Error(await r.text()));};
  const esito=async()=>{for(;;){const d=await q('/api/diretto');if(!d.in_corso)return d;await new Promise(z=>setTimeout(z,100));}},chat=async(messaggi,x={})=>{await q('/api/chat',{messaggi:messaggi.map((testo,i)=>({mio:i%2===0,testo})),...x});return esito();};
  assert.equal((await fetch(u.origin+'/api/immagine')).status,403);
+ await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:512,altezza:512,modifica:true}),/Nessuna immagine/);
  let d1=await chat(['PRIVATO QUANTI']);assert.equal(d1.testo,'sono grande, 1 messaggi');assert.equal(d1.errore,null);assert.equal(d1.modello,'grande');
  d1=await chat(['PRIVATO','sono grande','QUANTI'],{modello:piccolo});assert.equal(d1.testo,'sono piccolo, 3 messaggi');assert.match((await c.t('rispondi',{compito:'x'})).x,/sono grande/);
  await assert.rejects(chat([' ']),/Scrivi/);await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:500,altezza:512}),/multipli/);
@@ -167,8 +168,8 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  await m('immagine','w1.png');await new Promise(z=>setTimeout(z,1200));await m('immagine','w2.png');await q('/api/chat',{messaggi:[{mio:true,testo:'PRIVATO'}]});await assert.rejects(chat(['x']),/in corso/);assert.match((await q('/api/diretto')).nota,/tocca a te/);
  d1=await esito();assert.equal(d1.testo,'sono grande',d1.errore);assert.ok(fs.existsSync(f('w1.png'))&&!fs.existsSync(f('w2.png')));for(let k=0;k<60&&!fs.existsSync(f('w2.png'));k++)await new Promise(z=>setTimeout(z,300));assert.ok(fs.existsSync(f('w2.png')));
  await q('/api/immagine',{descrizione:'PRIVATO lago',larghezza:512,altezza:512});await new Promise(z=>setTimeout(z,1500));const s1=await q('/api/stato');assert.match(s1.diretto.nota,/passo \d di 5/);assert.equal(s1.modello.in_uso,true);
- d1=await esito();assert.equal(d1.errore,null);assert.match(await q('/api/immagine'),/^PRIVATO lago 512x512/);assert.ok(fs.existsSync(path.join(G,'immagini',d1.file)));
- await q('/api/immagine',{descrizione:'y',larghezza:512,altezza:512});await new Promise(z=>setTimeout(z,1200));await q('/api/ferma',{});d1=await esito();assert.match(d1.errore,/annullat/i);assert.equal(fs.readdirSync(path.join(G,'immagini')).length,1);
+ d1=await esito();assert.equal(d1.errore,null);assert.match(await q('/api/immagine'),/^PRIVATO lago 512x512/);assert.ok(!fs.existsSync(path.join(G,'immagini'))&&!fs.existsSync(path.join(G,'immagine.png')));
+ await q('/api/immagine',{descrizione:'y',larghezza:512,altezza:512});await new Promise(z=>setTimeout(z,1200));await q('/api/ferma',{});d1=await esito();assert.match(d1.errore,/annullat/i);assert.match(await q('/api/immagine'),/^PRIVATO lago/);assert.ok(!fs.existsSync(path.join(G,'immagini')));
  for(const x of fs.readdirSync(G).filter(x=>fs.statSync(path.join(G,x)).isFile()))assert.ok(!fs.readFileSync(path.join(G,x),'utf8').includes('PRIVATO'),x);
  M({...I,preferenza:'cloud'});assert.match((await chat(['x'])).errore,/Solo cloud/);M(I);
  M();
@@ -187,6 +188,9 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  // La sequenza dei passi arriva a sd-cli e non può contenere altre opzioni.
  const conSequenza=s=>({...e,modelli:e.modelli.map(x=>x.file===disegno?{...x,passi:2,sequenza:s}:x)});for(const s of ['--llm','1.0, 0.5','a;b'])await assert.rejects(salvaC(conSequenza(s)),/sequenza/);
  await salvaC(conSequenza('1.0,0.5,0.0'));await q('/api/immagine',{descrizione:'x',larghezza:256,altezza:256});d1=await esito();assert.equal(d1.errore,null);assert.match(await q('/api/immagine'),/1\.0,0\.5,0\.0$/);
+ // Una modifica parte dall'ultima immagine, che poi viene sostituita. La visione serve solo in quel caso.
+ await salvaC({...e,modelli:e.modelli.map(x=>x.file===disegno?{...x,passi:2,visione:grande}:x)});for(const [descrizione,modifica] of [['prima',false],['dopo',true]]){await q('/api/immagine',{descrizione,larghezza:256,altezza:256,modifica});d1=await esito();assert.equal(d1.errore,null);const x=await q('/api/immagine');if(modifica)assert.match(x,/^dopo 256x256 seme \d+ \[prima: prima 256x256 seme \d+\] con visione$/);else assert.match(x,/^prima 256x256 seme \d+$/);}
+ assert.ok(!fs.readdirSync(G).some(x=>/^immagine/.test(x)));
  // Il ruolo fissato dall'utente vince sulla richiesta di Claude. Un file sparito non impedisce di cambiare il resto.
  await salvaC({...e,ruolo_locale:piccolo});assert.match((await c.t('rispondi',{compito:'x',modello:'terzo'})).x,/sono piccolo/);fs.rmSync(terzo);await salvaC({...e,modelli:e.modelli.map(x=>x.file===grande?{...x,nome:'Grande'}:x)});
  await salvaC({...e,modelli:e.modelli.filter(x=>x.tipo==='testo'&&x.file!==terzo),modello_immagini:''});assert.equal((await q('/api/stato')).azioni.immagine,false);assert.ok(fs.existsSync(disegno));

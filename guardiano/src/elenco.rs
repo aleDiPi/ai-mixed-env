@@ -39,6 +39,10 @@ pub struct Modello {
     /// da virgole o un nome noto a sd-cli. Vuota: quella predefinita.
     #[serde(default)]
     pub sequenza: String,
+    /// Il file con cui certi modelli guardano l'immagine da modificare. Vuoto non si scrive:
+    /// le versioni che non lo conoscono leggono ancora la configurazione.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub visione: String,
 }
 
 fn ram() -> f64 {
@@ -55,7 +59,7 @@ fn guida() -> f64 {
 
 impl Modello {
     pub fn nuovo(file: &str, tipo: Tipo) -> Self {
-        Modello { file: file.into(), nome: nome_da_file(file), tipo, ram_gb: ram(), encoder: String::new(), vae: String::new(), passi: passi(), guida: guida(), sequenza: String::new() }
+        Modello { file: file.into(), nome: nome_da_file(file), tipo, ram_gb: ram(), encoder: String::new(), vae: String::new(), passi: passi(), guida: guida(), sequenza: String::new(), visione: String::new() }
     }
 
     /// Lo dichiara il nome del file: è solo un'etichetta.

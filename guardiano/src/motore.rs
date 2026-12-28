@@ -400,7 +400,7 @@ pub fn verifica_percorsi(c: &Config, prima: &Config) -> Result<(), String> {
     let controlla = |p: &str, cosa: &str, nome: fn(&str) -> bool| {
         let f = Path::new(p);
         let n = f.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-        let noti = prima.modelli.iter().flat_map(|m| [&m.file, &m.encoder, &m.vae]).chain([&prima.llama_server, &prima.programma_immagini]);
+        let noti = prima.modelli.iter().flat_map(|m| [&m.file, &m.encoder, &m.vae, &m.visione]).chain([&prima.llama_server, &prima.programma_immagini]);
         if p.is_empty() || noti.into_iter().any(|n| n == p) || (f.is_absolute() && f.is_file() && nome(&n)) {
             Ok(())
         } else {
@@ -415,6 +415,7 @@ pub fn verifica_percorsi(c: &Config, prima: &Config) -> Result<(), String> {
         controlla(&m.file, &m.nome, if m.tipo == Tipo::Testo { gguf } else { pesi })?;
         controlla(&m.encoder, "Lettore delle descrizioni", pesi)?;
         controlla(&m.vae, "Decodificatore", pesi)?;
+        controlla(&m.visione, "Visione", pesi)?;
     }
     Ok(())
 }

@@ -282,9 +282,9 @@ const indietro=()=>el('button',{type:'button',textContent:'Torna all\'elenco',on
 const RUOLI=['modello_normale','modello_leggero','modello_immagini','ruolo_locale'];
 function apriModello(file){
  aggiornaPopup=null;
- const m=trova(file),imm=m.tipo==='immagini',da=(n,consiglio)=>({leggi:()=>trova(file)[n],salva:v=>salvaTutto({...config,modelli:config.modelli.map(x=>x.file===file?{...x,[n]:v}:x)}),consiglio});
+ const m=trova(file),imm=m.tipo==='immagini',da=(n,consiglio)=>({leggi:()=>trova(file)[n]??'',salva:v=>salvaTutto({...config,modelli:config.modelli.map(x=>x.file===file?{...x,[n]:v}:x)}),consiglio});
  const campi=[[{n:'nome',f:1,t:'Nome',a:'Quello mostrato qui e a Claude.'}],[{n:'ram_gb',t:'Tetto di RAM',u:'GB',min:1,max:24,passo:.5,a:'Vale dal prossimo avvio.'},imm?{valore:4}:tetti[file]],
-  ...(imm?[[{n:'encoder',f:1,t:'Lettore delle descrizioni',a:'Il file chiamato text encoder. Vuoto se il modello contiene già tutto.'}],[{n:'vae',f:1,t:'Decodificatore',a:'Il file chiamato vae. Vuoto se il modello contiene già tutto.'}],[{n:'passi',t:'Passi per immagine',u:'',min:1,max:50,a:'Più passi, più tempo.'},{valore:16}],[{n:'guida',t:'Aderenza alla descrizione',u:'',min:0,max:15,passo:.5,a:'La chiamano cfg: 1 per i modelli rapidi, circa 7 per gli altri.'},{valore:1}],[{n:'sequenza',f:1,t:'Sequenza dei passi',a:'La chiamano sigmas. Solo per i modelli rapidi che la richiedono: numeri separati da virgole, oppure un nome che sd-cli conosce. Di solito resta vuota.'}]]:[])];
+  ...(imm?[[{n:'encoder',f:1,t:'Lettore delle descrizioni',a:'Il file chiamato text encoder. Vuoto se il modello contiene già tutto.'}],[{n:'vae',f:1,t:'Decodificatore',a:'Il file chiamato vae. Vuoto se il modello contiene già tutto.'}],[{n:'visione',f:1,t:'Visione',a:'Il file chiamato mmproj. Serve solo per modificare le immagini, e non a tutti i modelli.'}],[{n:'passi',t:'Passi per immagine',u:'',min:1,max:50,a:'Più passi, più tempo.'},{valore:16}],[{n:'guida',t:'Aderenza alla descrizione',u:'',min:0,max:15,passo:.5,a:'La chiamano cfg: 1 per i modelli rapidi, circa 7 per gli altri.'},{valore:1}],[{n:'sequenza',f:1,t:'Sequenza dei passi',a:'La chiamano sigmas. Solo per i modelli rapidi che la richiedono: numeri separati da virgole, oppure un nome che sd-cli conosce. Di solito resta vuota.'}]]:[])];
  const esito=el('p',{className:'sotto',role:'status'}),togli=el('button',{type:'button',textContent:'Togli dall\'elenco'});
  let sicuro=false;
  togli.onclick=async()=>{
@@ -354,8 +354,8 @@ function apriCompiti(){aggiornaPopup=null;
  apri('Compiti in locale','Ne gira uno alla volta e le immagini passano avanti. '+(r.length?'Gli ultimi compiti finiti sono in fondo.':'Ancora nessun compito finito.'),inCoda(),r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token','Secondi','Token/s'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file',chat:'chat',immagine:'immagine'}[x.strumento]||x.strumento,x.esito,x.token,num(x.secondi),x.token_s?num(x.token_s):''].map(t=>el('td',{textContent:t}))))))):'');
 }
 
-// --- Uso diretto, senza Claude. La conversazione resta solo in questa pagina. ---
-let messaggi=[],numero=null,seguiti=null,foto='',ultimaDescrizione='';
+// --- Uso diretto, senza Claude. Conversazione e immagini restano solo in questa pagina. ---
+let messaggi=[],numero=null,seguiti=null,foto=null,ultimaDescrizione='';
 const chatta={bozza:'',modello:'',ragiona:false};
 // Con un solo modello non c'è nulla da scegliere.
 function scegliModello(tipo,vuoto){const v=delTipo(tipo);if(v.length<2)return null;const s=el('select',{},vuoto&&el('option',{value:'',textContent:vuoto}),...v.map(m=>el('option',{value:m.file,textContent:m.nome+libero(m.file)})));s.setAttribute('aria-label','Modello');return s}
@@ -369,12 +369,13 @@ async function segui(){
   // Senza risposta la domanda torna nella casella, pronta da rimandare.
   if(!d.in_corso&&!d.testo){messaggi.pop();const m=messaggi.pop();chatta.bozza=chatta.bozza||m.testo;chatta.errore=d.errore}
  }else if(!d.in_corso&&!d.errore){
-  try{const r=await fetch('/api/immagine',{headers:{'X-Guardiano':chiave}});if(r.ok){URL.revokeObjectURL(foto);foto=URL.createObjectURL(await r.blob())}}catch{}
+  try{const r=await fetch('/api/immagine',{headers:{'X-Guardiano':chiave}});if(!r.ok)throw new Error(await r.text());const b=await r.blob();if(foto)URL.revokeObjectURL(foto.src);foto={src:URL.createObjectURL(b),nome:nomeFoto()}}catch(x){d.errore='Non riesco a mostrare l\'immagine: '+x.message}
  }
  aggiornaDiretto?.();
  if(d.in_corso)setTimeout(segui,300);
 }
 let aggiornaDiretto=null;
+function nomeFoto(){const d=new Date(),n=x=>String(x).padStart(2,'0');return `immagine-${d.getFullYear()}-${n(d.getMonth()+1)}-${n(d.getDate())}-${n(d.getHours())}${n(d.getMinutes())}${n(d.getSeconds())}.png`}
 const lavora=()=>!!seguiti?.in_corso;
 async function chiedi(via,dati){const r=await api(via,dati);numero=r.numero;seguiti={in_corso:true,immagine:via==='/api/immagine',nota:''};segui()}
 function testoRicco(t){
@@ -428,17 +429,19 @@ function apriCrea(){
  const t=el('textarea',{className:'scritto',value:ultimaDescrizione,placeholder:'Soggetto, stile, luce, colori, inquadratura'}),f=el('select',{},...Object.entries(FORMATI).map(([v,n])=>el('option',{value:v,textContent:n}))),esito=el('p',{className:'sotto',role:'status'}),img=el('img',{className:'creata',alt:'Immagine creata'});
  t.setAttribute('aria-label','Descrizione');f.setAttribute('aria-label','Formato');f.value=apriCrea.formato||'1024x1024';f.onchange=()=>apriCrea.formato=f.value;
  const m=scegliModello('immagini');if(m)m.value=trova(apriCrea.modello)?apriCrea.modello:config.modello_immagini;
- const crea=el('button',{type:'button',className:'usa',textContent:'Crea'}),ferma=el('button',{type:'button',textContent:'Ferma'}),cartella=el('button',{type:'button',textContent:'Apri la cartella',onclick:()=>api('/api/apri_immagini',{}).catch(x=>scrivi(esito,x.message))});
+ const crea=el('button',{type:'button',className:'usa',textContent:'Crea'}),ferma=el('button',{type:'button',textContent:'Ferma'}),scarica=el('button',{type:'button',textContent:'Scarica',onclick:()=>el('a',{href:foto.src,download:foto.nome}).click()});
+ const mod=el('input',{type:'checkbox'}),parti=el('label',{},mod,' Modifica questa immagine'),vuole=()=>mod.checked&&!!foto;
+ mod.onchange=()=>{t.placeholder=vuole()?'Che cosa cambiare e che cosa lasciare uguale':'Soggetto, stile, luce, colori, inquadratura';crea.textContent=vuole()?'Modifica':'Crea';if(vuole()){t.value=ultimaDescrizione='';t.focus()}};
  aggiornaDiretto=()=>{
   const mia=seguiti?.immagine;
-  ferma.hidden=!(lavora()&&mia);crea.hidden=!ferma.hidden;crea.disabled=lavora();cartella.hidden=!foto;
-  if(foto&&img.src!==foto)img.src=foto;img.hidden=!foto;
-  if(mia){esito.className='sotto'+(seguiti.errore?' errore':'');scrivi(esito,seguiti.errore||(seguiti.in_corso?'In lavorazione'+(seguiti.nota?': '+seguiti.nota:'')+'. Può servire più di un minuto.':'Fatto. Premi di nuovo Crea per avere una versione diversa.'))}
+  ferma.hidden=!(lavora()&&mia);crea.hidden=!ferma.hidden;crea.disabled=lavora();scarica.hidden=img.hidden=parti.hidden=!foto;
+  if(foto&&img.src!==foto.src)img.src=foto.src;
+  if(mia){esito.className='sotto'+(seguiti.errore?' errore':'');scrivi(esito,seguiti.errore||(seguiti.in_corso?'In lavorazione'+(seguiti.nota?': '+seguiti.nota:'')+'. Può servire più di un minuto.':'Fatto. Premi Scarica per tenerla: sparisce se ne crei un\'altra o chiudi la pagina.'))}
  };
  t.oninput=()=>ultimaDescrizione=t.value;
- crea.onclick=async()=>{const [larghezza,altezza]=f.value.split('x').map(Number);try{await chiedi('/api/immagine',{descrizione:t.value,larghezza,altezza,modello:m?(apriCrea.modello=m.value):''});aggiornaDiretto()}catch(x){esito.className='sotto errore';esito.textContent=x.message}};
+ crea.onclick=async()=>{const [larghezza,altezza]=f.value.split('x').map(Number);try{await chiedi('/api/immagine',{descrizione:t.value,larghezza,altezza,modello:m?(apriCrea.modello=m.value):'',modifica:vuole()});aggiornaDiretto()}catch(x){esito.className='sotto errore';esito.textContent=x.message}};
  ferma.onclick=()=>api('/api/ferma',{}).catch(()=>{});
- apri('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',t,el('div',{className:'riga'},m,f,el('div',{className:'fine'},cartella,ferma,crea)),esito,img);
+ apri('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',t,el('div',{className:'riga'},m,f,el('div',{className:'fine'},scarica,ferma,crea)),esito,parti,img);
  $('popup').classList.add('largo');aggiornaDiretto();t.focus();
 }
 function menuStart(){

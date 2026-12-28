@@ -17,5 +17,7 @@ fn main() {
         print!("\r  |===>   | {i}/{passi} -   3.92s/it - ETA 00:58\x1b[K");
         std::io::stdout().flush().unwrap();
     }
-    std::fs::write(dopo("-o"), format!("{testo} {}x{} seme {}{}", dopo("-W"), dopo("-H"), dopo("-s"), dopo("--sigmas"))).unwrap();
+    let prima = std::fs::read_to_string(dopo("--ref-image")).map(|t| format!(" [prima: {t}]")).unwrap_or_default();
+    let visione = if a.iter().any(|x| x == "--llm_vision") { " con visione" } else { "" };
+    std::fs::write(dopo("-o"), format!("{testo} {}x{} seme {}{}{prima}{visione}", dopo("-W"), dopo("-H"), dopo("-s"), dopo("--sigmas"))).unwrap();
 }
