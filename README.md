@@ -1,6 +1,6 @@
 # Team AI
 
-Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.4.1.
+Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.5.0.
 
 ## Che cosa funziona dove
 
@@ -22,6 +22,18 @@ Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppator
   - **Automatico:** ogni compito va a chi è più adatto, con gli spostamenti descritti sopra.
   - **Preferisci locale:** il modello locale ha la priorità. Claude interviene se è occupato, se il PC è sotto sforzo o se il compito non è adatto. Se il piano Claude è oltre soglia, i compiti adatti al locale restano in coda.
   - **Solo cloud:** i modelli locali restano spenti, anche per la chat della plancia. Le immagini aspettano in coda.
+- **Uso del PC**, un comando a parte nella plancia: decide modello, contesto, quanto il modello resta in memoria e quanto Claude delega.
+
+  | Livello | Modello | Contesto | Si spegne dopo | Che cosa riceve |
+  |---|---|---|---|---|
+  | **Leggero** | il leggero | 8.192 token | 2 min | testi e codice semplice |
+  | **Bilanciato** | il principale | fino a 32.768 | 10 min | i compiti adatti |
+  | **Massimo** | il principale | fino a 32.768 | 30 min | di più: Claude divide il lavoro per delegarlo |
+
+  - **Auto** sceglie prima di ogni compito: Leggero con giochi e programmi grafici, Massimo se il piano Claude è oltre soglia, altrimenti Bilanciato.
+  - **Personalizzato** usa i tuoi valori ed è quello di partenza. Ci si arriva anche cambiando a mano contesto, risposta massima o spegnimento.
+  - Un gioco passa al modello leggero, o al cloud se hai scelto così, anche con un livello fisso. I limiti di temperatura, RAM e carico valgono sempre.
+  - Il contesto non supera quello misurato per il modello con la prova dei limiti o, senza prova, quello scelto da te. Con un server avviato da te i livelli non cambiano i limiti.
 - **Cartelle:** se non ne scegli, il modello legge tutto il progetto aperto e scrive solo in `bozze`, che il Guardiano crea lì ed esclude da git. Per restringere la lettura indica le cartelle in **Accessi dei modelli**. Rifiuta file nascosti, dischi interi e collegamenti che portano fuori.
 - **Nessun accesso a internet:** il Guardiano si collega solo a un modello su questo PC, e il modello riceve e restituisce solo testo.
 - **Codice isolato:** i test sul codice scritto dal modello girano in un contenitore Docker senza rete, che vede solo la cartella delle bozze e non può modificarla. Se Docker manca, Claude deve chiederti prima di eseguirlo.
