@@ -50,6 +50,14 @@ dialog.largo{width:min(800px,calc(100vw - 24px))}
 .modello b{display:block;font-weight:600}
 .scatola.modello select{flex:0 0 auto;width:112px}
 .modello+button{margin-top:10px}
+.creata{cursor:zoom-in}
+#lente{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:var(--fondo);overflow:hidden}
+#lente[open]{display:flex;flex-direction:column}
+#lente .barra{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px}
+#lente .barra .sotto{flex:1 1 160px;margin:0}
+#vista{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;overscroll-behavior:contain;cursor:grab}
+#vista.presa{cursor:grabbing}
+#vista img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;user-select:none;-webkit-user-drag:none}
 .creata{display:block;max-width:100%;max-height:50vh;margin:14px auto 0;border-radius:6px}
 .scelta{display:flex;border:1px solid var(--linea);border-radius:6px;overflow:hidden}
 .scelta button{border:0;border-radius:0}
@@ -119,6 +127,7 @@ th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--linea
 <div class="griglia" id="griglia"></div>
 </main>
 <dialog id="popup" aria-labelledby="titolo"><div class="testa"><h2 id="titolo"></h2><button type="button" id="chiudi">Chiudi</button></div><div id="corpo"></div></dialog>
+<dialog id="lente" aria-label="Immagine ingrandita"><div class="barra"><span class="sotto" id="lente-nota" role="status"></span><button type="button" id="meno" aria-label="Rimpicciolisci">−</button><button type="button" id="intera">Intera</button><button type="button" id="reale">100%</button><button type="button" id="piu" aria-label="Ingrandisci">+</button><button type="button" id="lente-chiudi">Chiudi</button></div><div id="vista"><img alt="Immagine creata" draggable="false"></div></dialog>
 <script>
 'use strict';
 const $=i=>document.getElementById(i), chiave=location.hash.slice(1);
@@ -378,7 +387,7 @@ async function segui(){
  }else if(!d.in_corso&&!d.errore){
   try{const r=await fetch('/api/immagine',{headers:{'X-Guardiano':chiave}});if(!r.ok)throw new Error(await r.text());const b=await r.blob();if(foto)URL.revokeObjectURL(foto.src);foto={src:URL.createObjectURL(b),nome:nomeFoto()}}catch(x){d.errore='Non riesco a mostrare l\'immagine: '+x.message}
  }
- aggiornaDiretto?.();
+ aggiornaDiretto?.();lente.aggiorna();
  if(d.in_corso)setTimeout(segui,300);
 }
 let aggiornaDiretto=null;
@@ -433,6 +442,38 @@ function apriChat(){
 const FORMATI={'1':'Quadrata','16/9':'Orizzontale 16:9','3/2':'Orizzontale 3:2','2/3':'Verticale 2:3','9/16':'Verticale 9:16'},RISOLUZIONI={512:'Piccola',1024:'Normale',1280:'Grande',1536:'Molto grande'};
 // Stessi pixel per ogni formato, in multipli di 16.
 function misure(formato,base){const [a,b=1]=formato.split('/').map(Number),r=Math.sqrt(a/b),m=x=>Math.floor(x/16+1e-6)*16;return [m(base*r),m(base/r)]}
+// Lo zoom è una finestra sopra la pagina: non la ricarica, quindi il lavoro continua e l'immagine resta.
+const lente=(()=>{
+ const d=$('lente'),v=$('vista'),i=v.firstElementChild;let s=1,x=0,y=0,presa=null,adattata=true;
+ const intera=()=>Math.min(v.clientWidth/i.naturalWidth,v.clientHeight/i.naturalHeight)||1;
+ // Se l'immagine è più piccola della vista sta al centro, altrimenti non esce dai bordi.
+ const bordo=(p,vista,lato)=>lato<=vista?(vista-lato)/2:Math.min(0,Math.max(vista-lato,p));
+ function mostra(){
+  x=bordo(x,v.clientWidth,i.naturalWidth*s);y=bordo(y,v.clientHeight,i.naturalHeight*s);
+  i.style.transform=`translate(${x}px,${y}px) scale(${s})`;
+  const l=lavora()&&seguiti.immagine;scrivi($('lente-nota'),`${num(s*100,0)}%`+(l?`. In lavorazione${seguiti.nota?': '+seguiti.nota:''}. Quando è pronta la vedi qui.`:seguiti?.errore&&seguiti.immagine?'. '+seguiti.errore:''));
+ }
+ // Resta fermo il punto sotto il mouse, o il centro.
+ function scala(n,px=v.clientWidth/2,py=v.clientHeight/2){const tutta=intera();n=Math.min(Math.max(n,Math.min(1,tutta)),Math.max(8,tutta));x=px-(px-x)*n/s;y=py-(py-y)*n/s;s=n;adattata=n===tutta;mostra()}
+ const adatta=()=>scala(intera());
+ i.onload=()=>{const m=i.naturalWidth+'x'+i.naturalHeight;if(adattata||i.dataset.misura!==m)adatta();else mostra();i.dataset.misura=m};
+ v.addEventListener('wheel',e=>{e.preventDefault();const r=v.getBoundingClientRect();scala(s*Math.exp(-Math.max(-100,Math.min(100,e.deltaMode?e.deltaY*33:e.deltaY))*.002),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+ v.onpointerdown=e=>{if(e.button)return;v.setPointerCapture(e.pointerId);presa=[e.clientX-x,e.clientY-y];v.classList.add('presa')};
+ v.onpointermove=e=>{if(presa){x=e.clientX-presa[0];y=e.clientY-presa[1];mostra()}};
+ v.onpointerup=v.onpointercancel=()=>{presa=null;v.classList.remove('presa')};
+ v.ondblclick=e=>{const r=v.getBoundingClientRect();adattata?scala(Math.max(1,intera()*2),e.clientX-r.left,e.clientY-r.top):adatta()};
+ $('meno').onclick=()=>scala(s/1.4);$('piu').onclick=()=>scala(s*1.4);$('intera').onclick=adatta;$('reale').onclick=()=>scala(1);$('lente-chiudi').onclick=()=>d.close();
+ d.onkeydown=e=>{
+  // Da solo il browser potrebbe chiudere anche la finestra sotto.
+  if(e.key==='Escape'){e.preventDefault();return d.close()}
+  const passo={ArrowLeft:[80,0],ArrowRight:[-80,0],ArrowUp:[0,80],ArrowDown:[0,-80]}[e.key];
+  if(passo){x+=passo[0];y+=passo[1];mostra()}else if(e.key==='+'||e.key==='=')scala(s*1.4);else if(e.key==='-')scala(s/1.4);else if(e.key==='0')adatta();else return;
+  e.preventDefault();
+ };
+ addEventListener('resize',()=>{if(d.open)adattata?adatta():mostra()});
+ function aggiorna(){if(!d.open||!foto)return;if(i.src!==foto.src)i.src=foto.src;else if(i.naturalWidth)mostra()}
+ return {aggiorna,apri(){if(!foto)return;adattata=true;d.showModal();if(i.src===foto.src&&i.complete)adatta();else aggiorna();$('piu').focus()}};
+})();
 // Se il testo sembra italiano si caricherà il modello che traduce: meglio farlo mentre si scrive.
 let preparato=0;
 function prepara(testo){
@@ -441,7 +482,7 @@ function prepara(testo){
 }
 function apriCrea(){
  aggiornaPopup=null;
- const t=el('textarea',{className:'scritto',value:ultimaDescrizione,placeholder:'Soggetto, stile, luce, colori, inquadratura'}),f=el('select',{},...Object.entries(FORMATI).map(([v,n])=>el('option',{value:v,textContent:n}))),esito=el('p',{className:'sotto',role:'status'}),img=el('img',{className:'creata',alt:'Immagine creata'});
+ const t=el('textarea',{className:'scritto',value:ultimaDescrizione,placeholder:'Soggetto, stile, luce, colori, inquadratura'}),f=el('select',{},...Object.entries(FORMATI).map(([v,n])=>el('option',{value:v,textContent:n}))),esito=el('p',{className:'sotto',role:'status'}),img=el('img',{className:'creata',alt:'Immagine creata, apri ingrandita',title:'Ingrandisci',tabIndex:0,draggable:false,onclick:()=>lente.apri(),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();lente.apri()}}});img.setAttribute('role','button');
  t.setAttribute('aria-label','Descrizione');f.setAttribute('aria-label','Formato');f.value=apriCrea.formato||'1';
  const ris=el('select',{}),lenta=el('p',{className:'sotto'});ris.setAttribute('aria-label','Risoluzione');
  // Quando si modifica, anche l'immagine di partenza occupa memoria video.
