@@ -17,6 +17,8 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System,
 
 const AVVIO_MASSIMO: Duration = Duration::from_secs(180);
 const CONTROLLO: Duration = Duration::from_secs(5);
+/// Quanto può crescere la memoria video del modello dopo l'avvio, in MB: oltre, è di altri programmi.
+const CRESCITA_MASSIMA: u32 = 1024;
 
 /// Il processo avviato dal Guardiano. Numero, nascita e programma insieme lo riconoscono
 /// anche se Windows riusa il numero per un altro.
@@ -36,8 +38,11 @@ struct Processo {
 #[serde(default)]
 struct Memoria {
     processo: Option<Processo>,
-    /// Memoria video occupata dal modello caricato, misurata all'avvio.
+    /// Memoria video occupata dal modello caricato, misurata all'avvio e dopo ogni compito.
     vram_mb: Option<u32>,
+    /// Quella già usata dagli altri programmi prima dell'avvio e quella del modello appena avviato.
+    vram_prima_mb: Option<u32>,
+    vram_avvio_mb: Option<u32>,
     vram_normale_mb: Option<u32>,
     ultimo_uso: u64,
     ultima_grafica: u64,
@@ -226,6 +231,8 @@ fn accendi(c: &Config, modello: &Modello, m: &mut Memoria, annulla: &AtomicBool)
     // Raccoglie l'uscita del processo quando finirà.
     std::thread::spawn(move || figlio.wait());
     m.vram_mb = hardware::leggi().vram_usata_mb.zip(prima).map(|(dopo, prima)| dopo.saturating_sub(prima));
+    m.vram_prima_mb = prima;
+    m.vram_avvio_mb = m.vram_mb;
     if modello.file == c.modello_normale && m.vram_mb.is_some() {
         m.vram_normale_mb = m.vram_mb;
     }
@@ -321,10 +328,25 @@ pub fn spegni() {
 }
 
 /// Segna la fine di un compito: da qui si conta l'inattività.
-pub fn usato() {
+pub fn usato(c: &Config) {
     let mut m = leggi();
     m.ultimo_uso = limiti::adesso();
+    if in_esecuzione(&m).is_some() {
+        m.vram_mb = cresciuta(&m, hardware::leggi().vram_usata_mb);
+        if m.processo.as_ref().is_some_and(|p| p.modello == c.modello_normale) && m.vram_mb.is_some() {
+            m.vram_normale_mb = m.vram_mb;
+        }
+    }
     scrivi(&m);
+}
+
+/// Il modello prende altra memoria video durante i primi compiti. Senza contarla sembrerebbe
+/// di altri programmi, e il Guardiano passerebbe al modello leggero come per un gioco.
+fn cresciuta(m: &Memoria, usata: Option<u32>) -> Option<u32> {
+    let (Some(ora), Some(usata), Some(prima), Some(avvio)) = (m.vram_mb, usata, m.vram_prima_mb, m.vram_avvio_mb) else {
+        return m.vram_mb;
+    };
+    Some(usata.saturating_sub(prima).min(avvio + CRESCITA_MASSIMA).max(ora))
 }
 
 /// Libera la memoria video quando il modello non serve o quando inizia un gioco.
@@ -409,6 +431,19 @@ mod prove {
         assert_eq!(livello_adatto(Normale, 9_800, 10_000, 3, true), Normale);
         assert_eq!(livello_adatto(Normale, 9_900, 10_000, 3, false), Normale);
         assert_eq!(livello_adatto(Leggero, 0, 10_000, 3, true), Leggero);
+    }
+
+    #[test]
+    fn la_memoria_del_modello_cresce_fino_a_un_limite() {
+        let m = Memoria { vram_mb: Some(11734), vram_prima_mb: Some(2511), vram_avvio_mb: Some(11734), ..Memoria::default() };
+        assert_eq!(cresciuta(&m, Some(14834)), Some(12323));
+        // Un gioco aperto durante il compito resta in gran parte memoria di altri.
+        assert_eq!(cresciuta(&m, Some(16300)), Some(12758));
+        // Se gli altri programmi si chiudono, quella del modello non cala.
+        assert_eq!(cresciuta(&m, Some(13000)), Some(11734));
+        assert_eq!(cresciuta(&m, None), Some(11734));
+        // Un modello avviato dalla versione precedente non ha la misura di partenza.
+        assert_eq!(cresciuta(&Memoria { vram_prima_mb: None, ..m }, Some(14834)), Some(11734));
     }
 
     #[test]

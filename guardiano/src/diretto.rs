@@ -202,7 +202,7 @@ pub fn chat(v: Value) -> Result<Value, String> {
                 });
             }
         });
-        motore::usato();
+        motore::usato(c);
         let r = r.inspect_err(|_| registro::annota("chat", "errore", 0, 0.0, None))?;
         conteggio::locale(&r.consumo);
         registro::annota("chat", r.fermata.as_ref().map_or("riuscito", |f| f.tipo), r.token, r.secondi, r.token_s);

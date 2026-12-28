@@ -234,7 +234,7 @@ fn genera(
     let (usato, c) = motore::prepara(c, d, scelto, annulla).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None))?;
     let c = &c;
     let r = modello::genera(c, a, annulla, |n, _| if n.is_multiple_of(100) { avanza(n) }).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None));
-    motore::usato();
+    motore::usato(c);
     let r = r?;
     conteggio::locale(&r.consumo);
     let nome_usato = usato.and_then(|f| c.trova(&f).map(|m| format!(", {}", m.nome))).unwrap_or_default();
