@@ -136,6 +136,14 @@ fn comandi(programma: Option<&str>) -> Result<String, String> {
     Ok(s)
 }
 
+/// I comandi che verrebbero eseguiti come amministratore, senza eseguirli.
+pub fn mostra() -> Result<String, String> {
+    match verifica()?["programma"].as_str() {
+        Some(p) if !p.is_empty() => comandi(Some(p)),
+        _ => comandi(None),
+    }
+}
+
 fn cambia(aggiungi: bool) -> Result<(), String> {
     if !aggiungi {
         return sistema::come_amministratore(&comandi(None)?);

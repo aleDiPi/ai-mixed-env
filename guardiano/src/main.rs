@@ -18,8 +18,9 @@ use std::io::Read;
 const AIUTO: &str = "Uso: guardiano [icona | plancia | firewall | mcp | barra]
   icona    mostra l'icona vicino all'orologio e apre la plancia (predefinito)
   plancia  apre la pagina di controllo
-  firewall [aggiungi | togli]
-           verifica la regola che toglie internet a Qwen, la aggiunge o la toglie
+  firewall [aggiungi | togli | mostra]
+           verifica la regola che toglie internet a Qwen, la aggiunge, la toglie
+           o mostra i comandi senza eseguirli
   mcp      collega Claude al modello locale
   barra    riceve i limiti del piano dalla barra di stato di Claude Code";
 
@@ -48,6 +49,9 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("mcp") => mcp::avvia(),
         Some("barra") => barra(),
+        Some("firewall") if std::env::args().nth(2).as_deref() == Some("mostra") => {
+            riferisci(firewall::mostra().map(|c| println!("{c}")));
+        }
         Some("firewall") => {
             let v = firewall::esegui(std::env::args().nth(2).as_deref().unwrap_or("verifica"));
             let testo = |n: &str| v[n].as_str().unwrap_or("").to_string();
