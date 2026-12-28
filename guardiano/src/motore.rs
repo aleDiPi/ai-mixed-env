@@ -71,6 +71,17 @@ fn col_processo<T>(p: &Processo, f: impl FnOnce(&sysinfo::Process) -> T) -> Opti
     stesso.then(|| f(vivo))
 }
 
+/// Finché compare nell'elenco dei processi. Windows lo tiene lì per qualche decimo di secondo
+/// mentre lo chiude, senza più dirne il programma: `col_processo` lo darebbe già per finito.
+fn presente(p: &Processo) -> bool {
+    let Ok(mut s) = System::new() else { return false };
+    let pid = Pid::from_u32(p.pid);
+    s.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, ProcessRefreshKind::nothing());
+    s.process(pid).is_some_and(|v| {
+        [0, p.nato].contains(&v.start_time()) && !matches!(v.status(), ProcessStatus::Zombie | ProcessStatus::Dead)
+    })
+}
+
 fn in_esecuzione(m: &Memoria) -> Option<&Processo> {
     m.processo.as_ref().filter(|p| col_processo(p, |_| ()).is_some())
 }
@@ -100,7 +111,7 @@ fn ferma(m: &mut Memoria) {
     if let Some(p) = m.processo.take() {
         col_processo(&p, |v| v.kill());
         let inizio = Instant::now();
-        while col_processo(&p, |_| ()).is_some() && inizio.elapsed() < Duration::from_secs(10) {
+        while presente(&p) && inizio.elapsed() < Duration::from_secs(10) {
             std::thread::sleep(Duration::from_millis(100));
         }
         m.vram_mb = None;

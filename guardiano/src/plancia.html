@@ -109,7 +109,7 @@ const CASELLE=[
  leggi:()=>({v:h().gpu_carico,u:'%',max:100,limite:stato.modello.in_uso?0:config.gpu_carico_max,nota:stato.modello.in_uso?'Qwen al lavoro, limite sospeso':'limite '+(config.gpu_carico_max||'spento')}),
  campi:[perc('gpu_carico_max','Non avviare Qwen oltre',{a:SPENTO})]},
 {nome:'Memoria GPU usata',spiega:'Conta solo quella degli altri programmi: oltre il limite manca lo spazio per il modello principale.',
- leggi(){const a=h().vram_altri_mb;return {v:h().vram_usata_mb==null?null:h().vram_usata_mb/1024,u:' GB',max:h().vram_totale_mb/1024||16,oltre:!stato.modello.in_uso&&config.vram_altri_max_mb>0&&a>=config.vram_altri_max_mb,nota:(a==null?'':`altri programmi ${num(a/1024)} GB, `)+'limite '+(config.vram_altri_max_mb?num(config.vram_altri_max_mb/1024)+' GB':'spento')}},
+ leggi(){const a=stato.coda.some(x=>x.in_corso&&x.tipo==='immagine')?null:h().vram_altri_mb;return {v:h().vram_usata_mb==null?null:h().vram_usata_mb/1024,u:' GB',max:h().vram_totale_mb/1024||16,oltre:!stato.modello.in_uso&&config.vram_altri_max_mb>0&&a>=config.vram_altri_max_mb,nota:(a==null?'':`altri programmi ${num(a/1024)} GB, `)+'limite '+(config.vram_altri_max_mb?num(config.vram_altri_max_mb/1024)+' GB':'spento')}},
  campi:[{n:'vram_altri_max_mb',t:'Altri programmi, al massimo',u:'MB',min:0,max:()=>h().vram_totale_mb||16384,passo:128,a:SPENTO}]},
 {nome:'RAM libera',taratura:true,spiega:'Sotto il minimo si ferma anche il compito in corso.',
  leggi:()=>({v:h().ram_libera_gb,u:' GB',max:h().ram_totale_gb||32,limite:config.ram_libera_min_gb,sotto:true,nota:`su ${num(h().ram_totale_gb||0,0)} GB, minimo ${config.ram_libera_min_gb?num(config.ram_libera_min_gb)+' GB':'spento'}`}),
