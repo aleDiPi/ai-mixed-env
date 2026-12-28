@@ -40,7 +40,7 @@ $l.Arguments='apri'
 $l.WorkingDirectory=$env:GUARDIANO_CASA
 $l.IconLocation="$env:GUARDIANO_CASA\guardiano.ico,0"
 $l.WindowStyle=7
-$l.Description='Chat con Qwen, immagini e limiti'
+$l.Description='Chat, immagini e limiti dei modelli locali'
 $l.Save()
 "#;
     let casa = config::cartella();

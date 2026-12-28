@@ -1,6 +1,7 @@
 //! Genera un'immagine con sd-cli di stable-diffusion.cpp: un comando per ogni immagine,
-//! senza porte di rete. Non convive con Qwen nella memoria video, quindi prima lo spegne.
+//! senza porte di rete. Non convive con il modello di testo nella memoria video, quindi prima lo spegne.
 use crate::config::{self, Config, Preferenza};
+use crate::elenco::{Modello, Tipo};
 use crate::{decisione, hardware, modello, motore, percorsi, registro};
 use serde::Deserialize;
 use std::fs;
@@ -26,6 +27,9 @@ pub struct Richiesta {
     pub seme: Option<u32>,
     #[serde(default)]
     pub sovrascrivi: bool,
+    /// Nome o file, se l'elenco ne ha più di uno.
+    #[serde(default)]
+    pub modello: String,
 }
 
 fn lato() -> u32 {
@@ -45,7 +49,7 @@ impl Richiesta {
 }
 
 pub fn installato(c: &Config) -> bool {
-    [&c.programma_immagini, &c.modello_immagini, &c.encoder_immagini, &c.vae_immagini].iter().all(|p| !p.is_empty())
+    c.per_immagini().is_some()
 }
 
 /// Perché adesso non si può generare. Serve quasi tutta la scheda video, quindi con un
@@ -110,6 +114,8 @@ fn ascolta(mut da: impl Read + Send + 'static) -> std::thread::JoinHandle<String
 /// A turno già preso.
 pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool) -> Result<String, String> {
     a.verifica()?;
+    let predefinito = c.per_immagini().ok_or("Nessun modello per le immagini installato.")?;
+    let modello = if a.modello.is_empty() { predefinito } else { c.scegli(&a.modello, Tipo::Immagini)? };
     let finale = percorsi::verifica(&a.file, &c.per_scrivere(), "la scrittura")?;
     if finale.exists() && !a.sovrascrivi {
         return Err(format!("Il file esiste già: {}", percorsi::mostra(&finale)));
@@ -127,7 +133,7 @@ pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool) -> Result<String,
         u32::from_le_bytes(b)
     }) & 0x7fff_ffff;
     segna("caricamento del modello".into());
-    let esito = esegui(c, a, seme, &richiesta, &provvisoria, annulla);
+    let esito = esegui(c, modello, a, seme, &richiesta, &provvisoria, annulla);
     segna(String::new());
     let _ = fs::remove_file(&richiesta);
     let secondi = inizio.elapsed().as_secs_f64();
@@ -151,23 +157,38 @@ pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool) -> Result<String,
     ))
 }
 
-fn esegui(c: &Config, a: &Richiesta, seme: u32, richiesta: &Path, uscita: &Path, annulla: &AtomicBool) -> Result<(), String> {
+fn esegui(
+    c: &Config,
+    m: &Modello,
+    a: &Richiesta,
+    seme: u32,
+    richiesta: &Path,
+    uscita: &Path,
+    annulla: &AtomicBool,
+) -> Result<(), String> {
     let mut comando = Command::new(&c.programma_immagini);
+    // Senza file a parte il modello contiene già tutto.
+    let completo = m.encoder.is_empty() && m.vae.is_empty();
+    comando.args([if completo { "-m" } else { "--diffusion-model" }, &m.file]);
+    for (opzione, file) in [("--llm", &m.encoder), ("--vae", &m.vae)] {
+        if !file.is_empty() {
+            comando.args([opzione, file]);
+        }
+    }
     comando
-        .args(["--diffusion-model", &c.modello_immagini, "--llm", &c.encoder_immagini, "--vae", &c.vae_immagini])
         .arg("--prompt-file")
         .arg(richiesta)
         .arg("-o")
         .arg(uscita)
         // La descrizione non finisce dentro il file dell'immagine.
-        .args(["--disable-image-metadata", "--cfg-scale", "1.0", "--sampling-method", "euler"])
-        .args(["--steps", &c.passi_immagini.to_string(), "-s", &seme.to_string()])
+        .args(["--disable-image-metadata", "--cfg-scale", &m.guida.to_string(), "--sampling-method", "euler"])
+        .args(["--steps", &m.passi.to_string(), "-s", &seme.to_string()])
         .args(["-W", &a.larghezza.to_string(), "-H", &a.altezza.to_string()])
         .current_dir(config::cartella())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut figlio = motore::avvia_con_tetto(&mut comando, c.ram_immagini_gb)?;
+    let mut figlio = motore::avvia_con_tetto(&mut comando, m.ram_gb)?;
     let uscite = (figlio.stdout.take().map(ascolta), figlio.stderr.take().map(ascolta));
     let (inizio, mut controllo) = (Instant::now(), Instant::now());
     let esito = loop {

@@ -82,7 +82,7 @@ mod windows {
         let esito = ultimo["esito"].as_str().unwrap_or("");
         let recente = ultimo["ora"].as_u64().is_some_and(|o| limiti::adesso().saturating_sub(o) < SEGNALA);
         if recente && matches!(esito, "loop" | "silenzio" | "tempo" | "hardware") {
-            return (4, format!("Guardiano: Qwen fermato ({esito})"));
+            return (4, format!("Guardiano: modello locale fermato ({esito})"));
         }
         let scelta = s["decisione"]["scelta"].as_str().unwrap_or("");
         let n = DISEGNI.iter().position(|d| d.0 == scelta).unwrap_or(0);

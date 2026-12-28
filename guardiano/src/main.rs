@@ -5,6 +5,7 @@ mod consigli;
 mod conteggio;
 mod decisione;
 mod diretto;
+mod elenco;
 mod firewall;
 mod hardware;
 mod icona;
@@ -30,12 +31,12 @@ const AIUTO: &str = "Uso: guardiano [apri | icona | plancia | collegamento | fir
   collegamento
            mette il Guardiano nel menu Start, per usarlo senza Claude
   firewall [aggiungi | togli | mostra]
-           verifica la regola che toglie internet a Qwen, la aggiunge, la toglie
+           verifica la regola che toglie internet ai modelli, la aggiunge, la toglie
            o mostra i comandi senza eseguirli
   mcp      collega Claude al modello locale
   barra    riceve i limiti del piano dalla barra di stato di Claude Code
   ruoli    applica agli agenti il modello scelto nella plancia
-  taratura (normale | leggero)
+  taratura (nome del modello)
            prova il modello e ricava i limiti da consigliare";
 
 /// Claude Code invia i dati della sessione e mostra la riga stampata qui.

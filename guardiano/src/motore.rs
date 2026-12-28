@@ -3,6 +3,7 @@
 //! Cambia solo tra un compito e l'altro e ferma solo i processi avviati da qui.
 use crate::config::{self, Config};
 use crate::decisione::{self, Livello};
+use crate::elenco::{Modello, Tipo};
 use crate::hardware::{self, Letture};
 use crate::{limiti, modello};
 use serde::{Deserialize, Serialize};
@@ -23,7 +24,9 @@ struct Processo {
     pid: u32,
     nato: u64,
     programma: String,
-    livello: Livello,
+    /// Il file del modello.
+    #[serde(default)]
+    modello: String,
     /// Tutto ciò che, se cambia nella plancia, richiede un nuovo avvio.
     avvio: Vec<String>,
 }
@@ -55,7 +58,7 @@ fn scrivi(m: &Memoria) {
 
 /// Il Guardiano avvia i modelli solo se l'utente ha indicato programma e modello.
 pub fn gestito(c: &Config) -> bool {
-    !c.llama_server.is_empty() && !c.modello_normale.is_empty()
+    !c.llama_server.is_empty() && !c.per_livello(Livello::Normale).is_empty()
 }
 
 /// Esegue `f` sul processo, solo se è ancora quello avviato dal Guardiano.
@@ -86,9 +89,9 @@ fn in_esecuzione(m: &Memoria) -> Option<&Processo> {
     m.processo.as_ref().filter(|p| col_processo(p, |_| ()).is_some())
 }
 
-/// Livello del modello caricato, se lo ha avviato il Guardiano.
-pub fn caricato() -> Option<Livello> {
-    in_esecuzione(&leggi()).map(|p| p.livello)
+/// Il file del modello caricato, se lo ha avviato il Guardiano.
+pub fn caricato() -> Option<String> {
+    in_esecuzione(&leggi()).map(|p| p.modello.clone())
 }
 
 pub fn vram_normale() -> Option<u32> {
@@ -119,8 +122,7 @@ fn ferma(m: &mut Memoria) {
     }
 }
 
-fn argomenti(c: &Config, livello: Livello, porta: u16) -> Vec<String> {
-    let modello = if livello == Livello::Leggero { &c.modello_leggero } else { &c.modello_normale };
+fn argomenti(c: &Config, modello: &str, porta: u16) -> Vec<String> {
     let (porta, contesto) = (porta.to_string(), c.contesto.to_string());
     [
         "-m", modello,
@@ -178,22 +180,22 @@ fn ultime_righe() -> String {
     righe.into_iter().rev().collect::<Vec<_>>().join("\n")
 }
 
-fn accendi(c: &Config, livello: Livello, m: &mut Memoria, annulla: &AtomicBool) -> Result<(), String> {
+fn accendi(c: &Config, modello: &Modello, m: &mut Memoria, annulla: &AtomicBool) -> Result<(), String> {
     let (_, porta) = config::indirizzo_locale(&c.indirizzo)?;
-    let avvio = argomenti(c, livello, porta);
+    let avvio = argomenti(c, &modello.file, porta);
     let prima = hardware::leggi().vram_usata_mb;
     let log = File::create(config::cartella().join("motore.log")).map_err(|e| e.to_string())?;
     let errori = log.try_clone().map_err(|e| e.to_string())?;
     let mut comando = Command::new(&c.llama_server);
     comando.args(&avvio).stdin(Stdio::null()).stdout(log).stderr(errori).current_dir(config::cartella());
-    let mut figlio = avvia_con_tetto(&mut comando, if livello == Livello::Leggero { c.ram_leggero_gb } else { c.ram_normale_gb })?;
+    let mut figlio = avvia_con_tetto(&mut comando, modello.ram_gb)?;
     let mut s = System::new().map_err(|e| e.to_string())?;
     let pid = Pid::from_u32(figlio.id());
     let cosa = ProcessRefreshKind::nothing().with_exe(UpdateKind::Always);
     s.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, cosa);
     m.processo = s.process(pid).and_then(|p| {
         let programma = p.exe()?.to_string_lossy().into_owned();
-        Some(Processo { pid: figlio.id(), nato: p.start_time(), programma, livello, avvio })
+        Some(Processo { pid: figlio.id(), nato: p.start_time(), programma, modello: modello.file.clone(), avvio })
     });
     scrivi(m);
 
@@ -223,7 +225,7 @@ fn accendi(c: &Config, livello: Livello, m: &mut Memoria, annulla: &AtomicBool) 
     // Raccoglie l'uscita del processo quando finirà.
     std::thread::spawn(move || figlio.wait());
     m.vram_mb = hardware::leggi().vram_usata_mb.zip(prima).map(|(dopo, prima)| dopo.saturating_sub(prima));
-    if livello == Livello::Normale && m.vram_mb.is_some() {
+    if modello.file == c.modello_normale && m.vram_mb.is_some() {
         m.vram_normale_mb = m.vram_mb;
     }
     m.ultimo_uso = limiti::adesso();
@@ -248,42 +250,54 @@ pub fn nessun_generatore() -> Result<(), String> {
 }
 
 /// Da chiamare col turno preso: prepara il modello giusto per il prossimo compito.
-pub fn prepara(c: &Config, voluto: Livello, per_grafica: bool, annulla: &AtomicBool) -> Result<Option<Livello>, String> {
+pub fn prepara(c: &Config, voluto: Livello, scelto: Option<&Modello>, annulla: &AtomicBool) -> Result<Option<String>, String> {
     if !gestito(c) {
         return Ok(None);
     }
     let mut m = leggi();
     let ora = limiti::adesso();
-    if voluto == Livello::Leggero && per_grafica {
+    if voluto == Livello::Leggero {
         m.ultima_grafica = ora;
+        scrivi(&m);
     }
     let livello = livello_adatto(voluto, m.ultima_grafica, ora, c.attesa_cambio_min, decisione::usa_leggero(c));
+    let adatto = scelto.filter(|_| livello == Livello::Normale).or_else(|| c.trova(c.per_livello(livello)));
+    usa(c, adatto.ok_or("Il modello scelto non è nell'elenco.")?, annulla)
+}
+
+/// Come `prepara`, ma con un modello preciso. Restituisce il file del modello acceso,
+/// o niente se il server è di un altro programma.
+pub fn usa(c: &Config, modello: &Modello, annulla: &AtomicBool) -> Result<Option<String>, String> {
+    if c.llama_server.is_empty() {
+        return Ok(None);
+    }
+    let mut m = leggi();
     let porta = config::indirizzo_locale(&c.indirizzo)?.1;
-    let giusto = in_esecuzione(&m).map(|p| p.livello == livello && p.avvio == argomenti(c, livello, porta));
+    let giusto = in_esecuzione(&m).map(|p| p.modello == modello.file && p.avvio == argomenti(c, &modello.file, porta));
     match giusto {
         Some(true) if modello::pronto(c).is_ok() => {}
         // Un server avviato da altri: si usa com'è, senza cambiarlo né fermarlo.
         None if modello::pronto(c).is_ok() => return Ok(None),
         _ => {
             ferma(&mut m);
-            accendi(c, livello, &mut m, annulla)?;
+            accendi(c, modello, &mut m, annulla)?;
         }
     }
-    m.ultimo_uso = ora;
+    m.ultimo_uso = limiti::adesso();
     scrivi(&m);
-    Ok(Some(livello))
+    Ok(Some(modello.file.clone()))
 }
 
 /// Per la taratura, col turno preso. Restituisce la memoria video occupata.
-pub fn accendi_per_prova(c: &Config, livello: Livello, annulla: &AtomicBool) -> Result<Option<u32>, String> {
+pub fn accendi_per_prova(c: &Config, modello: &Modello, annulla: &AtomicBool) -> Result<Option<u32>, String> {
     let mut m = leggi();
-    accendi(c, livello, &mut m, annulla)?;
+    accendi(c, modello, &mut m, annulla)?;
     Ok(m.vram_mb)
 }
 
 /// Le prove con contesti grandi occupano più memoria video: vale quella dell'uso normale.
-pub fn segna_vram(livello: Livello, vram_mb: Option<u32>) {
-    if livello == Livello::Normale && vram_mb.is_some() {
+pub fn segna_vram(principale: bool, vram_mb: Option<u32>) {
+    if principale && vram_mb.is_some() {
         scrivi(&Memoria { vram_normale_mb: vram_mb, ..leggi() });
     }
 }
@@ -303,7 +317,7 @@ pub fn usato() {
 /// Libera la memoria video quando il modello non serve o quando inizia un gioco.
 fn da_fermare(c: &Config, m: &Memoria, grafica: bool, ora: u64) -> bool {
     let inattivo = c.spegni_dopo_min > 0 && ora.saturating_sub(m.ultimo_uso) >= u64::from(c.spegni_dopo_min) * 60;
-    let troppo_grande = grafica && m.processo.as_ref().is_some_and(|p| p.livello == Livello::Normale);
+    let troppo_grande = grafica && m.processo.as_ref().is_some_and(|p| p.modello != c.modello_leggero);
     inattivo || troppo_grande || c.preferenza == config::Preferenza::Cloud || !gestito(c)
 }
 
@@ -339,12 +353,14 @@ pub fn chiudi() {
     }
 }
 
-/// Controlli sui percorsi scelti nella plancia.
-pub fn verifica_percorsi(c: &Config) -> Result<(), String> {
+/// Controlli sui percorsi scelti nella plancia. Quelli di prima non si ricontrollano:
+/// un file spostato non deve impedire di cambiare il resto.
+pub fn verifica_percorsi(c: &Config, prima: &Config) -> Result<(), String> {
     let controlla = |p: &str, cosa: &str, nome: fn(&str) -> bool| {
         let f = Path::new(p);
         let n = f.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-        if p.is_empty() || (f.is_absolute() && f.is_file() && nome(&n)) {
+        let noti = prima.modelli.iter().flat_map(|m| [&m.file, &m.encoder, &m.vae]).chain([&prima.llama_server, &prima.programma_immagini]);
+        if p.is_empty() || noti.into_iter().any(|n| n == p) || (f.is_absolute() && f.is_file() && nome(&n)) {
             Ok(())
         } else {
             Err(format!("{cosa}: serve il percorso completo di un file esistente. Ricevuto: {p}"))
@@ -352,13 +368,14 @@ pub fn verifica_percorsi(c: &Config) -> Result<(), String> {
     };
     let gguf = |n: &str| n.ends_with(".gguf");
     controlla(&c.llama_server, "Programma llama-server", |n| n.starts_with("llama-server"))?;
-    controlla(&c.modello_normale, "Modello principale", gguf)?;
-    controlla(&c.modello_leggero, "Modello leggero", gguf)?;
     let pesi = |n: &str| n.ends_with(".gguf") || n.ends_with(".safetensors");
     controlla(&c.programma_immagini, "Programma sd-cli", |n| n.starts_with("sd-cli"))?;
-    controlla(&c.modello_immagini, "Modello per le immagini", pesi)?;
-    controlla(&c.encoder_immagini, "Lettore delle descrizioni", pesi)?;
-    controlla(&c.vae_immagini, "Decodificatore", pesi)
+    for m in &c.modelli {
+        controlla(&m.file, &m.nome, if m.tipo == Tipo::Testo { gguf } else { pesi })?;
+        controlla(&m.encoder, "Lettore delle descrizioni", pesi)?;
+        controlla(&m.vae, "Decodificatore", pesi)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -377,13 +394,13 @@ mod prove {
 
     #[test]
     fn si_ferma_se_non_serve() {
-        let c = Config { llama_server: "x".into(), modello_normale: "y".into(), ..Config::default() };
-        let m = |livello| Memoria {
-            processo: Some(Processo { pid: 1, nato: 1, programma: String::new(), livello, avvio: vec![] }),
+        let c = Config { llama_server: "x".into(), modello_normale: "n".into(), modello_leggero: "l".into(), ..Config::default() };
+        let m = |modello: &str| Memoria {
+            processo: Some(Processo { pid: 1, nato: 1, programma: String::new(), modello: modello.into(), avvio: vec![] }),
             ultimo_uso: 1000,
             ..Memoria::default()
         };
-        let (n, l) = (m(Livello::Normale), m(Livello::Leggero));
+        let (n, l) = (m("n"), m("l"));
         assert!(!da_fermare(&c, &n, false, 1010));
         assert!(da_fermare(&c, &n, true, 1010));
         assert!(!da_fermare(&c, &l, true, 1010));
@@ -398,7 +415,7 @@ mod prove {
             pid: std::process::id(),
             nato: 1,
             programma: "/altro".into(),
-            livello: Livello::Normale,
+            modello: String::new(),
             avvio: vec![],
         };
         assert!(col_processo(&io, |_| ()).is_none());

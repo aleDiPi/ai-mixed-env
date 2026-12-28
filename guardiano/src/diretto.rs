@@ -1,7 +1,8 @@
-//! Uso diretto dalla plancia, senza Claude: chat con Qwen e creazione di immagini.
+//! Uso diretto dalla plancia, senza Claude: chat e creazione di immagini.
 //! Stessi limiti e stesso turno dei compiti di Claude. La chat vive solo in memoria.
-use crate::config::{self, Config, Preferenza, RuoloLocale};
-use crate::decisione::{self, Livello};
+use crate::config::{self, Config, Preferenza};
+use crate::decisione::{self, Decisione};
+use crate::elenco::{Modello, Tipo};
 use crate::modello::{self, Turno};
 use crate::{conteggio, hardware, immagini, limiti, motore, percorsi, registro};
 use serde::{Deserialize, Serialize};
@@ -20,7 +21,7 @@ struct Lavoro {
     /// Che cosa sta aspettando o facendo.
     nota: String,
     testo: String,
-    /// Il modello che ha risposto davvero.
+    /// Il nome del modello che ha risposto davvero.
     modello: String,
     errore: Option<String>,
     /// Il nome dell'ultima immagine creata.
@@ -65,8 +66,9 @@ struct Messaggio {
 #[derive(Deserialize)]
 struct Chat {
     messaggi: Vec<Messaggio>,
+    /// Vuoto: sceglie il Guardiano.
     #[serde(default)]
-    leggero: bool,
+    modello: String,
     #[serde(default)]
     ragiona: bool,
 }
@@ -76,6 +78,8 @@ struct Immagine {
     descrizione: String,
     larghezza: u32,
     altezza: u32,
+    #[serde(default)]
+    modello: String,
 }
 
 /// Le immagini chieste da qui non appartengono a un progetto.
@@ -144,16 +148,23 @@ fn turno() -> Result<Turno, String> {
 }
 
 /// A turno preso. Il piano di Claude qui non conta: queste richieste non lo usano.
-fn livello(c: &Config, leggero: bool) -> Result<Livello, String> {
+fn adatto(c: &Config, scelto: Option<&Modello>) -> Result<Decisione, String> {
     if c.preferenza == Preferenza::Cloud {
-        return Err("Hai scelto Sempre cloud. Per usare Qwen passa ad Automatico nella plancia.".into());
+        return Err("Hai scelto Sempre cloud. Per usare i modelli locali passa ad Automatico nella plancia.".into());
     }
     motore::nessun_generatore()?;
     let mut l = hardware::leggi_media();
     motore::completa(&mut l, modello::pronto(c).is_ok());
-    let c = Config { ruolo_locale: if leggero { RuoloLocale::Leggero } else { RuoloLocale::Automatico }, ..c.clone() };
-    let d = decisione::decidi(&c, &l, &limiti::Limiti::default(), false);
-    if d.permette_locale() { Ok(d.livello) } else { Err(format!("Ora il PC non è adatto. {}.", d.motivi.join("; "))) }
+    let d = decisione::decidi(c, &l, &limiti::Limiti::default(), false);
+    if !d.permette_locale() {
+        return Err(format!("Ora il PC non è adatto. {}.", d.motivi.join("; ")));
+    }
+    // Con un gioco aperto un modello grande non entra nella memoria video.
+    let grafica = decisione::grafica(c, &l);
+    if !grafica.is_empty() && scelto.is_some_and(|m| m.file != c.modello_leggero) {
+        return Err(format!("{}. Scegli Automatico o il modello leggero.", grafica.join("; ")));
+    }
+    Ok(d)
 }
 
 pub fn chat(v: Value) -> Result<Value, String> {
@@ -163,21 +174,20 @@ pub fn chat(v: Value) -> Result<Value, String> {
     }
     comincia(false, move |c| {
         let _turno = turno()?;
-        let voluto = livello(c, a.leggero)?;
-        if motore::gestito(c) && motore::caricato() != Some(voluto) {
-            nota("Qwen si sta avviando.");
-        }
-        // Scegliere il leggero qui non deve far credere al Guardiano che sia aperto un gioco.
-        let scelto = a.leggero;
-        let usato = motore::prepara(c, voluto, !scelto, &FERMA)?;
-        let file = match usato {
-            Some(Livello::Leggero) => c.modello_leggero.clone(),
-            Some(Livello::Normale) => c.modello_normale.clone(),
+        let scelto = if a.modello.is_empty() { None } else { Some(c.scegli(&a.modello, Tipo::Testo)?) };
+        let d = adatto(c, scelto)?;
+        nota("Preparazione del modello.");
+        let usato = match scelto {
+            Some(m) => motore::usa(c, m, &FERMA)?,
+            None => motore::prepara(c, d.livello, None, &FERMA)?,
+        };
+        let nome = match usato {
+            Some(f) => c.trova(&f).map_or(f.clone(), |m| m.nome.clone()),
             None => modello::pronto(c)?.0,
         };
         col_lavoro(|l| {
-            l.modello = file;
-            l.nota = if a.ragiona { "Qwen sta ragionando." } else { "Qwen sta leggendo." }.into();
+            l.modello = nome;
+            l.nota = if a.ragiona { "Sta ragionando." } else { "Sta leggendo." }.into();
         });
         let richiesta = modello::Richiesta { storia: storia(c, &a.messaggi), ragiona: a.ragiona, ..Default::default() };
         let r = modello::genera(c, &richiesta, &FERMA, |_, nuovo| {
@@ -223,7 +233,10 @@ pub fn immagine(v: Value) -> Result<Value, String> {
         return Err("Scrivi una descrizione.".into());
     }
     if !immagini::installato(&config::leggi()?) {
-        return Err("Nessun modello per le immagini: indica i file nella casella Qwen, alla voce Immagini.".into());
+        return Err("Nessun modello per le immagini: aggiungilo dalla casella Modelli.".into());
+    }
+    if !a.modello.is_empty() {
+        config::leggi()?.scegli(&a.modello, Tipo::Immagini)?;
     }
     let d = cartella_immagini();
     fs::create_dir_all(&d).map_err(|e| e.to_string())?;
@@ -235,6 +248,7 @@ pub fn immagine(v: Value) -> Result<Value, String> {
         altezza: a.altezza,
         seme: None,
         sovrascrivi: false,
+        modello: a.modello,
     };
     r.verifica()?;
     comincia(true, move |c| {

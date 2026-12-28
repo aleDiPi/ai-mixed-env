@@ -25,6 +25,8 @@ pub struct Richiesta {
     pub ragiona: bool,
     pub file: Option<String>,
     pub sovrascrivi: bool,
+    /// Nome o file di un modello dell'elenco.
+    pub modello: String,
     /// Una conversazione già pronta, al posto del compito: solo dalla plancia.
     #[serde(skip)]
     pub storia: Vec<Value>,

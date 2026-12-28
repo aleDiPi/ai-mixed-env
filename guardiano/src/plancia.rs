@@ -3,7 +3,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limiti::{self, Finestra, Limiti};
-use crate::{coda, collegamento, consigli, conteggio, decisione, diretto, firewall, hardware, icona, modello, motore, registro, taratura};
+use crate::{coda, collegamento, consigli, conteggio, decisione, diretto, elenco, firewall, hardware, icona, immagini, modello, motore, registro, taratura};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -80,7 +80,7 @@ pub fn avvia() -> Result<(), String> {
     apri_browser(&url);
     let _ = firewall::avvia("verifica".into());
     std::thread::spawn(conteggio::segui);
-    // Finché è aperta conta come una sessione: può accendere Qwen e lo spegne da sola.
+    // Finché è aperta conta come una sessione: può accendere un modello e lo spegne da sola.
     let sessione = icona::segna_sessione();
     std::thread::spawn(motore::sorveglia);
     let mut attesa = SILENZIO;
@@ -139,7 +139,7 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
         (Method::Get, "/api/stato") => stato(),
         (Method::Get, "/api/config") => {
             let (c, _) = leggi_o_predefinita();
-            Ok(json!({"config": c, "consigli": consigli::per_questo_pc(&c)}))
+            Ok(json!({"config": c, "consigli": consigli::per_questo_pc(&c), "tetti": consigli::tetti(&c)}))
         }
         (Method::Post, "/api/config") => {
             let c: Config = serde_json::from_value(leggi()?).map_err(|e| format!("Dati non validi: {e}"))?;
@@ -180,14 +180,18 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
         (Method::Post, "/api/taratura") => {
             match leggi()?["azione"].as_str() {
                 Some("ferma") => taratura::ferma()?,
-                Some(quale @ ("normale" | "leggero")) => a_parte(&["taratura", quale])?,
-                _ => return Err("Azione sconosciuta".into()),
+                Some(quale) => {
+                    config::leggi()?.scegli(quale, elenco::Tipo::Testo)?;
+                    a_parte(&["taratura", quale])?;
+                }
+                None => return Err("Azione sconosciuta".into()),
             }
             Ok(json!({"ok": true}))
         }
         (Method::Get, "/api/diretto") => Ok(diretto::stato()),
         (Method::Post, "/api/chat") => diretto::chat(leggi()?),
         (Method::Post, "/api/immagine") => diretto::immagine(leggi()?),
+        (Method::Post, "/api/cerca") => elenco::cerca(leggi()?["percorso"].as_str().unwrap_or("")),
         (Method::Post, "/api/ferma") => {
             diretto::ferma();
             Ok(json!({"ok": true}))
@@ -221,8 +225,10 @@ pub fn stato() -> Result<Value, String> {
     let acceso = modello::pronto(&c);
     motore::completa(&mut l, acceso.is_ok());
     let mut d = decisione::decidi(&c, &l, &lim, in_uso);
+    // La plancia mostra solo ciò che si può fare con i modelli presenti.
+    let azioni = json!({"chat": acceso.is_ok() || motore::gestito(&c), "immagine": immagini::installato(&c)});
     let modello = match acceso {
-        Ok((nome, contesto)) => json!({"nome": nome, "contesto": contesto, "in_uso": in_uso, "livello": motore::caricato()}),
+        Ok((nome, contesto)) => json!({"nome": nome, "contesto": contesto, "in_uso": in_uso, "file": motore::caricato()}),
         Err(_) if motore::gestito(&c) => json!({"riposo": true, "in_uso": in_uso}),
         Err(e) => {
             d.senza_modello(&e);
@@ -237,7 +243,7 @@ pub fn stato() -> Result<Value, String> {
         "decisione": d, "hardware": l, "limiti": lim, "modello": modello,
         "scrive": c.per_scrivere(), "legge": c.per_leggere(),
         "registro": registro::ultimi(12), "ora": limiti::adesso(), "firewall": firewall::ultimo(),
-        "diretto": diretto::stato(), "collegamento": collegamento::presente(), "windows": cfg!(windows),
+        "azioni": azioni, "diretto": diretto::stato(), "collegamento": collegamento::presente(), "windows": cfg!(windows),
         "coda": coda::stato(), "taratura": taratura::stato(&c, in_uso), "token_s": modello::velocita_attuale().filter(|_| in_uso),
     }))
 }

@@ -2,7 +2,7 @@
 use crate::config::Config;
 use crate::decisione::{self, Decisione, Scelta};
 use crate::modello::{self, Richiesta};
-use crate::{coda, collegamento, config, conteggio, hardware, icona, immagini, isolato, limiti, motore, percorsi, plancia, registro, ruoli};
+use crate::{coda, collegamento, config, conteggio, elenco, hardware, icona, immagini, isolato, limiti, motore, percorsi, plancia, registro, ruoli};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -21,6 +21,7 @@ fn strumenti() -> Value {
         "file_contesto": {"type": "array", "items": {"type": "string"}, "description": "Percorsi completi letti dal programma, solo da cartelle consentite"},
         "max_token": {"type": "integer", "minimum": 1},
         "temperatura": {"type": "number", "minimum": 0, "maximum": 1.5},
+        "modello": testo("Nome di un modello elencato da stato. Predefinito: quello scelto dall'utente. Cambiare modello costa un riavvio di 10-30 secondi"),
         "ragiona": {"type": "boolean", "description": "Attiva il ragionamento: più lento, predefinito no"},
     });
     let rispondi = json!({"type": "object", "properties": comuni, "required": ["compito"]});
@@ -78,6 +79,28 @@ fn finestra(nome: &str, f: &Option<limiti::Finestra>) -> String {
     }
 }
 
+/// Solo se il Regista ha davvero una scelta da fare.
+fn modelli_di_testo(c: &Config) -> String {
+    let nomi: Vec<String> = c
+        .del_tipo(elenco::Tipo::Testo)
+        .map(|m| {
+            let ruolo = match &m.file {
+                f if *f == c.modello_normale => ", principale",
+                f if *f == c.modello_leggero => ", leggero",
+                _ => "",
+            };
+            format!("{}{ruolo}{}", m.nome, if m.uncensored() { ", uncensored" } else { "" })
+        })
+        .collect();
+    if nomi.len() < 2 || !motore::gestito(c) {
+        String::new()
+    } else if c.ruolo_locale == elenco::AUTOMATICO {
+        format!("Modelli di testo, puoi sceglierne uno con \"modello\": {}.\n", nomi.join("; "))
+    } else {
+        format!("Modello di testo fissato dall'utente: {}.\n", c.trova(&c.ruolo_locale).map_or("", |m| &m.nome))
+    }
+}
+
 fn stato() -> Result<String, String> {
     let c = config::leggi()?;
     let in_uso = modello::prendi_turno()?.is_none();
@@ -103,9 +126,9 @@ fn stato() -> Result<String, String> {
     };
     let v = |x: Option<u32>, u: &str| x.map_or("n.d.".into(), |x| format!("{x}{u}"));
     Ok(format!(
-        "{}\n{modello}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta.\nPull request: {}.\nImmagini: {}.\n{}",
+        "{}\n{modello}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta.\nPull request: {}.\nImmagini: {}.\n{}{}",
         consiglio(&d),
-        if d.livello == decisione::Livello::Leggero {
+        if motore::gestito(&c) && c.per_livello(d.livello) == c.modello_leggero {
             " LIVELLO LEGGERO: affida solo testi e codice semplice, il resto a Sonnet."
         } else {
             ""
@@ -130,6 +153,7 @@ fn stato() -> Result<String, String> {
         } else {
             "nessun modello installato"
         },
+        modelli_di_testo(&c),
         ruoli::riepilogo(&c),
     ))
 }
@@ -191,14 +215,19 @@ fn genera(
     annulla: &AtomicBool,
     mut avanza: impl FnMut(u64),
 ) -> Result<String, String> {
-    let livello = motore::prepara(c, d.livello, true, annulla).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None))?;
+    // Se l'utente ha fissato il modello di questo ruolo, vale la sua scelta.
+    let scelto = match a.modello.as_str() {
+        m if !m.is_empty() && c.ruolo_locale == elenco::AUTOMATICO => Some(c.scegli(m, elenco::Tipo::Testo)?),
+        _ => None,
+    };
+    let usato = motore::prepara(c, d.livello, scelto, annulla).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None))?;
     let r = modello::genera(c, a, annulla, |n, _| if n.is_multiple_of(100) { avanza(n) }).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0, None));
     motore::usato();
     let r = r?;
     conteggio::locale(&r.consumo);
-    let leggero = if livello == Some(decisione::Livello::Leggero) { ", livello leggero" } else { "" };
+    let nome_usato = usato.and_then(|f| c.trova(&f).map(|m| format!(", {}", m.nome))).unwrap_or_default();
     let velocita = r.token_s.map_or(String::new(), |v| format!(", {v:.0} token/s"));
-    let riepilogo = format!("{} token in {:.1} s{velocita}{leggero}", r.token, r.secondi);
+    let riepilogo = format!("{} token in {:.1} s{velocita}{nome_usato}", r.token, r.secondi);
     if let Some(f) = r.fermata {
         registro::annota(nome, f.tipo, r.token, r.secondi, r.token_s);
         let inizio = r.testo.char_indices().rev().nth(299).map_or(0, |(i, _)| i);

@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 const PROGRAMMA: &str = "llama-server.exe";
 /// Direzioni secondo INetFwRule: 1 entrata, 2 uscita.
+/// I nomi restano quelli della prima versione: con altri, una regola già aggiunta non si riconoscerebbe.
 const REGOLE: [(&str, u32); 2] = [("Guardiano: Qwen senza internet (uscita)", 2), ("Guardiano: Qwen senza internet (entrata)", 1)];
 
 static ULTIMO: Mutex<Value> = Mutex::new(Value::Null);
@@ -58,13 +59,13 @@ fn valuta(letto: &Value, programma: &str) -> (&'static str, String) {
     let regole = letto["regole"].as_array().unwrap_or(&vuoto);
     if programma.is_empty() {
         return if regole.is_empty() {
-            ("sconosciuto", "Avvia Qwen una volta, così riconosco il programma da bloccare.".into())
+            ("sconosciuto", "Avvia un modello di testo una volta, così riconosco il programma da bloccare.".into())
         } else {
-            ("da aggiornare", "Ci sono regole, ma non so quale programma usa Qwen. Avvialo e verifica di nuovo.".into())
+            ("da aggiornare", "Ci sono regole, ma non so quale programma usano i modelli. Avviane uno e verifica di nuovo.".into())
         };
     }
     if regole.is_empty() {
-        return ("assente", "Manca la regola: il programma di Qwen potrebbe collegarsi a internet.".into());
+        return ("assente", "Manca la regola: il programma dei modelli potrebbe collegarsi a internet.".into());
     }
     let valida = |direzione: u32| {
         regole.iter().any(|r| {
@@ -81,7 +82,7 @@ fn valuta(letto: &Value, programma: &str) -> (&'static str, String) {
     if letto["firewall_acceso"] != true {
         return ("spento", "La regola c'è, ma il firewall di Windows è spento.".into());
     }
-    ("attiva", "Il programma di Qwen non può usare internet. Il collegamento con Claude resta attivo.".into())
+    ("attiva", "Il programma dei modelli non può usare internet. Il collegamento con Claude resta attivo.".into())
 }
 
 fn verifica() -> Result<Value, String> {
@@ -94,7 +95,7 @@ fn verifica() -> Result<Value, String> {
     let in_uso = std::fs::canonicalize(in_uso).map_or(in_uso.to_string(), |p| crate::percorsi::mostra(&p));
     let nome = in_uso.rsplit('\\').next().unwrap_or("").to_lowercase();
     if !in_uso.is_empty() && nome != PROGRAMMA {
-        return Err(format!("All'indirizzo di Qwen risponde {nome}, non {PROGRAMMA}: non lo blocco."));
+        return Err(format!("All'indirizzo del modello locale risponde {nome}, non {PROGRAMMA}: non lo blocco."));
     }
     let programma = if in_uso.is_empty() { noto } else { in_uso };
     if !programma.is_empty() {
