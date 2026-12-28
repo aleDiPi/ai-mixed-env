@@ -175,6 +175,9 @@ fn esegui(
             comando.args([opzione, file]);
         }
     }
+    if !m.sequenza.is_empty() {
+        comando.args(["--sigmas", &m.sequenza]);
+    }
     comando
         .arg("--prompt-file")
         .arg(richiesta)

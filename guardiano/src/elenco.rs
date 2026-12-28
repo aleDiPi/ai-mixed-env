@@ -35,6 +35,10 @@ pub struct Modello {
     pub passi: u32,
     #[serde(default = "guida")]
     pub guida: f64,
+    /// La sequenza dei passi (sigmas) che certi modelli rapidi richiedono: numeri separati
+    /// da virgole o un nome noto a sd-cli. Vuota: quella predefinita.
+    #[serde(default)]
+    pub sequenza: String,
 }
 
 fn ram() -> f64 {
@@ -51,7 +55,7 @@ fn guida() -> f64 {
 
 impl Modello {
     pub fn nuovo(file: &str, tipo: Tipo) -> Self {
-        Modello { file: file.into(), nome: nome_da_file(file), tipo, ram_gb: ram(), encoder: String::new(), vae: String::new(), passi: passi(), guida: guida() }
+        Modello { file: file.into(), nome: nome_da_file(file), tipo, ram_gb: ram(), encoder: String::new(), vae: String::new(), passi: passi(), guida: guida(), sequenza: String::new() }
     }
 
     /// Lo dichiara il nome del file: è solo un'etichetta.
@@ -117,6 +121,13 @@ impl Config {
             if !(1.0..=1024.0).contains(&m.ram_gb) || !(1..=50).contains(&m.passi) || !(0.0..=30.0).contains(&m.guida) {
                 return Err(format!("{}: il tetto di RAM parte da 1 GB, i passi vanno da 1 a 50, la guida da 0 a 30.", m.nome));
             }
+        }
+        // Finisce tra gli argomenti di sd-cli: niente spazi e niente che sembri un'opzione.
+        if let Some(m) = self.modelli.iter().find(|m| {
+            let s = &m.sequenza;
+            s.len() > 400 || s.starts_with('-') || !s.chars().all(|c| c.is_ascii_alphanumeric() || ".,-".contains(c))
+        }) {
+            return Err(format!("{}: la sequenza dei passi è fatta di numeri separati da virgole, senza spazi, o di un nome noto a sd-cli.", m.nome));
         }
         for (ruolo, file, tipo) in [
             ("Modello principale", &self.modello_normale, Tipo::Testo),
