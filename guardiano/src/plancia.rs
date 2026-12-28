@@ -188,6 +188,7 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
             Ok(json!({"ok": true}))
         }
         (Method::Get, "/api/diretto") => Ok(diretto::stato()),
+        (Method::Post, "/api/scalda") => diretto::scalda(),
         (Method::Post, "/api/traduci") => diretto::traduci(leggi()?),
         (Method::Post, "/api/chat") => diretto::chat(leggi()?),
         (Method::Post, "/api/immagine") => diretto::immagine(leggi()?),

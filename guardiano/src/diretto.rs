@@ -36,6 +36,8 @@ static LAVORO: Mutex<Lavoro> = Mutex::new(Lavoro {
 /// L'ultima immagine creata: la salva l'utente dalla pagina, se la vuole.
 static CREATA: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 static FERMA: AtomicBool = AtomicBool::new(false);
+/// Interrompe `scalda`: la scheda video serve a un'immagine, o la pagina si chiude.
+static LASCIA: AtomicBool = AtomicBool::new(false);
 
 fn col_lavoro<T>(f: impl FnOnce(&mut Lavoro) -> T) -> T {
     f(&mut LAVORO.lock().unwrap_or_else(|e| e.into_inner()))
@@ -90,6 +92,7 @@ pub fn ultima() -> Result<Vec<u8>, String> {
 
 pub fn ferma() {
     FERMA.store(true, Ordering::Relaxed);
+    LASCIA.store(true, Ordering::Relaxed);
 }
 
 /// Alla chiusura della pagina: ferma il lavoro e aspetta che liberi la scheda video.
@@ -197,6 +200,25 @@ pub fn traduci(v: Value) -> Result<Value, String> {
     })
 }
 
+/// Mentre l'utente scrive la descrizione carica il modello leggero, così la traduzione è subito
+/// pronta. È solo un anticipo: se la scheda video serve ad altro, non fa nulla e non dà errori.
+pub fn scalda() -> Result<Value, String> {
+    let c = config::leggi()?;
+    let serve = !c.modello_leggero.is_empty() && motore::caricato().is_none() && !modello::prenotato() && !col_lavoro(|l| l.in_corso);
+    if serve {
+        LASCIA.store(false, Ordering::Relaxed);
+        std::thread::spawn(move || {
+            let Ok(Some(_turno)) = modello::prendi_turno() else { return };
+            let Some(m) = c.trova(&c.modello_leggero) else { return };
+            let Ok(d) = adatto(&c, Some(m)) else { return };
+            if !LASCIA.load(Ordering::Relaxed) {
+                let _ = motore::usa(&uso::applica(&c, d.uso, &m.file), m, &LASCIA);
+            }
+        });
+    }
+    Ok(json!({"ok": true}))
+}
+
 /// Aspetta il turno, prepara il modello (vuoto: sceglie il Guardiano) e ne raccoglie la risposta.
 fn rispondi(c: &Config, modello: &str, tipo: &str, inizio: &str, richiesta: impl FnOnce(&Config) -> modello::Richiesta) -> Result<(), String> {
     let _turno = turno()?;
@@ -277,6 +299,7 @@ pub fn immagine(v: Value) -> Result<Value, String> {
         partenza: if a.modifica { ultima()? } else { Vec::new() },
     };
     r.verifica()?;
+    LASCIA.store(true, Ordering::Relaxed);
     comincia(true, move |c| {
         let _turno = turno()?;
         nota("Preparazione della scheda video.");
