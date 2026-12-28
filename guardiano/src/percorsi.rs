@@ -42,11 +42,10 @@ pub fn verifica(richiesto: &str, cartelle: &[String], scopo: &str) -> Result<Pat
     if cartelle.is_empty() {
         return Err(format!("Nessuna cartella consentita per {scopo}. L'utente può sceglierla nella plancia."));
     }
-    let p = Path::new(richiesto);
-    if !assoluto_senza_salti(p) {
-        return Err(format!("Serve un percorso completo, senza \"..\": {richiesto}"));
+    let mut base = completa(richiesto, &cartelle[0]);
+    if !assoluto_senza_salti(&base) {
+        return Err(format!("Serve il nome del file o un percorso completo, senza \"..\": {richiesto}"));
     }
-    let mut base = p.to_path_buf();
     let mut resto = vec![];
     // symlink_metadata vede anche i collegamenti rotti, che quindi non passano per file nuovi.
     while base.symlink_metadata().is_err() {
@@ -71,7 +70,18 @@ pub fn verifica(richiesto: &str, cartelle: &[String], scopo: &str) -> Result<Pat
         }
         return Ok(file);
     }
-    Err(format!("Fuori dalle cartelle consentite per {scopo}: {richiesto}"))
+    Err(format!("Fuori dalle cartelle consentite per {scopo}: {richiesto}. Consentite: {}. Basta anche il solo nome del file.", cartelle.join(", ")))
+}
+
+/// Un nome senza percorso finisce nella prima cartella consentita: "faro.png" e
+/// "bozze/faro.png" indicano lo stesso file dentro bozze.
+fn completa(richiesto: &str, cartella: &str) -> PathBuf {
+    let (p, c) = (Path::new(richiesto), Path::new(cartella));
+    if richiesto.is_empty() || !p.components().all(|x| matches!(x, Component::Normal(_))) {
+        return p.to_path_buf();
+    }
+    let interno = c.file_name().and_then(|n| p.strip_prefix(n).ok()).filter(|r| !r.as_os_str().is_empty());
+    c.join(interno.unwrap_or(p))
 }
 
 /// Toglie il prefisso tecnico \\?\ che Windows aggiunge ai percorsi reali.
@@ -80,5 +90,24 @@ pub fn mostra(p: &Path) -> String {
     match s.strip_prefix(r"\\?\") {
         Some(r) if !r.starts_with("UNC\\") => r.to_string(),
         _ => s,
+    }
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+
+    #[test]
+    fn nomi_senza_percorso() {
+        let c = if cfg!(windows) { r"C:\lavoro\bozze" } else { "/lavoro/bozze" };
+        let dentro = |n: &str| Path::new(c).join(n);
+        assert_eq!(completa("faro.png", c), dentro("faro.png"));
+        assert_eq!(completa("bozze/faro.png", c), dentro("faro.png"));
+        assert_eq!(completa("src/faro.png", c), dentro("src").join("faro.png"));
+        assert_eq!(completa("bozze", c), dentro("bozze"));
+        assert_eq!(completa("../faro.png", c), Path::new("../faro.png"));
+        assert_eq!(completa("", c), Path::new(""));
+        #[cfg(windows)]
+        assert_eq!(completa(r"C:faro.png", c), Path::new(r"C:faro.png"));
     }
 }

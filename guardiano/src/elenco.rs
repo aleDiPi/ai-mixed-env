@@ -208,6 +208,9 @@ fn indovina(f: &Path) -> Option<Tipo> {
     const IMMAGINI: [&str; 14] =
         ["flux", "sd1", "sd2", "sd3", "sdxl", "qwen_image", "lumina2", "hidream", "auraflow", "chroma", "z_image", "pixart", "cosmos", "wan"];
     let nome = f.file_name()?.to_string_lossy().to_lowercase();
+    if nome.starts_with("ae.") || ["vae", "text_encoder", "clip_", "t5xxl"].iter().any(|x| nome.contains(x)) {
+        return None;
+    }
     if nome.ends_with(".safetensors") || nome.starts_with("flux") {
         return Some(Tipo::Immagini);
     }

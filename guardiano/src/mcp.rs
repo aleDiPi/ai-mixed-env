@@ -25,7 +25,7 @@ fn strumenti() -> Value {
         "ragiona": {"type": "boolean", "description": "Attiva il ragionamento: più lento, predefinito no"},
     });
     let rispondi = json!({"type": "object", "properties": comuni, "required": ["compito"]});
-    comuni["file"] = testo("Percorso completo del file da creare");
+    comuni["file"] = testo("Nome del file da creare, che finisce nella cartella delle bozze, o percorso completo in una cartella consentita");
     comuni["sovrascrivi"] = json!({"type": "boolean", "description": "Predefinito no"});
     let mut in_coda = comuni.clone();
     in_coda["tipo"] = json!({"type": "string", "enum": ["testo", "immagine"]});
