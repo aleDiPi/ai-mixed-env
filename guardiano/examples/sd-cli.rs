@@ -19,5 +19,6 @@ fn main() {
     }
     let prima = std::fs::read_to_string(dopo("--ref-image")).map(|t| format!(" [prima: {t}]")).unwrap_or_default();
     let visione = if a.iter().any(|x| x == "--llm_vision") { " con visione" } else { "" };
-    std::fs::write(dopo("-o"), format!("{testo} {}x{} seme {}{}{prima}{visione}", dopo("-W"), dopo("-H"), dopo("-s"), dopo("--sigmas"))).unwrap();
+    let pezzi = if dopo("--segmented-compute") == "on" { " a pezzi" } else { "" };
+    std::fs::write(dopo("-o"), format!("{testo} {}x{} seme {}{}{prima}{visione}{pezzi}", dopo("-W"), dopo("-H"), dopo("-s"), dopo("--sigmas"))).unwrap();
 }

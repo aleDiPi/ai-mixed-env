@@ -31,7 +31,7 @@ fn strumenti() -> Value {
     let mut in_coda = comuni.clone();
     in_coda["tipo"] = json!({"type": "string", "enum": ["testo", "immagine"]});
     in_coda["priorita"] = json!({"type": "integer", "description": "Più alta passa prima, predefinita 0. Le immagini passano comunque avanti ai testi."});
-    in_coda["larghezza"] = json!({"type": "integer", "description": "Solo immagini: da 256 a 1024, multiplo di 16, predefinita 1024"});
+    in_coda["larghezza"] = json!({"type": "integer", "description": "Solo immagini: da 256 a 2048, multiplo di 16, predefinita 1024. In tutto al massimo i pixel di 1536x1536; oltre 1024x1024 servono diversi minuti"});
     in_coda["altezza"] = in_coda["larghezza"].clone();
     in_coda["seme"] = json!({"type": "integer", "minimum": 0, "description": "Solo immagini: lo stesso seme ripete la stessa immagine"});
     json!([

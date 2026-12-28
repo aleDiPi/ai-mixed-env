@@ -12,9 +12,14 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// Un'immagine 1024x1024 richiede poco più di un minuto su una RX 6800.
-const DURATA_MASSIMA: Duration = Duration::from_secs(900);
-const LATO: std::ops::RangeInclusive<u32> = 256..=1024;
+/// Su una RX 6800 un'immagine 1024x1024 richiede circa un minuto, una 1536x1536 almeno cinque.
+const DURATA_MASSIMA: Duration = Duration::from_secs(1800);
+const LATO: std::ops::RangeInclusive<u32> = 256..=2048;
+/// Oltre, la memoria per il calcolo supera quella di una scheda da 16 GB: cresce con il quadrato dei pixel.
+const PIXEL_MASSIMI: u32 = 1536 * 1536;
+/// Fin qui il calcolo sta intero nella memoria video. Chi modifica un'immagine si ferma qui,
+/// perché anche quella di partenza occupa posto.
+const PIXEL_NORMALI: u32 = 1024 * 1024;
 
 #[derive(Debug, Deserialize)]
 pub struct Richiesta {
@@ -45,9 +50,19 @@ impl Richiesta {
             return Err("Le immagini si salvano in un file .png.".into());
         }
         if [self.larghezza, self.altezza].iter().any(|l| !LATO.contains(l) || l % 16 != 0) {
-            return Err("Larghezza e altezza vanno da 256 a 1024 e sono multipli di 16.".into());
+            return Err("Larghezza e altezza vanno da 256 a 2048 e sono multipli di 16.".into());
+        }
+        if self.pixel() > PIXEL_MASSIMI {
+            return Err("Immagine troppo grande: al massimo i pixel di una 1536x1536.".into());
+        }
+        if !self.partenza.is_empty() && self.pixel() > PIXEL_NORMALI {
+            return Err("Per modificare un'immagine scegli una risoluzione fino a 1024x1024: di più non sta nella memoria video.".into());
         }
         Ok(())
+    }
+
+    fn pixel(&self) -> u32 {
+        self.larghezza * self.altezza
     }
 }
 
@@ -204,6 +219,12 @@ impl Drop for Provvisori {
     }
 }
 
+/// In GB, lasciando mezzo GB agli altri programmi. A modello di testo già spento.
+fn vram_da_usare(totale_mb: u32, usata_mb: u32) -> Option<String> {
+    let mb = totale_mb.checked_sub(usata_mb + 512).filter(|m| *m >= 4096)?;
+    Some(format!("{:.1}", f64::from(mb) / 1024.0))
+}
+
 fn esegui(
     c: &Config,
     m: &Modello,
@@ -229,6 +250,14 @@ fn esegui(
     }
     if !m.sequenza.is_empty() {
         comando.args(["--sigmas", &m.sequenza]);
+    }
+    if a.pixel() > PIXEL_NORMALI {
+        // A pezzi e dentro la memoria video libera: se finisce nella RAM diventa lentissimo.
+        comando.args(["--segmented-compute", "on", "--vae-tiling", "--vae-tile-size", "1024x1024"]);
+        let l = hardware::leggi();
+        if let Some(gb) = l.vram_totale_mb.zip(l.vram_usata_mb).and_then(|(t, u)| vram_da_usare(t, u)) {
+            comando.args(["--max-vram", &gb]);
+        }
     }
     comando
         .arg("--prompt-file")
@@ -306,8 +335,22 @@ mod prove {
         let r = |file: &str, l: u32| serde_json::from_value::<Richiesta>(serde_json::json!({"compito": "x", "file": file, "larghezza": l})).unwrap().verifica();
         assert!(r("a.PNG", 512).is_ok());
         assert!(r("a.jpg", 512).is_err());
-        for l in [0, 250, 520, 2048] {
+        for l in [0, 250, 520, 2064] {
             assert!(r("a.png", l).is_err(), "{l}");
         }
+        let misura = |larghezza, altezza, partenza: &[u8]| {
+            Richiesta { compito: "x".into(), file: "a.png".into(), larghezza, altezza, seme: None, sovrascrivi: false, modello: String::new(), partenza: partenza.into() }.verifica()
+        };
+        assert!(misura(2048, 1152, b"").is_ok());
+        assert!(misura(1536, 1552, b"").is_err());
+        assert!(misura(1360, 768, b"x").is_ok());
+        assert!(misura(1040, 1024, b"x").is_err());
+    }
+
+    #[test]
+    fn memoria_video_da_usare() {
+        assert_eq!(vram_da_usare(16368, 2600).as_deref(), Some("12.9"));
+        assert_eq!(vram_da_usare(16368, 13000), None);
+        assert_eq!(vram_da_usare(4096, 5000), None);
     }
 }
