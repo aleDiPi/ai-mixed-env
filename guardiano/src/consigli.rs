@@ -1,7 +1,7 @@
 //! Valori consigliati per questo PC. La plancia li calcola una volta, quando si avvia.
 use crate::config::Config;
 use crate::hardware::{self, Letture};
-use crate::{modello, registro};
+use crate::{modello, motore, registro};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -20,7 +20,7 @@ pub fn all_avvio(c: &Config) -> &'static Consigli {
     static CONSIGLI: OnceLock<Consigli> = OnceLock::new();
     CONSIGLI.get_or_init(|| {
         let contesto = modello::pronto(c).ok().and_then(|(_, n)| n);
-        calcola(&hardware::leggi(), contesto, velocita(&registro::ultimi(50)))
+        calcola(&hardware::leggi(), contesto, velocita(&registro::ultimi(50)), motore::vram_normale())
     })
 }
 
@@ -34,16 +34,16 @@ fn velocita(registro: &[Value]) -> Option<f64> {
     (token >= 500.0 && secondi > 0.0).then(|| token / secondi)
 }
 
-fn calcola(l: &Letture, contesto_server: Option<u64>, velocita: Option<f64>) -> Consigli {
+fn calcola(l: &Letture, contesto_server: Option<u64>, velocita: Option<f64>, vram_modello: Option<u32>) -> Consigli {
     let mut c = Config::default();
     let mut motivi: BTreeMap<&str, String> = BTreeMap::new();
     if let Some(gb) = l.ram_totale_gb {
         c.ram_libera_min_gb = (gb / 10.0).round().clamp(2.0, 8.0);
         motivi.insert("ram_libera_min_gb", format!("un decimo di {gb:.0} GB"));
     }
-    if let Some(mb) = l.vram_totale_mb.filter(|&mb| mb >= 4096) {
-        c.vram_usata_max_mb = mb - 512;
-        motivi.insert("vram_usata_max_mb", format!("lascia liberi 512 MB su {mb}"));
+    if let Some((totale, modello)) = l.vram_totale_mb.zip(vram_modello).filter(|(t, m)| *t > m + 1512) {
+        c.vram_altri_max_mb = totale - modello - 512;
+        motivi.insert("vram_altri_max_mb", format!("il modello ne usa {modello} su {totale}"));
     }
     // Contesto minimo: anche se il modello ne regge di più, bastano 8192 token.
     if let Some(n) = contesto_server.and_then(|n| u32::try_from(n).ok()).filter(|&n| n >= 512) {
@@ -80,7 +80,7 @@ mod prove {
 
     #[test]
     fn senza_dati_restano_i_predefiniti() {
-        let c = calcola(&Letture::default(), None, None);
+        let c = calcola(&Letture::default(), None, None, None);
         assert!(c.values().all(|c| c.motivo.is_none()));
         assert_eq!(json!(config(&c)), json!(Config::default()));
     }
@@ -88,12 +88,12 @@ mod prove {
     #[test]
     fn si_adattano_al_pc_e_sono_sempre_validi() {
         let l = Letture { ram_totale_gb: Some(31.9), vram_totale_mb: Some(16368), ..Letture::default() };
-        let c = config(&calcola(&l, Some(16384), Some(47.0)));
-        assert_eq!((c.ram_libera_min_gb, c.vram_usata_max_mb), (3.0, 15856));
+        let c = config(&calcola(&l, Some(16384), Some(47.0), Some(12000)));
+        assert_eq!((c.ram_libera_min_gb, c.vram_altri_max_mb), (3.0, 3856));
         assert_eq!((c.contesto, c.max_token, c.secondi_massimi), (8192, 2000, 270));
         for (ram, n, v) in [(4.0, 512, 0.01), (1024.0, 1_000_000, 9999.0)] {
             let l = Letture { ram_totale_gb: Some(ram), ..Letture::default() };
-            config(&calcola(&l, Some(n), Some(v))).verifica().unwrap();
+            config(&calcola(&l, Some(n), Some(v), Some(99_999))).verifica().unwrap();
         }
     }
 

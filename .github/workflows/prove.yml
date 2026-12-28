@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo clippy --release --locked --all-targets -- -D warnings
       - run: cargo test --release --locked
-      - run: cargo build --release --locked
+      - run: cargo build --release --locked --bins --examples
       - name: Immagine per le prove del codice isolato
         if: runner.os == 'Linux'
         run: docker pull -q busybox

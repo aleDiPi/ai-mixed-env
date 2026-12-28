@@ -13,7 +13,7 @@ Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppator
 
 ## Il Guardiano
 
-È un programma per Windows scritto in Rust, incluso nel plugin. Non serve installare altro, a parte llama-server in ascolto su `127.0.0.1:8091` (la porta si cambia nella plancia).
+È un programma per Windows scritto in Rust, incluso nel plugin. Oltre al plugin servono solo [llama-server](https://github.com/ggml-org/llama.cpp/releases) e uno o due modelli in formato GGUF.
 
 - **Un compito alla volta**, anche tra sessioni diverse.
 - **Arresto automatico** in caso di testo ripetuto, tempo scaduto, silenzio, limite di token o PC sotto sforzo. In questi casi non salva nulla.
@@ -23,6 +23,20 @@ Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppator
 - **Codice isolato:** i test sul codice scritto dal modello girano in un contenitore Docker senza rete, che vede solo la cartella delle bozze e non può modificarla. Se Docker manca, Claude deve chiederti prima di eseguirlo.
 
 I limiti valgono per il modello locale, non per Claude, che ha i propri permessi.
+
+## Modello principale e modello leggero
+
+Nella plancia apri **Qwen** e indica il percorso di `llama-server.exe` e del modello principale. Da quel momento il Guardiano avvia il modello al primo compito, gli applica un tetto di RAM (10 GB se non lo cambi) e lo spegne dopo 10 minuti senza lavoro o quando chiudi l'ultima sessione di Claude.
+
+Puoi indicare anche un modello leggero, che occupa meno memoria video. Il Guardiano lo usa mentre giochi o lavori con programmi grafici, e torna al principale dopo 3 minuti. Riconosce questi casi da:
+
+- un programma a schermo intero che usa la scheda video;
+- il carico della scheda video dovuto ad altri programmi;
+- la memoria video occupata da altri programmi.
+
+Il modello cambia solo tra un compito e l'altro. Se il principale è fermo in memoria quando inizia un gioco, viene spento entro una decina di secondi. In **Quando giochi** puoi scegliere di usare solo il cloud.
+
+Se non indichi i percorsi, il Guardiano usa il server già in ascolto su `127.0.0.1:8091` e non lo avvia né lo ferma. Lo stesso vale per un server che hai acceso tu. Il tetto di RAM vale solo per i modelli avviati dal Guardiano.
 
 ## Togliere internet al programma di Qwen
 
@@ -60,7 +74,7 @@ Senza questi dati il Guardiano decide solo in base all'hardware. Quando la fines
 
 - Non legge la temperatura della CPU: su Windows servirebbe un driver con permessi di amministratore. Controlla temperatura della GPU, carico, VRAM e RAM.
 - Legge temperatura, carico e VRAM solo delle schede AMD.
-- Non avvia llama-server e non limita la sua RAM: controlla solo quella libera.
+- Non misura la memoria video dei singoli programmi: sottrae dal totale quella occupata dal modello al suo avvio.
 - Un loop che riformula ogni volta con parole diverse può sfuggire. In quel caso lo fermano i limiti di token e di tempo.
 - Una tabella di dati tutti uguali può essere scambiata per un loop.
 - Il modello non può collegarsi a internet da solo, ma il codice che scrive, una volta spostato nel progetto, ha gli stessi permessi del resto del progetto. La regola di eseguirlo prima solo isolato è un'istruzione per Claude, non un blocco del sistema.

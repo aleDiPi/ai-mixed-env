@@ -13,6 +13,9 @@ pub struct Letture {
     pub gpu_watt: Option<u32>,
     pub vram_usata_mb: Option<u32>,
     pub vram_totale_mb: Option<u32>,
+    /// Quella che non è del modello locale: la calcola `motore::completa`.
+    pub vram_altri_mb: Option<u32>,
+    pub gioco_a_schermo_intero: bool,
     pub cpu_carico: Option<u32>,
     pub ram_libera_gb: Option<f64>,
     pub ram_totale_gb: Option<f64>,
@@ -43,7 +46,27 @@ pub fn leggi() -> Letture {
     }
     #[cfg(windows)]
     amd::aggiungi(&mut l);
+    l.gioco_a_schermo_intero = schermo_intero(l.gpu_carico);
     l
+}
+
+/// Windows sa se c'è un programma a schermo intero. Un video lo è anche lui:
+/// conta solo se la scheda video lavora davvero.
+#[cfg(windows)]
+fn schermo_intero(gpu_carico: Option<u32>) -> bool {
+    use windows_sys::Win32::UI::Shell::{QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState};
+    const GPU_AL_LAVORO: u32 = 25;
+    let mut s = 0;
+    // SAFETY: scrive solo nella variabile passata.
+    if unsafe { SHQueryUserNotificationState(&mut s) } != 0 {
+        return false;
+    }
+    s == QUNS_RUNNING_D3D_FULL_SCREEN || (s == QUNS_BUSY && gpu_carico.is_some_and(|g| g >= GPU_AL_LAVORO))
+}
+
+#[cfg(not(windows))]
+fn schermo_intero(_gpu_carico: Option<u32>) -> bool {
+    false
 }
 
 /// Media di tre letture: un picco di un istante non conta come carico.

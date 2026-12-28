@@ -18,6 +18,14 @@ pub enum SeEntrambi {
     Aspetta,
 }
 
+/// Che cosa usare mentre l'utente gioca o usa programmi grafici.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum QuandoGrafica {
+    Leggero,
+    Cloud,
+}
+
 /// Chi unisce a `main` le pull request pronte.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -37,6 +45,16 @@ pub struct Config {
     pub temperatura: f64,
     pub secondi_massimi: u64,
     pub secondi_senza_risposta: u64,
+    // Avvio dei modelli: se i percorsi sono vuoti si usa il server già acceso
+    pub llama_server: String,
+    pub modello_normale: String,
+    pub modello_leggero: String,
+    pub ram_max_gb: f64,
+    pub spegni_dopo_min: u32,
+    // Giochi e programmi grafici
+    pub quando_grafica: QuandoGrafica,
+    pub attesa_cambio_min: u32,
+    pub schermo_intero: bool,
     // Loop
     pub loop_ripetizioni: u32,
     pub loop_novita_minima: u32,
@@ -53,7 +71,7 @@ pub struct Config {
     pub gpu_hotspot_max: u32,
     pub margine_ripresa: u32,
     pub gpu_carico_max: u32,
-    pub vram_usata_max_mb: u32,
+    pub vram_altri_max_mb: u32,
     pub cpu_carico_max: u32,
     pub ram_libera_min_gb: f64,
     // Limiti del piano Claude, in percentuale: 0 disattiva il controllo
@@ -72,6 +90,14 @@ impl Default for Config {
             temperatura: 0.2,
             secondi_massimi: 300,
             secondi_senza_risposta: 90,
+            llama_server: String::new(),
+            modello_normale: String::new(),
+            modello_leggero: String::new(),
+            ram_max_gb: 10.0,
+            spegni_dopo_min: 10,
+            quando_grafica: QuandoGrafica::Leggero,
+            attesa_cambio_min: 3,
+            schermo_intero: true,
             loop_ripetizioni: 6,
             loop_novita_minima: 30,
             sottocartella: "bozze".into(),
@@ -84,7 +110,7 @@ impl Default for Config {
             gpu_hotspot_max: 100,
             margine_ripresa: 8,
             gpu_carico_max: 60,
-            vram_usata_max_mb: 0,
+            vram_altri_max_mb: 3000,
             cpu_carico_max: 90,
             ram_libera_min_gb: 3.0,
             token_5_ore_max: 80,
@@ -114,7 +140,10 @@ impl Config {
         tra("gpu_temp_max", self.gpu_temp_max.into(), 0.0, 100.0)?;
         tra("gpu_hotspot_max", self.gpu_hotspot_max.into(), 0.0, 110.0)?;
         tra("margine_ripresa", self.margine_ripresa.into(), 0.0, 40.0)?;
-        tra("vram_usata_max_mb", self.vram_usata_max_mb.into(), 0.0, 1_000_000.0)?;
+        tra("ram_max_gb", self.ram_max_gb, 1.0, 1024.0)?;
+        tra("spegni_dopo_min", self.spegni_dopo_min.into(), 0.0, 1440.0)?;
+        tra("attesa_cambio_min", self.attesa_cambio_min.into(), 0.0, 120.0)?;
+        tra("vram_altri_max_mb", self.vram_altri_max_mb.into(), 0.0, 1_000_000.0)?;
         tra("ram_libera_min_gb", self.ram_libera_min_gb, 0.0, 4096.0)?;
         for (n, v) in [
             ("gpu_carico_max", self.gpu_carico_max),
@@ -226,6 +255,7 @@ pub fn scrivi(c: &Config) -> Result<(), String> {
     for d in c.cartelle_scrittura.iter().chain(&c.cartelle_lettura) {
         crate::percorsi::radice_valida(d)?;
     }
+    crate::motore::verifica_percorsi(c)?;
     let testo = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
     scrivi_intero(&file_config(), &testo).map_err(|e| format!("Non riesco a salvare la configurazione: {e}"))
 }

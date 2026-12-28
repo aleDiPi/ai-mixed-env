@@ -64,6 +64,8 @@ dialog h2{font-size:1.2rem;margin:0}
 .sotto button:hover{background:transparent}
 .errore{color:var(--rosso)}
 .fatto{color:var(--verde)}
+.parametro+details{margin-top:20px}
+summary{cursor:pointer}
 .tabella{overflow-x:auto;margin-top:14px}
 table{border-collapse:collapse;width:100%;font-size:.9rem}
 th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--linea);white-space:nowrap}
@@ -102,23 +104,24 @@ const CASELLE=[
 {nome:'Carico GPU',spiega:'Conta solo quando Qwen è fermo: così riconosce un gioco o un altro programma.',
  leggi:()=>({v:h().gpu_carico,u:'%',max:100,limite:stato.modello.in_uso?0:config.gpu_carico_max,nota:stato.modello.in_uso?'Qwen al lavoro, limite sospeso':'limite '+(config.gpu_carico_max||'spento')}),
  campi:[perc('gpu_carico_max','Non avviare Qwen oltre',{a:SPENTO})]},
-{nome:'Memoria GPU usata',spiega:'Qwen stesso ne occupa gran parte.',
- leggi:()=>({v:h().vram_usata_mb==null?null:h().vram_usata_mb/1024,u:' GB',max:h().vram_totale_mb/1024||16,limite:stato.modello.in_uso?0:config.vram_usata_max_mb/1024,nota:(h().vram_totale_mb?`su ${num(h().vram_totale_mb/1024,0)} GB, `:'')+'limite '+(config.vram_usata_max_mb?num(config.vram_usata_max_mb/1024)+' GB':'spento')}),
- campi:[{n:'vram_usata_max_mb',t:'Non avviare Qwen oltre',u:'MB',min:0,max:()=>h().vram_totale_mb||16384,passo:128,a:SPENTO}]},
+{nome:'Memoria GPU usata',spiega:'Conta solo quella degli altri programmi: oltre il limite manca lo spazio per il modello principale.',
+ leggi(){const a=h().vram_altri_mb;return {v:h().vram_usata_mb==null?null:h().vram_usata_mb/1024,u:' GB',max:h().vram_totale_mb/1024||16,oltre:!stato.modello.in_uso&&config.vram_altri_max_mb>0&&a>=config.vram_altri_max_mb,nota:(a==null?'':`altri programmi ${num(a/1024)} GB, `)+'limite '+(config.vram_altri_max_mb?num(config.vram_altri_max_mb/1024)+' GB':'spento')}},
+ campi:[{n:'vram_altri_max_mb',t:'Altri programmi, al massimo',u:'MB',min:0,max:()=>h().vram_totale_mb||16384,passo:128,a:SPENTO}]},
 {nome:'RAM libera',spiega:'Sotto il minimo si ferma anche il compito in corso.',
  leggi:()=>({v:h().ram_libera_gb,u:' GB',max:h().ram_totale_gb||32,limite:config.ram_libera_min_gb,sotto:true,nota:`su ${num(h().ram_totale_gb||0,0)} GB, minimo ${config.ram_libera_min_gb?num(config.ram_libera_min_gb)+' GB':'spento'}`}),
- campi:[{n:'ram_libera_min_gb',t:'Lascia sempre liberi almeno',u:'GB',min:0,max:16,passo:.5,a:SPENTO}]},
+ campi:[{n:'ram_libera_min_gb',t:'Lascia sempre liberi almeno',u:'GB',min:0,max:16,passo:.5,a:SPENTO},{n:'ram_max_gb',t:'Tetto di RAM per Qwen',u:'GB',min:1,max:24,passo:.5,a:'Vale dal prossimo avvio del modello.'}]},
 {nome:'Carico CPU',spiega:'Conta solo quando Qwen è fermo.',
  leggi:()=>({v:h().cpu_carico,u:'%',max:100,limite:stato.modello.in_uso?0:config.cpu_carico_max,nota:stato.modello.in_uso?'Qwen al lavoro, limite sospeso':'limite '+(config.cpu_carico_max||'spento')}),
  campi:[perc('cpu_carico_max','Non avviare Qwen oltre',{a:SPENTO})]},
 piano('cinque_ore','Piano Claude, 5 ore',5,'token_5_ore_max'),
 piano('settimana','Piano Claude, settimana',168,'token_settimana_max'),
-{nome:'PC e piano al limite',spiega:'Che cosa fare quando il PC è sotto sforzo e anche il piano Claude sta finendo.',
- leggi:()=>({p:{aspetta:'Aspetta e avvisa',cloud:'Usa il cloud'}[config.se_entrambi],nota:`piano esaurito da ${config.token_esauriti}%`}),
- campi:[{n:'se_entrambi',t:'Se sono entrambi al limite',s:{aspetta:'Aspetta e avvisa',cloud:'Usa il cloud'}},perc('token_esauriti','Considera il piano esaurito oltre',{a:'Oltre questa quota il cloud non viene più consigliato. '+SPENTO})]},
-{nome:'Qwen',spiega:'Il modello locale servito da llama.cpp su questo PC.',
- leggi:()=>({p:stato.modello.errore?'Spento':stato.modello.in_uso?'Al lavoro':'Pronto',oltre:!!stato.modello.errore,nota:stato.modello.nome||'avvia llama.cpp per usarlo'}),
- campi:[{n:'contesto',t:'Contesto totale',u:'token',min:1024,max:32768,passo:1024},{n:'max_token',t:'Risposta massima',u:'token',min:100,max:8000,passo:100},{n:'temperatura',t:'Creatività',u:'',min:0,max:1.5,passo:.1,a:'Bassa per il codice, più alta per le idee.'},{n:'modello',t:'Nome del modello',a:'Vuoto usa quello attivo.'},{n:'indirizzo',t:'Indirizzo',a:'Accetta solo indirizzi di questo PC.'}]},
+{nome:'Quando giochi',spiega:'Il modello cambia solo tra un compito e l\'altro.',
+ leggi:()=>({p:{leggero:config.modello_leggero?'Modello leggero':'Solo cloud',cloud:'Solo cloud'}[config.quando_grafica],nota:'se PC e piano sono al limite: '+{aspetta:'aspetta',cloud:'usa il cloud'}[config.se_entrambi]}),
+ campi:[{n:'quando_grafica',t:'Con giochi e programmi grafici',s:{leggero:'Usa il modello leggero',cloud:'Usa solo il cloud'},a:'Li riconosce da schermo intero, carico e memoria della GPU. Senza un modello leggero usa il cloud.'},{n:'schermo_intero',t:'Riconosci i programmi a schermo intero',s:{true:'Sì',false:'No'},b:1,a:'Un video a schermo intero non conta.'},{n:'attesa_cambio_min',t:'Torna al modello principale dopo',u:'min',min:0,max:60},{n:'se_entrambi',t:'Se il PC è sotto sforzo e il piano sta finendo',s:{aspetta:'Aspetta e avvisa',cloud:'Usa il cloud'}},perc('token_esauriti','Considera il piano esaurito oltre',{a:'Oltre questa quota il cloud non viene più consigliato. '+SPENTO})]},
+{nome:'Qwen',spiega:'Il Guardiano lo avvia al primo compito e lo spegne quando non serve.',
+ leggi(){const m=stato.modello,nome=p=>p.split(/[\\/]/).pop().replace(/(-0+1-of-\d+)?\.gguf$/i,'');return {p:m.errore?'Spento':m.riposo?'A riposo':m.in_uso?'Al lavoro':'Pronto',oltre:!!m.errore,nota:m.errore?'avvia llama.cpp o indica qui i file':m.riposo?'parte da solo al primo compito':(m.livello==='leggero'?'leggero: ':'')+(m.livello?nome(config['modello_'+m.livello]):nome(m.nome))}},
+ campi:[{n:'modello_normale',f:1,t:'Modello principale',a:'Percorso del file .gguf. Se è diviso in parti, indica la prima.'},{n:'modello_leggero',f:1,t:'Modello leggero, per quando giochi',a:'Percorso del file .gguf.'},{n:'llama_server',f:1,t:'Programma llama-server',a:'Se è vuoto, il Guardiano usa il server già acceso.'},{n:'spegni_dopo_min',t:'Spegni se non lavora da',u:'min',min:0,max:120,a:'0 lo lascia sempre acceso.'},
+ {n:'contesto',x:1,t:'Contesto totale',u:'token',min:1024,max:32768,passo:1024},{n:'max_token',x:1,t:'Risposta massima',u:'token',min:100,max:8000,passo:100},{n:'temperatura',x:1,t:'Creatività',u:'',min:0,max:1.5,passo:.1,a:'Bassa per il codice, più alta per le idee.'},{n:'modello',x:1,t:'Nome del modello',a:'Serve solo con un server avviato da te. Vuoto usa quello attivo.'},{n:'indirizzo',x:1,t:'Indirizzo',a:'Accetta solo indirizzi di questo PC.'}]},
 {nome:'Loop e tempi',spiega:'Quando fermare un compito che non porta a nulla.',
  leggi:()=>{const f=stato.registro.filter(r=>r.esito==='loop').length;return {p:f?f===1?'1 loop fermato':`${f} loop fermati`:'Nessun loop',nota:`negli ultimi ${stato.registro.length} compiti, al massimo ${config.secondi_massimi} s ciascuno`}},
  campi:[{n:'loop_ripetizioni',t:'Ferma lo stesso blocco ripetuto',u:'volte',min:3,max:50},perc('loop_novita_minima','Ferma se il testo nuovo è meno del',{max:80,a:'Più è alto, più il controllo è severo.'}),{n:'secondi_massimi',t:'Durata massima di un compito',u:'s',min:30,max:1800,passo:30},{n:'secondi_senza_risposta',t:'Silenzio massimo',u:'s',min:10,max:600,passo:10}]},
@@ -153,7 +156,7 @@ function scatola(id,etichetta,controlli,leggi,imposta,originale,conferma){
 }
 function parametro(c){
  const id='p-'+c.n;let controlli,leggi,imposta;
- if(c.s){const e=el('select',{id},...Object.entries(c.s).map(([v,t])=>el('option',{value:v,textContent:t})));controlli=[e];leggi=()=>e.value;imposta=v=>e.value=v}
+ if(c.s){const e=el('select',{id},...Object.entries(c.s).map(([v,t])=>el('option',{value:v,textContent:t})));controlli=[e];leggi=()=>c.b?e.value==='true':e.value;imposta=v=>e.value=v}
  else if(c.l){const e=el('textarea',{id,spellcheck:false});controlli=[e];leggi=()=>e.value.split('\n').map(x=>x.trim()).filter(Boolean);imposta=v=>e.value=v.join('\n')}
  else if(c.u===undefined){const e=el('input',{id,type:'text',spellcheck:false});controlli=[e];leggi=()=>e.value.trim();imposta=v=>e.value=v}
  else{
@@ -165,7 +168,8 @@ function parametro(c){
  const s=scatola(id,c.t,controlli,leggi,imposta,()=>config[c.n],v=>{if(v===null)throw new Error('Scrivi un numero.');return salva(c.n,v)});
  const {valore,motivo}=consigli[c.n],mostra=c.s?c.s[valore]:typeof valore==='number'?num(valore,2)+(c.u&&c.u!=='%'?' ':'')+c.u:valore.length?valore:'vuoto';
  const usa=el('button',{type:'button',textContent:mostra,title:'Metti questo valore'});usa.onclick=()=>s.prova(valore);
- s.nodo.append(el('p',{className:'sotto'},'Consigliato: ',usa,motivo?', '+motivo+'.':' (predefinito).',c.a?' '+c.a:''),s.esito);
+ // Per i percorsi non c'è un valore da consigliare.
+ s.nodo.append(c.f?el('p',{className:'sotto',textContent:c.a}):el('p',{className:'sotto'},'Consigliato: ',usa,motivo?', '+motivo+'.':' (predefinito).',c.a?' '+c.a:''),s.esito);
  return s.nodo;
 }
 function consumo({quale,ore}){
@@ -191,7 +195,7 @@ function firewall(){
  aggiornaPopup=mostra;mostra();return nodo;
 }
 function apri(titolo,spiega,...f){$('titolo').textContent=titolo;$('corpo').replaceChildren(el('p',{className:'spiega',textContent:spiega}),...f.filter(Boolean));$('popup').showModal();aggiornaPopup?.()}
-function apriCasella(c){aggiornaPopup=null;apri(c.nome,c.spiega,c.consumo&&consumo(c.consumo),c.firewall&&firewall(),...c.campi.map(parametro))}
+function apriCasella(c){aggiornaPopup=null;apri(c.nome,c.spiega,c.consumo&&consumo(c.consumo),c.firewall&&firewall(),...c.campi.filter(x=>!x.x).map(parametro),c.campi.some(x=>x.x)&&el('details',{},el('summary',{textContent:'Altre opzioni'}),...c.campi.filter(x=>x.x).map(parametro)))}
 function apriCompiti(){aggiornaPopup=null;
  const r=stato.registro;
  apri('Ultimi compiti di Qwen',r.length?'Il contenuto non viene registrato.':'Ancora nessun compito.',r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token','Secondi'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file'}[x.strumento]||x.strumento,x.esito,x.token,num(x.secondi)].map(t=>el('td',{textContent:t}))))))):'');

@@ -11,6 +11,15 @@ pub fn segna_sessione() -> Option<File> {
     Some(f)
 }
 
+/// Esegue `f` se nessuna sessione di Claude è aperta.
+pub fn se_ultima_sessione(f: impl FnOnce()) {
+    if let Some(s) = apri("sessioni.lock")
+        && s.try_lock().is_ok()
+    {
+        f();
+    }
+}
+
 fn apri(nome: &str) -> Option<File> {
     let d = config::cartella();
     fs::create_dir_all(&d).ok()?;
@@ -28,7 +37,7 @@ pub use windows::avvia;
 #[cfg(windows)]
 mod windows {
     use super::apri;
-    use crate::{limiti, plancia};
+    use crate::{limiti, motore, plancia};
     use serde_json::Value;
     use std::ptr::{null, null_mut};
     use std::sync::atomic::{AtomicU32, Ordering};
@@ -187,6 +196,8 @@ mod windows {
                     std::thread::sleep(OGNI);
                     // Il lucchetto riesce solo se nessuna sessione di Claude è aperta.
                     if solo_con_claude && sessioni.try_lock().is_ok() {
+                        // Se una sessione è stata chiusa di colpo, il modello è rimasto acceso.
+                        motore::chiudi();
                         PostMessageW(finestra as HWND, WM_CLOSE, 0, 0);
                         return;
                     }

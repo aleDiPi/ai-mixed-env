@@ -1,8 +1,8 @@
 //! Sceglie tra cloud e locale in base a hardware e limiti del piano.
-use crate::config::{Config, Preferenza, SeEntrambi};
+use crate::config::{Config, Preferenza, QuandoGrafica, SeEntrambi};
 use crate::hardware::Letture;
 use crate::limiti::Limiti;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -14,8 +14,17 @@ pub enum Scelta {
     Aspetta,
 }
 
+/// Quale dei due modelli locali usare.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Livello {
+    Normale,
+    Leggero,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Decisione {
+    pub livello: Livello,
     pub scelta: Scelta,
     pub motivi: Vec<String>,
     /// Il piano Claude è praticamente finito.
@@ -54,14 +63,21 @@ pub fn pericoli(c: &Config, l: &Letture, margine: u32) -> Vec<String> {
     m
 }
 
-/// Prima di un lavoro si controlla anche il carico: il modello locale è fermo,
-/// quindi quello che si misura viene da altri programmi, per esempio un gioco.
-fn sofferenza(c: &Config, l: &Letture) -> Vec<String> {
-    let mut m = pericoli(c, l, c.margine_ripresa);
+/// C'è un modello leggero da usare al posto di quello grande?
+pub fn usa_leggero(c: &Config) -> bool {
+    c.quando_grafica == QuandoGrafica::Leggero && crate::motore::gestito(c) && !c.modello_leggero.is_empty()
+}
+
+/// Segnali di un gioco o di un programma grafico. Valgono solo a modello fermo:
+/// quello che si misura viene allora dagli altri programmi.
+pub fn grafica(c: &Config, l: &Letture) -> Vec<String> {
+    let mut m = vec![];
+    if c.schermo_intero && l.gioco_a_schermo_intero {
+        m.push("Gioco o programma grafico a schermo intero".to_string());
+    }
     for (nome, valore, max, unita) in [
-        ("GPU occupata al", l.gpu_carico, c.gpu_carico_max, "%"),
-        ("CPU occupata al", l.cpu_carico, c.cpu_carico_max, "%"),
-        ("VRAM usata", l.vram_usata_mb, c.vram_usata_max_mb, " MB"),
+        ("GPU occupata da altri programmi al", l.gpu_carico, c.gpu_carico_max, "%"),
+        ("Memoria video usata da altri programmi:", l.vram_altri_mb, c.vram_altri_max_mb, " MB"),
     ] {
         if max > 0 && let Some(v) = valore && v >= max {
             m.push(format!("{nome} {v}{unita}, soglia {max}"));
@@ -70,9 +86,30 @@ fn sofferenza(c: &Config, l: &Letture) -> Vec<String> {
     m
 }
 
+/// Prima di un lavoro si controlla anche il carico degli altri programmi.
+fn sofferenza(c: &Config, l: &Letture) -> Vec<String> {
+    let mut m = pericoli(c, l, c.margine_ripresa);
+    if c.cpu_carico_max > 0 && let Some(v) = l.cpu_carico && v >= c.cpu_carico_max {
+        m.push(format!("CPU occupata al {v}%, soglia {}", c.cpu_carico_max));
+    }
+    m
+}
+
 /// `in_uso`: il modello locale sta già lavorando, quindi il carico non conta.
 pub fn decidi(c: &Config, l: &Letture, lim: &Limiti, in_uso: bool) -> Decisione {
-    let hardware = if in_uso { pericoli(c, l, 0) } else { sofferenza(c, l) };
+    let mut hardware = if in_uso { pericoli(c, l, 0) } else { sofferenza(c, l) };
+    let grafica = if in_uso { vec![] } else { grafica(c, l) };
+    // Con un gioco aperto si passa al modello leggero, oppure al cloud se manca o se l'utente vuole così.
+    let mut livello = Livello::Normale;
+    let mut leggero = vec![];
+    if !grafica.is_empty() {
+        if usa_leggero(c) {
+            livello = Livello::Leggero;
+            leggero = grafica;
+        } else {
+            hardware.extend(grafica);
+        }
+    }
     let mut token = vec![];
     let mut esauriti = false;
     for (nome, f, max) in [
@@ -102,11 +139,12 @@ pub fn decidi(c: &Config, l: &Letture, lim: &Limiti, in_uso: bool) -> Decisione 
         },
     };
     let mut motivi = hardware;
+    motivi.extend(leggero);
     motivi.extend(token);
     if c.preferenza != Preferenza::Automatico {
         motivi.insert(0, "Scelta manuale nella plancia".into());
     }
-    Decisione { scelta, motivi, esauriti }
+    Decisione { livello, scelta, motivi, esauriti }
 }
 
 #[cfg(test)]
@@ -137,6 +175,30 @@ mod prove {
         assert_eq!(s(&c, &caldo(90), 99.0), Scelta::Aspetta);
         let c = Config { se_entrambi: SeEntrambi::Aspetta, ..c };
         assert_eq!(s(&c, &caldo(90), 85.0), Scelta::Aspetta);
+    }
+
+    #[test]
+    fn giochi_e_programmi_grafici() {
+        let c = Config {
+            llama_server: "s".into(),
+            modello_normale: "n".into(),
+            modello_leggero: "l".into(),
+            ..Config::default()
+        };
+        let d = |c: &Config, l: &Letture| {
+            let d = decidi(c, l, &lim(0.0), false);
+            (d.scelta, d.livello)
+        };
+        let gioco = Letture { gioco_a_schermo_intero: true, gpu_carico: Some(97), ..caldo(60) };
+        assert_eq!(d(&c, &caldo(60)), (Scelta::Equilibrio, Livello::Normale));
+        assert_eq!(d(&c, &gioco), (Scelta::Equilibrio, Livello::Leggero));
+        assert_eq!(d(&c, &Letture { vram_altri_mb: Some(5000), ..caldo(60) }).1, Livello::Leggero);
+        assert_eq!(d(&c, &Letture { gpu_temp: Some(90), ..gioco.clone() }).0, Scelta::Cloud);
+        let solo_cloud = Config { quando_grafica: QuandoGrafica::Cloud, ..c.clone() };
+        assert_eq!(d(&solo_cloud, &gioco).0, Scelta::Cloud);
+        assert_eq!(d(&Config { modello_leggero: String::new(), ..c.clone() }, &gioco).0, Scelta::Cloud);
+        // Durante un compito il carico è del modello stesso.
+        assert_eq!(decidi(&c, &gioco, &lim(0.0), true).livello, Livello::Normale);
     }
 
     #[test]

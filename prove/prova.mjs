@@ -18,7 +18,7 @@ const G=path.join(T,'guardiano'), P=path.join(T,'progetto'); fs.mkdirSync(G); fs
 function cliente(){const p=spawn(BIN,['mcp'],{env:ENV});let n=0,buf='';const at=new Map();p.stdout.on('data',d=>{buf+=d;const l=buf.split('\n');buf=l.pop();for(const x of l){const j=JSON.parse(x);at.get(j.id)?.(j);}});p.stderr.on('data',d=>console.log('ERR',''+d));
  const q=(method,params)=>new Promise(z=>{const id=++n;at.set(id,z);p.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n');});
  return {p,q,t:async(name,a={})=>{const r=(await q('tools/call',{name,arguments:a})).result;return {e:r.isError,x:r.content[0].text};}};}
-const c=cliente(); let n=0; const test=async(nome,f)=>{await f();n++;console.log('ok',nome);};
+let c=cliente(); let n=0; const test=async(nome,f)=>{await f();n++;console.log('ok',nome);};
 await test('senza configurazione',async()=>{await c.q('initialize',{protocolVersion:'2025-06-18'});assert.equal((await c.q('tools/list')).result.tools.length,5);const x=(await c.t('stato')).x;assert.match(x,/NON DISPONIBILE/);assert.match(x,/bozze/);assert.match(x,/unione automatica/);assert.ok(!fs.existsSync(path.join(P,'bozze')));});
 cfg(); const f=x=>path.join(ok,x);
 await test('stato e avviso contesto',async()=>{assert.equal((await c.q('tools/list')).result.tools.length,5);const r=await c.t('stato');assert.match(r.x,/finto/);assert.match(r.x,/ATTENZIONE/);});
@@ -63,6 +63,28 @@ if(process.env.PROVA_DOCKER)await test('codice isolato: niente rete, niente scri
  assert.match((await isolata({comando:['sleep','60']})).x,/FERMATO: superati 5/);
  assert.match((await isolata({immagine:'inesistente:1'})).x,/NON ESEGUITO.*docker pull/);});
 else await test('codice isolato: senza Docker o senza immagine non esegue',async()=>{assert.match((await isolata({immagine:'inesistente:1'})).x,/NON ESEGUITO/);});
+await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
+ const LS=path.join(path.dirname(BIN),'examples','llama-server'+(process.platform==='win32'?'.exe':''));
+ const [grande,piccolo,rotto]=['grande','piccolo','rotto'].map(x=>{const p=path.join(T,x+'.gguf');fs.writeFileSync(p,'');return p;});
+ const tmp=http.createServer();await new Promise(z=>tmp.listen(0,'127.0.0.1',z));const porta=tmp.address().port;await new Promise(z=>tmp.close(z));
+ const M=(x={})=>cfg({indirizzo:'http://127.0.0.1:'+porta,llama_server:LS,modello_normale:grande,modello_leggero:piccolo,attesa_cambio_min:0,gpu_carico_max:0,vram_altri_max_mb:0,schermo_intero:false,secondi_senza_risposta:60,...x});
+ const pid=()=>JSON.parse(fs.readFileSync(path.join(G,'motore.json'))).processo?.pid,vivo=p=>{try{process.kill(p,0);return process.platform!=='linux'||!/\) Z /.test(fs.readFileSync(`/proc/${p}/stat`,'utf8'))}catch{return false}};
+ M();assert.match((await c.t('stato')).x,/EQUILIBRIO[^]*a riposo/);assert.equal(fs.existsSync(path.join(G,'motore.json'))&&pid()||null,null);
+ let r=await c.t('rispondi',{compito:'x'});assert.match(r.x,/sono grande/);const p1=pid();assert.ok(vivo(p1));
+ const log=fs.readFileSync(path.join(G,'motore.log'),'utf8');for(const o of ['--host 127.0.0.1','--cors-origins localhost','--offline','-c 8192'])assert.ok(log.includes(o),o);
+ if(process.platform==='win32'){const w=execFileSync('powershell',['-NoProfile','-Command',`(Get-Process -Id ${p1}).MaxWorkingSet.ToInt64()/1GB`],{encoding:'utf8'});assert.equal(Number(w.trim().replace(',','.')),10);}
+ await c.t('rispondi',{compito:'x'});assert.equal(pid(),p1,'riavviato senza motivo');
+ // Il modello principale cambia: il vecchio processo si chiude e ne parte un altro.
+ M({modello_normale:piccolo});r=await c.t('rispondi',{compito:'x'});assert.match(r.x,/sono piccolo/);assert.ok(!vivo(p1));const p2=pid();assert.notEqual(p1,p2);
+ // Sempre cloud: la sorveglianza lo spegne.
+ M({modello_normale:piccolo,preferenza:'cloud'});for(let i=0;i<30&&vivo(p2);i++)await new Promise(z=>setTimeout(z,500));assert.ok(!vivo(p2));
+ M({modello_normale:rotto});r=await c.t('rispondi',{compito:'x'});assert.match(r.x,/chiuso subito[^]*modello rotto/);
+ // Un server avviato da altri si usa, ma non si ferma.
+ const altro=spawn(LS,['-m',grande,'--port',String(porta),'-c','8192']);await new Promise(z=>setTimeout(z,1500));M({modello_normale:piccolo});r=await c.t('rispondi',{compito:'x'});assert.match(r.x,/sono grande/);M({preferenza:'cloud'});await new Promise(z=>setTimeout(z,6000));assert.ok(vivo(altro.pid));altro.kill();await new Promise(z=>setTimeout(z,300));
+ // Chiudendo l'ultima sessione il modello si spegne; con un'altra aperta resta.
+ M();const d=cliente();assert.match((await d.t('rispondi',{compito:'x'})).x,/sono grande/);const p3=pid();const fine=x=>new Promise(z=>{x.p.on('exit',z);x.p.stdin.end();});await fine(d);assert.ok(vivo(p3));
+ await fine(c);assert.ok(!vivo(p3));c=cliente();
+ cfg();});
 if(process.platform==='win32'&&process.env.PROVA_FIREWALL)await test('firewall: blocca internet, non questo PC, e si accorge se il programma cambia',async()=>{
  // Un finto llama-server.exe: Node con quel nome, che a richiesta prova a uscire su internet.
  const codice="require('http').createServer((q,r)=>{const s=require('net').connect(443,'github.com');const f=x=>{s.destroy();r.end(x)};s.setTimeout(5000,()=>f('chiuso'));s.on('connect',()=>f('aperto'));s.on('error',()=>f('chiuso'))}).listen(+process.argv[1],'127.0.0.1',()=>console.log('su'))";

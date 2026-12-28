@@ -8,6 +8,7 @@ mod isolato;
 mod limiti;
 mod mcp;
 mod modello;
+mod motore;
 mod percorsi;
 mod plancia;
 mod registro;

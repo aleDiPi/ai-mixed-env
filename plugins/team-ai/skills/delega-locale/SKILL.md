@@ -18,6 +18,8 @@ Chiama `stato` all'inizio e prima di ogni nuovo gruppo di compiti: dice se convi
 - **PREFERISCI CLOUD:** il PC è sotto sforzo, il modello è spento o l'utente ha scelto così. Passa i compiti a Sonnet.
 - **ASPETTA:** nessuna delle due strade è libera. Rimanda ciò che non è urgente e dillo all'utente con il motivo e l'orario di azzeramento, se c'è.
 
+Se aggiunge **LIVELLO LEGGERO**, l'utente sta giocando o usa programmi grafici e risponde un modello più piccolo, meno bravo con il codice: affidagli solo testi, conversioni e funzioni semplici, e passa il resto a Sonnet. Il primo compito dopo una pausa può richiedere una decina di secondi in più, perché il modello si avvia da solo.
+
 I parametri li decide l'utente nella plancia. Aprila con `apri_plancia` solo se lo chiede.
 
 ## Quando delegare

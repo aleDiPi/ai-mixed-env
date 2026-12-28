@@ -3,7 +3,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limiti::{self, Finestra, Limiti};
-use crate::{consigli, decisione, firewall, hardware, modello, registro};
+use crate::{consigli, decisione, firewall, hardware, modello, motore, registro};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -167,11 +167,14 @@ fn leggi_o_predefinita() -> (Config, Option<String>) {
 pub fn stato() -> Result<Value, String> {
     let (c, errore) = leggi_o_predefinita();
     let in_uso = modello::prendi_turno()?.is_none();
-    let l = hardware::leggi();
+    let mut l = hardware::leggi();
     let lim = limiti::leggi();
+    let acceso = modello::pronto(&c);
+    motore::completa(&mut l, acceso.is_ok());
     let mut d = decisione::decidi(&c, &l, &lim, in_uso);
-    let modello = match modello::pronto(&c) {
-        Ok((nome, contesto)) => json!({"nome": nome, "contesto": contesto, "in_uso": in_uso}),
+    let modello = match acceso {
+        Ok((nome, contesto)) => json!({"nome": nome, "contesto": contesto, "in_uso": in_uso, "livello": motore::caricato()}),
+        Err(_) if motore::gestito(&c) => json!({"riposo": true, "in_uso": in_uso}),
         Err(e) => {
             d.senza_modello(&e);
             json!({"errore": e})

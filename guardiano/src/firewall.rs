@@ -89,7 +89,9 @@ fn verifica() -> Result<Value, String> {
     let noto = std::fs::read_to_string(&ricordo).unwrap_or_default().trim().to_string();
     let porta = config::leggi().and_then(|c| config::indirizzo_locale(&c.indirizzo)).map(|x| x.1).unwrap_or(0);
     let letto = sistema::leggi(porta)?;
-    let in_uso = letto["programma"].as_str().unwrap_or("").to_string();
+    // Il firewall rifiuta i nomi abbreviati di Windows, come C:\\PROGRA~1.
+    let in_uso = letto["programma"].as_str().unwrap_or("");
+    let in_uso = std::fs::canonicalize(in_uso).map_or(in_uso.to_string(), |p| crate::percorsi::mostra(&p));
     let nome = in_uso.rsplit('\\').next().unwrap_or("").to_lowercase();
     if !in_uso.is_empty() && nome != PROGRAMMA {
         return Err(format!("All'indirizzo di Qwen risponde {nome}, non {PROGRAMMA}: non lo blocco."));
@@ -133,7 +135,7 @@ fn comandi(programma: Option<&str>) -> Result<String, String> {
             );
         }
     }
-    Ok(s)
+    Ok(s + "exit 0")
 }
 
 /// I comandi che verrebbero eseguiti come amministratore, senza eseguirli.

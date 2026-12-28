@@ -1,7 +1,7 @@
 //! Strumenti offerti a Claude: un messaggio JSON per riga su stdin e stdout.
 use crate::decisione::{self, Decisione, Scelta};
 use crate::modello::{self, Richiesta};
-use crate::{config, hardware, icona, isolato, limiti, percorsi, plancia, registro};
+use crate::{config, hardware, icona, isolato, limiti, motore, percorsi, plancia, registro};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -66,10 +66,12 @@ fn finestra(nome: &str, f: &Option<limiti::Finestra>) -> String {
 fn stato() -> Result<String, String> {
     let c = config::leggi()?;
     let in_uso = modello::prendi_turno()?.is_none();
-    let l = hardware::leggi_media();
+    let mut l = hardware::leggi_media();
     let lim = limiti::leggi();
+    let acceso = modello::pronto(&c);
+    motore::completa(&mut l, acceso.is_ok());
     let mut d = decisione::decidi(&c, &l, &lim, in_uso);
-    let modello = match modello::pronto(&c) {
+    let modello = match acceso {
         Ok((nome, n)) => {
             let avviso = match n {
                 Some(n) if n < c.contesto.into() => format!(" ATTENZIONE: il server ha solo {n} token di contesto."),
@@ -77,6 +79,7 @@ fn stato() -> Result<String, String> {
             };
             format!("Modello locale: {nome}, {}.{avviso}", if in_uso { "OCCUPATO" } else { "libero" })
         }
+        Err(_) if motore::gestito(&c) => "Modello locale: a riposo, si avvia da solo al primo compito.".to_string(),
         Err(e) => {
             d.senza_modello(&e);
             format!("Modello locale: NON DISPONIBILE. {e}")
@@ -84,8 +87,13 @@ fn stato() -> Result<String, String> {
     };
     let v = |x: Option<u32>, u: &str| x.map_or("n.d.".into(), |x| format!("{x}{u}"));
     Ok(format!(
-        "{}\n{modello}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta.\nPull request: {}.",
+        "{}\n{modello}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta.\nPull request: {}.",
         consiglio(&d),
+        if d.livello == decisione::Livello::Leggero {
+            " LIVELLO LEGGERO: affida solo testi e codice semplice, il resto a Sonnet."
+        } else {
+            ""
+        },
         v(l.gpu_temp, " °C"),
         v(l.gpu_hotspot, " °C"),
         v(l.gpu_carico, "%"),
@@ -123,12 +131,18 @@ fn affida(nome: &str, argomenti: Value, annulla: &AtomicBool, avanza: impl FnMut
     let Some(_turno) = modello::aspetta_turno()? else {
         return Err("OCCUPATO: il modello locale sta già lavorando. Affida il lavoro a Sonnet o riprova dopo.".into());
     };
-    let d = decisione::decidi(&c, &hardware::leggi_media(), &limiti::leggi(), false);
+    let mut l = hardware::leggi_media();
+    motore::completa(&mut l, modello::pronto(&c).is_ok());
+    let d = decisione::decidi(&c, &l, &limiti::leggi(), false);
     if !d.permette_locale() {
         return Err(consiglio(&d));
     }
-    let r = modello::genera(&c, &a, annulla, avanza).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0))?;
-    let riepilogo = format!("{} token in {:.1} s", r.token, r.secondi);
+    let livello = motore::prepara(&c, d.livello, annulla).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0))?;
+    let r = modello::genera(&c, &a, annulla, avanza).inspect_err(|_| registro::annota(nome, "errore", 0, 0.0));
+    motore::usato();
+    let r = r?;
+    let leggero = if livello == Some(decisione::Livello::Leggero) { ", livello leggero" } else { "" };
+    let riepilogo = format!("{} token in {:.1} s{leggero}", r.token, r.secondi);
     if let Some(f) = r.fermata {
         registro::annota(nome, f.tipo, r.token, r.secondi);
         let inizio = r.testo.char_indices().rev().nth(299).map_or(0, |(i, _)| i);
@@ -190,7 +204,8 @@ fn canali_solo_nostri() {
 pub fn avvia() {
     #[cfg(windows)]
     canali_solo_nostri();
-    let _sessione = icona::segna_sessione();
+    let sessione = icona::segna_sessione();
+    std::thread::spawn(motore::sorveglia);
     if cfg!(windows) && std::env::var_os("GUARDIANO_SENZA_ICONA").is_none() {
         let _ = plancia::a_parte(&["icona", "--con-claude"]);
     }
@@ -262,4 +277,6 @@ pub fn avvia() {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+    drop(sessione);
+    icona::se_ultima_sessione(motore::chiudi);
 }
