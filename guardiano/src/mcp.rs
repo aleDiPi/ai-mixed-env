@@ -1,7 +1,7 @@
 //! Strumenti offerti a Claude: un messaggio JSON per riga su stdin e stdout.
 use crate::decisione::{self, Decisione, Scelta};
 use crate::modello::{self, Richiesta};
-use crate::{config, hardware, limiti, percorsi, plancia, registro};
+use crate::{config, hardware, icona, isolato, limiti, percorsi, plancia, registro};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -31,6 +31,12 @@ fn strumenti() -> Value {
          "description": "Affida un compito al modello locale e restituisce il testo. Per risposte brevi: riassunti, revisioni, conversioni."},
         {"name": "genera_su_file", "inputSchema": {"type": "object", "properties": comuni, "required": ["compito", "file"]},
          "description": "Affida al modello locale la scrittura di un file e lo salva in una cartella consentita, senza restituirne il contenuto. Leggi il file prima di eseguirlo."},
+        {"name": "esegui_isolato", "inputSchema": {"type": "object", "required": ["immagine", "comando"], "properties": {
+            "immagine": testo("Immagine Docker già presente sul PC, per esempio python:3.13-slim"),
+            "comando": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "Programma e argomenti, per esempio [\"python\", \"test_a.py\"]"},
+            "cartella": testo("Predefinita: la prima cartella in cui il modello locale può scrivere"),
+         }},
+         "description": "Esegue codice o test scritti dal modello locale in un contenitore senza rete. Vede solo la cartella delle bozze, in sola lettura, montata in /bozze; può scrivere in /tmp. È l'unico modo per eseguire quel codice senza chiedere all'utente."},
         {"name": "apri_plancia", "inputSchema": {"type": "object", "properties": {}},
          "description": "Apre sul PC dell'utente la pagina con lo stato e tutti i parametri. Solo se l'utente lo chiede."},
     ])
@@ -169,7 +175,25 @@ fn invia(mut m: Value) {
     let _ = o.flush();
 }
 
+/// L'icona e la plancia vivono più a lungo di questa sessione: non devono ereditarne
+/// i canali, altrimenti Claude aspetterebbe la loro fine.
+#[cfg(windows)]
+fn canali_solo_nostri() {
+    use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+    use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
+    for h in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: cambia solo un'opzione dei canali di questo processo.
+        unsafe { SetHandleInformation(GetStdHandle(h), HANDLE_FLAG_INHERIT, 0) };
+    }
+}
+
 pub fn avvia() {
+    #[cfg(windows)]
+    canali_solo_nostri();
+    let _sessione = icona::segna_sessione();
+    if cfg!(windows) && std::env::var_os("GUARDIANO_SENZA_ICONA").is_none() {
+        let _ = plancia::a_parte(&["icona", "--con-claude"]);
+    }
     let in_corso: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>> = Arc::default();
     for riga in std::io::stdin().lock().lines() {
         let Ok(riga) = riga else { break };
@@ -210,6 +234,10 @@ pub fn avvia() {
                     let r = match p["name"].as_str().unwrap_or("") {
                         "stato" => stato(),
                         "apri_plancia" => plancia::apri_a_parte(),
+                        "esegui_isolato" => config::leggi().and_then(|c| {
+                            let p = serde_json::from_value(argomenti).map_err(|e| format!("Argomenti non validi: {e}"))?;
+                            isolato::esegui(&c, &p, &annulla)
+                        }),
                         n @ ("rispondi" | "genera_su_file") => affida(n, argomenti, &annulla, avanza),
                         n => Err(format!("Strumento sconosciuto: {n}")),
                     };

@@ -12,8 +12,11 @@ use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, Server};
 
 const PAGINA: &str = include_str!("plancia.html");
-/// La pagina si aggiorna ogni 3 secondi: se tace a lungo è stata chiusa.
-const CHIUDI_DOPO: Duration = Duration::from_secs(600);
+/// La pagina chiede lo stato ogni 3 secondi, o una volta al minuto se è nascosta.
+/// Se tace più a lungo è stata chiusa e il programma libera la memoria.
+const SILENZIO: Duration = Duration::from_secs(150);
+/// Chiudendosi, la pagina avvisa. Una breve attesa distingue la chiusura dal ricaricamento.
+const DOPO_LA_CHIUSURA: Duration = Duration::from_secs(5);
 
 fn chiave() -> &'static str {
     static K: OnceLock<String> = OnceLock::new();
@@ -26,16 +29,26 @@ fn chiave() -> &'static str {
 
 /// Avvia la plancia come programma separato, che sopravvive alla sessione di Claude.
 pub fn apri_a_parte() -> Result<String, String> {
+    a_parte(&["plancia"])?;
+    Ok("La plancia si sta aprendo nel browser dell'utente.".into())
+}
+
+pub fn a_parte(argomenti: &[&str]) -> Result<(), String> {
     let io = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut c = Command::new(io);
-    c.arg("plancia").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    c.args(argomenti).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // Restare nella cartella del progetto impedirebbe a Windows di spostarla o eliminarla.
+    let casa = config::cartella();
+    if std::fs::create_dir_all(&casa).is_ok() {
+        c.current_dir(casa);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    c.spawn().map_err(|e| format!("Non riesco ad aprire la plancia: {e}"))?;
-    Ok("La plancia si sta aprendo nel browser dell'utente.".into())
+    c.spawn().map_err(|e| format!("Non riesco ad avviare il Guardiano: {e}"))?;
+    Ok(())
 }
 
 fn apri_browser(url: &str) {
@@ -57,7 +70,9 @@ pub fn avvia() -> Result<(), String> {
     let url = format!("http://127.0.0.1:{porta}/#{}", chiave());
     println!("Plancia aperta: {url}\nChiudi questa finestra per spegnerla.");
     apri_browser(&url);
-    while let Ok(Some(r)) = s.recv_timeout(CHIUDI_DOPO) {
+    let mut attesa = SILENZIO;
+    while let Ok(Some(r)) = s.recv_timeout(attesa) {
+        attesa = if r.url() == "/api/chiusa" { DOPO_LA_CHIUSURA } else { SILENZIO };
         gestisci(r, porta);
     }
     Ok(())
@@ -91,7 +106,7 @@ fn gestisci(mut r: Request, porta: u16) {
         ("Cache-Control", "no-store".into()),
         ("X-Content-Type-Options", "nosniff".into()),
         ("Referrer-Policy", "no-referrer".into()),
-        ("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'".into()),
+        ("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'".into()),
     ] {
         if let Ok(h) = Header::from_bytes(n, v) {
             risposta.add_header(h);
@@ -105,12 +120,8 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
     match (metodo, via) {
         (Method::Get, "/api/stato") => stato(),
         (Method::Get, "/api/config") => {
-            // Un file rovinato non deve impedire di aprire la plancia e correggerlo.
-            let (c, errore) = match config::leggi() {
-                Ok(c) => (c, None),
-                Err(e) => (Config::default(), Some(e)),
-            };
-            Ok(json!({"config": c, "consigli": consigli::all_avvio(&c), "errore": errore}))
+            let (c, _) = leggi_o_predefinita();
+            Ok(json!({"config": c, "consigli": consigli::all_avvio(&c)}))
         }
         (Method::Post, "/api/config") => {
             let c: Config = serde_json::from_value(leggi()?).map_err(|e| format!("Dati non validi: {e}"))?;
@@ -135,12 +146,21 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
             })?;
             Ok(json!({"ok": true}))
         }
+        (Method::Post, "/api/chiusa") => Ok(json!({"ok": true})),
         _ => Err("Richiesta sconosciuta".into()),
     }
 }
 
-fn stato() -> Result<Value, String> {
-    let c = config::leggi()?;
+/// Un file rovinato non deve impedire di aprire la plancia e correggerlo.
+fn leggi_o_predefinita() -> (Config, Option<String>) {
+    match config::leggi() {
+        Ok(c) => (c, None),
+        Err(e) => (Config::default(), Some(e)),
+    }
+}
+
+pub fn stato() -> Result<Value, String> {
+    let (c, errore) = leggi_o_predefinita();
     let in_uso = modello::prendi_turno()?.is_none();
     let l = hardware::leggi();
     let lim = limiti::leggi();
@@ -152,6 +172,10 @@ fn stato() -> Result<Value, String> {
             json!({"errore": e})
         }
     };
+    if let Some(e) = errore {
+        d.scelta = decisione::Scelta::Cloud;
+        d.motivi = vec![e, "Conferma una modifica qualsiasi per ripartire dai valori predefiniti".into()];
+    }
     Ok(json!({
         "decisione": d, "hardware": l, "limiti": lim, "modello": modello,
         "scrive": c.per_scrivere(), "legge": c.per_leggere(),

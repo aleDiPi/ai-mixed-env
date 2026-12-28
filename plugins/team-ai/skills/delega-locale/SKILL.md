@@ -68,8 +68,9 @@ Il programma controlla il testo mentre viene generato e lo ferma in caso di loop
 Ogni risposta è una bozza di cui non fidarsi.
 
 1. **Leggi il codice prima di eseguirlo.** Scarta accessi a rete o file, comandi di sistema e dipendenze che non hai chiesto. Verifica che ogni pacchetto citato esista davvero.
-2. Sposta tu il file nel progetto, dopo averlo letto.
-3. Esegui i test che hai scritto. Non accettare test riscritti dal modello per farli passare.
-4. Correggi tu gli errori piccoli. Per quelli grandi vale la regola dei due tentativi.
+2. **Eseguilo solo con `esegui_isolato`**, mai con Bash o altri strumenti. Il contenitore non ha rete e vede solo la cartella delle bozze, in sola lettura: metti lì anche i test, e fai scrivere i file temporanei in `/tmp`. Se risponde NON ESEGUITO, chiedi all'utente prima di fare altro.
+3. Sposta tu il file nel progetto solo quando l'hai letto e i test isolati passano. Da quel momento è codice del progetto e ne rispondi tu.
+4. Usa i test che hai scritto tu. Non accettare test riscritti dal modello per farli passare.
+5. Correggi tu gli errori piccoli. Per quelli grandi vale la regola dei due tentativi.
 
 Nel resoconto all'utente indica che cosa ha scritto il modello locale e come l'hai verificato.

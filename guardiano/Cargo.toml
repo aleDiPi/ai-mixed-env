@@ -15,6 +15,7 @@ tiny_http = { version = "0.12", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 libloading = "0.9"
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_System_Console", "Win32_Graphics_Gdi"] }
 
 [profile.release]
 strip = true

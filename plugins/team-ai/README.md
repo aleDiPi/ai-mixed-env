@@ -19,15 +19,18 @@ Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppator
 - **Arresto automatico** in caso di testo ripetuto, tempo scaduto, silenzio, limite di token o PC sotto sforzo. In questi casi non salva nulla.
 - **Scelta tra cloud e locale:** se il PC è sotto sforzo consiglia il cloud, se il piano Claude sta finendo consiglia il locale. Se valgono entrambe, fa aspettare i compiti non urgenti.
 - **Cartelle:** se non ne scegli, crea `bozze` nel progetto aperto e la esclude da git. Rifiuta file nascosti, dischi interi e collegamenti che portano fuori.
-- **Nessun accesso a internet:** si collega solo a un modello su questo PC.
+- **Nessun accesso a internet:** il Guardiano si collega solo a un modello su questo PC, e il modello riceve e restituisce solo testo.
+- **Codice isolato:** i test sul codice scritto dal modello girano in un contenitore Docker senza rete, che vede solo la cartella delle bozze e non può modificarla. Se Docker manca, Claude deve chiederti prima di eseguirlo.
 
 I limiti valgono per il modello locale, non per Claude, che ha i propri permessi.
 
-## La plancia
+## Icona e plancia
 
-Chiedi a Claude "apri la plancia", oppure fai doppio clic su `guardiano.exe`. Si apre una pagina nel browser con lo stato attuale e tutti i parametri. È raggiungibile solo dal tuo PC e solo con la chiave contenuta nel link, che cambia a ogni avvio. Si spegne da sola dieci minuti dopo che hai chiuso la pagina.
+Quando Claude usa il plugin compare uno scudo vicino all'orologio, che cambia segno e colore: spunta verde per tutto bene, casa blu se preferisce il locale, nuvola arancione se preferisce il cloud, pausa grigia se aspetta, punto esclamativo rosso se Qwen è stato fermato da poco. Sparisce quando chiudi l'ultima sessione. Windows può metterlo tra le icone nascoste: trascinalo fuori per vederlo sempre.
 
-Sotto ogni valore c'è quello consigliato, calcolato una volta all'avvio della plancia: dalla RAM e dalla VRAM del PC, dal contesto del modello attivo e dalla velocità dei compiti già riusciti. Dove non c'è una base per calcolarlo, è il valore predefinito e la plancia lo dice. Il pulsante "Usa consigliati" cambia solo i numeri, e solo dopo che salvi.
+Fai clic sullo scudo per aprire la plancia, una pagina nel browser con lo stato attuale e tutti i parametri. Puoi anche chiedere a Claude "apri la plancia" o fare doppio clic su `guardiano.exe`. È raggiungibile solo dal tuo PC e solo con la chiave contenuta nel link, che cambia a ogni avvio. Quando chiudi la pagina si spegne e libera la memoria: resta solo lo scudo.
+
+Ogni casella mostra un valore; aprendola si cambiano i suoi limiti, con conferma e annullamento. Sotto ogni parametro c'è il valore consigliato, calcolato una volta all'avvio della plancia: dalla RAM e dalla VRAM del PC, dal contesto del modello attivo e dalla velocità dei compiti già riusciti. Dove non c'è una base per calcolarlo, è il valore predefinito e la plancia lo dice. Facendo clic sul valore consigliato lo inserisci, poi confermi.
 
 I parametri si salvano in `.guardiano/config.json`, nella tua cartella utente, e valgono per tutti i progetti. Una modifica alle soglie dell'hardware vale anche per il compito in corso.
 
@@ -54,4 +57,5 @@ Senza questi dati il Guardiano decide solo in base all'hardware. Quando la fines
 - Non avvia llama-server e non limita la sua RAM: controlla solo quella libera.
 - Un loop che riformula ogni volta con parole diverse può sfuggire. In quel caso lo fermano i limiti di token e di tempo.
 - Una tabella di dati tutti uguali può essere scambiata per un loop.
+- Il modello non può collegarsi a internet da solo, ma il codice che scrive, una volta spostato nel progetto, ha gli stessi permessi del resto del progetto. La regola di eseguirlo prima solo isolato è un'istruzione per Claude, non un blocco del sistema.
 - L'eseguibile non è firmato: Windows può mostrare un avviso al primo avvio.

@@ -2,6 +2,8 @@ mod config;
 mod consigli;
 mod decisione;
 mod hardware;
+mod icona;
+mod isolato;
 mod limiti;
 mod mcp;
 mod modello;
@@ -12,8 +14,9 @@ mod ripetizioni;
 
 use std::io::Read;
 
-const AIUTO: &str = "Uso: guardiano [plancia | mcp | barra]
-  plancia  apre la pagina di controllo (predefinito)
+const AIUTO: &str = "Uso: guardiano [icona | plancia | mcp | barra]
+  icona    mostra l'icona vicino all'orologio e apre la plancia (predefinito)
+  plancia  apre la pagina di controllo
   mcp      collega Claude al modello locale
   barra    riceve i limiti del piano dalla barra di stato di Claude Code";
 
@@ -31,15 +34,25 @@ fn barra() {
     println!("Piano: 5 ore {} · settimana {}", p(&l.cinque_ore), p(&l.settimana));
 }
 
+fn riferisci(r: Result<(), String>) {
+    if let Err(e) = r {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+}
+
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("mcp") => mcp::avvia(),
         Some("barra") => barra(),
-        None | Some("plancia") => {
-            if let Err(e) = plancia::avvia() {
-                eprintln!("{e}");
-                std::process::exit(1);
+        Some("plancia") => riferisci(plancia::avvia()),
+        Some("icona") => riferisci(icona::avvia(std::env::args().any(|a| a == "--con-claude"))),
+        // Doppio clic: i due programmi restano aperti senza finestra nera.
+        None => {
+            if cfg!(windows) {
+                riferisci(plancia::a_parte(&["icona"]));
             }
+            riferisci(plancia::apri_a_parte().map(drop));
         }
         _ => println!("{AIUTO}"),
     }
