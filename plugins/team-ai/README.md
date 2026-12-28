@@ -24,6 +24,12 @@ Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppator
 
 I limiti valgono per il modello locale, non per Claude, che ha i propri permessi.
 
+## Togliere internet al programma di Qwen
+
+Il Guardiano può aggiungere al firewall di Windows una regola che blocca `llama-server.exe`, in entrata e in uscita. Il collegamento con Claude resta attivo, perché avviene dentro il PC.
+
+Nella plancia apri **Accessi di Qwen** e scegli Aggiungi. Windows chiede la conferma di amministratore ogni volta che aggiungi o togli la regola. Se il programma cambia cartella, la plancia segnala che la regola va aggiornata. Dal terminale puoi usare `guardiano.exe firewall`, `firewall aggiungi` e `firewall togli`.
+
 ## Icona e plancia
 
 Quando Claude usa il plugin compare uno scudo vicino all'orologio, che cambia segno e colore: spunta verde per tutto bene, casa blu se preferisce il locale, nuvola arancione se preferisce il cloud, pausa grigia se aspetta, punto esclamativo rosso se Qwen è stato fermato da poco. Sparisce quando chiudi l'ultima sessione. Windows può metterlo tra le icone nascoste: trascinalo fuori per vederlo sempre.

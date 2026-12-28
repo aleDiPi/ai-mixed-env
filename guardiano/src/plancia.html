@@ -51,7 +51,7 @@ dialog h2{font-size:1.2rem;margin:0}
 .scatola input,.scatola select,.scatola textarea{min-width:0;border:0;background:transparent;outline:0;padding:4px 0}
 .scatola [type=text],.scatola [type=url],.scatola select,.scatola textarea{flex:1}
 .scatola select option{background:var(--campo)}
-.scatola textarea{resize:none;min-height:66px}
+.scatola textarea{resize:vertical;min-height:34px;height:34px}
 .scatola [type=range]{flex:1;accent-color:var(--verde)}
 .scatola [type=number]{width:72px;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield}
 .scatola [type=number]::-webkit-inner-spin-button{display:none}
@@ -84,10 +84,11 @@ th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--linea
 <script>
 'use strict';
 const $=i=>document.getElementById(i), chiave=location.hash.slice(1);
-let config,consigli,stato;
+let config,consigli,stato,aggiornaPopup;
 const num=(v,d=1)=>v.toLocaleString('it-IT',{maximumFractionDigits:d,useGrouping:false});
 const perc=(n,t,x)=>({n,t,u:'%',min:0,max:100,...x}), SPENTO='0 disattiva il controllo.';
 const h=()=>stato.hardware;
+const FIREWALL={attiva:'bloccato dal firewall',assente:'regola assente','da aggiornare':'regola da aggiornare',spento:'firewall di Windows spento',sconosciuto:'non verificato'};
 function resta(f){const m=Math.max(0,Math.round((f.azzeramento-stato.ora)/60));return m>=1440?Math.round(m/1440)+' giorni':m>=60?Math.floor(m/60)+' h '+m%60+' min':m+' min'}
 function piano(quale,nome,ore,soglia){return {
  nome,spiega:'Si aggiorna da solo con la barra di stato di Claude Code. Altrimenti copia qui i valori che vedi in Claude.',
@@ -121,8 +122,8 @@ piano('settimana','Piano Claude, settimana',168,'token_settimana_max'),
 {nome:'Loop e tempi',spiega:'Quando fermare un compito che non porta a nulla.',
  leggi:()=>{const f=stato.registro.filter(r=>r.esito==='loop').length;return {p:f?f===1?'1 loop fermato':`${f} loop fermati`:'Nessun loop',nota:`negli ultimi ${stato.registro.length} compiti, al massimo ${config.secondi_massimi} s ciascuno`}},
  campi:[{n:'loop_ripetizioni',t:'Ferma lo stesso blocco ripetuto',u:'volte',min:3,max:50},perc('loop_novita_minima','Ferma se il testo nuovo è meno del',{max:80,a:'Più è alto, più il controllo è severo.'}),{n:'secondi_massimi',t:'Durata massima di un compito',u:'s',min:30,max:1800,passo:30},{n:'secondi_senza_risposta',t:'Silenzio massimo',u:'s',min:10,max:600,passo:10}]},
-{nome:'Cartelle di Qwen',spiega:'Qwen non può leggere né scrivere altrove.',
- leggi:()=>({p:config.cartelle_scrittura.length?config.cartelle_scrittura.length+' scelte da te':config.sottocartella,nota:config.cartelle_scrittura.length?'per la scrittura':'creata nel progetto aperto'}),
+{nome:'Accessi di Qwen',spiega:'Le sole cartelle che può leggere e scrivere, e il blocco di internet per il suo programma.',firewall:true,
+ leggi:()=>({p:config.cartelle_scrittura.length?config.cartelle_scrittura.length+' scelte da te':config.sottocartella,oltre:['spento','da aggiornare'].includes(stato.firewall?.stato),nota:'internet: '+(FIREWALL[stato.firewall?.stato]||'verifica in corso')}),
  campi:[{n:'sottocartella',t:'Cartella creata nel progetto aperto',a:'Vale quando gli elenchi qui sotto sono vuoti.'},{n:'cartelle_scrittura',t:'Può scrivere solo in',l:1,a:'Una cartella per riga, con il percorso completo.'},{n:'cartelle_lettura',t:'Può leggere solo da',l:1,a:'Una cartella per riga, con il percorso completo.'}]},
 {nome:'Pull request',spiega:'Una per ogni funzione importante, a lavoro finito. Vale per tutti i progetti.',
  leggi:()=>({p:{automatica:'Unione automatica',chiedi:'Chiede a te'}[config.unione_pr],nota:'solo con i test superati'}),
@@ -177,9 +178,21 @@ function consumo({quale,ore}){
   async([percento,tra])=>{if(percento===null)throw new Error('Scrivi la percentuale.');await api('/api/limiti',{[quale]:{percento,ore:tra}});stato=await api('/api/stato');prima=adesso();disegna()});
  s.nodo.append(s.esito);return s.nodo;
 }
-function apri(titolo,spiega,...f){$('titolo').textContent=titolo;$('corpo').replaceChildren(el('p',{className:'spiega',textContent:spiega}),...f.filter(Boolean));$('popup').showModal()}
-function apriCasella(c){apri(c.nome,c.spiega,c.consumo&&consumo(c.consumo),...c.campi.map(parametro))}
-function apriCompiti(){
+function firewall(){
+ const testo=el('span',{style:'flex:1'}),nota=el('p',{className:'sotto',role:'status'}),b=(t,azione)=>el('button',{type:'button',textContent:t,onclick:async()=>{try{await api('/api/firewall',{azione});stato.firewall={...stato.firewall,in_corso:true,errore:null,azione};mostra()}catch(x){nota.className='sotto errore';nota.textContent=x.message}}});
+ const metti=b('Aggiungi','aggiungi'),togli=b('Togli','togli'),verifica=b('Verifica','verifica');
+ const nodo=el('div',{className:'parametro'},el('label',{textContent:'Internet per il programma di Qwen'}),el('div',{className:'scatola',style:'flex-wrap:wrap;padding:8px 8px 8px 12px'},testo,verifica,metti,togli),nota,el('p',{className:'sotto',textContent:'Per aggiungere o togliere la regola Windows chiede la conferma di amministratore. Il collegamento con Claude resta attivo.'}));
+ const mostra=()=>{
+  const f=stato.firewall||{in_corso:true},s=f.stato,fermo=!f.in_corso;
+  scrivi(testo,fermo?(FIREWALL[s]||'non verificato').replace(/^./,x=>x.toUpperCase()):f.azione&&f.azione!=='verifica'?'Rispondi alla finestra di Windows':'Verifica in corso');
+  verifica.hidden=!fermo;metti.hidden=!fermo||!['assente','da aggiornare'].includes(s);metti.textContent=s==='assente'?'Aggiungi':'Aggiorna';togli.hidden=!fermo||!['attiva','spento','da aggiornare'].includes(s);
+  nota.className='sotto'+(f.errore?' errore':'');scrivi(nota,f.errore||f.testo||'');
+ };
+ aggiornaPopup=mostra;mostra();return nodo;
+}
+function apri(titolo,spiega,...f){$('titolo').textContent=titolo;$('corpo').replaceChildren(el('p',{className:'spiega',textContent:spiega}),...f.filter(Boolean));$('popup').showModal();aggiornaPopup?.()}
+function apriCasella(c){aggiornaPopup=null;apri(c.nome,c.spiega,c.consumo&&consumo(c.consumo),c.firewall&&firewall(),...c.campi.map(parametro))}
+function apriCompiti(){aggiornaPopup=null;
  const r=stato.registro;
  apri('Ultimi compiti di Qwen',r.length?'Il contenuto non viene registrato.':'Ancora nessun compito.',r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token','Secondi'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file'}[x.strumento]||x.strumento,x.esito,x.token,num(x.secondi)].map(t=>el('td',{textContent:t}))))))):'');
 }
@@ -206,7 +219,7 @@ function disegna(){
  }
 }
 async function aggiorna(){
- try{stato=await api('/api/stato');disegna()}
+ try{stato=await api('/api/stato');disegna();aggiornaPopup?.()}
  catch(x){avviso('Plancia scollegata','--rosso',x instanceof TypeError?'Il Guardiano è spento. Riapri la plancia.':x.message)}
  setTimeout(aggiorna,3000);
 }

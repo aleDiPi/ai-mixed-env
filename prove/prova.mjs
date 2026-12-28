@@ -63,6 +63,20 @@ if(process.env.PROVA_DOCKER)await test('codice isolato: niente rete, niente scri
  assert.match((await isolata({comando:['sleep','60']})).x,/FERMATO: superati 5/);
  assert.match((await isolata({immagine:'inesistente:1'})).x,/NON ESEGUITO.*docker pull/);});
 else await test('codice isolato: senza Docker o senza immagine non esegue',async()=>{assert.match((await isolata({immagine:'inesistente:1'})).x,/NON ESEGUITO/);});
+if(process.platform==='win32'&&process.env.PROVA_FIREWALL)await test('firewall: blocca internet, non questo PC, e si accorge se il programma cambia',async()=>{
+ // Un finto llama-server.exe: Node con quel nome, che a richiesta prova a uscire su internet.
+ const codice="require('http').createServer((q,r)=>{const s=require('net').connect(443,'github.com');const f=x=>{s.destroy();r.end(x)};s.setTimeout(5000,()=>f('chiuso'));s.on('connect',()=>f('aperto'));s.on('error',()=>f('chiuso'))}).listen(+process.argv[1],'127.0.0.1',()=>console.log('su'))";
+ const porta=18091,D1=path.join(T,"l'IA uno"),D2=path.join(T,'due');for(const d of [D1,D2]){fs.mkdirSync(d);fs.copyFileSync(process.execPath,path.join(d,'llama-server.exe'));}
+ const su=async d=>{const x=spawn(path.join(d,'llama-server.exe'),['-e',codice,String(porta)]);await new Promise(z=>x.stdout.once('data',z));return x;};
+ const giu=x=>new Promise(z=>{x.on('exit',z);x.kill();}),esce=async()=>(await fetch('http://127.0.0.1:'+porta)).text();
+ const fw=(...a)=>{const r=spawnSync(BIN,['firewall',...a],{env:ENV,encoding:'utf8'});console.log('  ',a[0]||'verifica',':',(r.stdout+r.stderr).trim());return r.stdout;};
+ cfg({indirizzo:'http://127.0.0.1:'+porta});assert.match(fw(),/sconosciuto/);let x=await su(D1);
+ try{assert.match(fw(),/assente/);assert.equal(await esce(),'aperto');
+ assert.match(fw('aggiungi'),/attiva/);assert.equal(await esce(),'chiuso');
+ await giu(x);assert.match(fw(),/attiva/);x=await su(D2);assert.match(fw(),/da aggiornare/);assert.equal(await esce(),'aperto');
+ assert.match(fw('aggiungi'),/attiva/);assert.equal(await esce(),'chiuso');}
+ finally{assert.match(fw('togli'),/assente/);assert.equal(await esce(),'aperto');await giu(x);}
+ cfg();});
 if(process.platform==='win32')await test('icona: parte con Claude, apre la plancia con un clic, si spegne da sola',async()=>{cfg();
  const processi=()=>execFileSync('powershell',['-NoProfile','-Command',"Get-CimInstance Win32_Process -Filter \"Name='guardiano.exe'\" | ForEach-Object { \"$($_.ProcessId) $([int]($_.WorkingSetSize/1MB)) MB $($_.CommandLine)\" }"],{encoding:'utf8'}).split('\n').map(x=>x.trim()).filter(Boolean);
  const {GUARDIANO_SENZA_ICONA,...env}=ENV;const m=spawn(BIN,['mcp'],{env});await new Promise(z=>setTimeout(z,4000));

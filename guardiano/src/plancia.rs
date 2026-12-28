@@ -3,7 +3,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limiti::{self, Finestra, Limiti};
-use crate::{consigli, decisione, hardware, modello, registro};
+use crate::{consigli, decisione, firewall, hardware, modello, registro};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -70,6 +70,7 @@ pub fn avvia() -> Result<(), String> {
     let url = format!("http://127.0.0.1:{porta}/#{}", chiave());
     println!("Plancia aperta: {url}\nChiudi questa finestra per spegnerla.");
     apri_browser(&url);
+    let _ = firewall::avvia("verifica".into());
     let mut attesa = SILENZIO;
     while let Ok(Some(r)) = s.recv_timeout(attesa) {
         attesa = if r.url() == "/api/chiusa" { DOPO_LA_CHIUSURA } else { SILENZIO };
@@ -146,6 +147,10 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
             })?;
             Ok(json!({"ok": true}))
         }
+        (Method::Post, "/api/firewall") => {
+            firewall::avvia(leggi()?["azione"].as_str().unwrap_or("").into())?;
+            Ok(json!({"ok": true}))
+        }
         (Method::Post, "/api/chiusa") => Ok(json!({"ok": true})),
         _ => Err("Richiesta sconosciuta".into()),
     }
@@ -179,6 +184,6 @@ pub fn stato() -> Result<Value, String> {
     Ok(json!({
         "decisione": d, "hardware": l, "limiti": lim, "modello": modello,
         "scrive": c.per_scrivere(), "legge": c.per_leggere(),
-        "registro": registro::ultimi(12), "ora": limiti::adesso(),
+        "registro": registro::ultimi(12), "ora": limiti::adesso(), "firewall": firewall::ultimo(),
     }))
 }
