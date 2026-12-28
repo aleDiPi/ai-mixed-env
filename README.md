@@ -1,6 +1,6 @@
 # Team AI
 
-Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.5.2.
+Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.5.3.
 
 ## Che cosa funziona dove
 
@@ -64,6 +64,8 @@ Il modello cambia solo tra un compito e l'altro. Se il principale è fermo in me
 Se non indichi i percorsi, il Guardiano usa il server già in ascolto su `127.0.0.1:8091` e non lo avvia né lo ferma. Lo stesso vale per un server che hai acceso tu. Il tetto di RAM vale solo per i modelli avviati dal Guardiano.
 
 La casella **Modelli** mostra i token al secondo durante il lavoro e, a riposo, quelli dell'ultimo compito. Se il nome del file lo dichiara, segnala anche che un modello è uncensored. È solo un'etichetta: non cambia i compiti che riceve.
+
+Per i modelli di immagini la scheda contiene anche lettore delle descrizioni, decodificatore, passi e aderenza alla descrizione. Certi modelli rapidi vogliono inoltre una **sequenza dei passi**, che chi li pubblica chiama *sigmas*: scrivi i numeri separati da virgole, oppure il nome che `sd-cli --help` elenca per quel modello.
 
 ## La coda
 
