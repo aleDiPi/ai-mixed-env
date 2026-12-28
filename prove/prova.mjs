@@ -20,7 +20,7 @@ function cliente(){const p=spawn(BIN,['mcp'],{env:ENV});let n=0,buf='';const at=
  const q=(method,params)=>new Promise(z=>{const id=++n;at.set(id,z);p.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n');});
  return {p,q,t:async(name,a={})=>{const r=(await q('tools/call',{name,arguments:a})).result;return {e:r.isError,x:r.content[0].text};}};}
 let c=cliente(); let n=0; const test=async(nome,f)=>{await f();n++;console.log('ok',nome);};
-await test('senza configurazione',async()=>{await c.q('initialize',{protocolVersion:'2025-06-18'});assert.equal((await c.q('tools/list')).result.tools.length,7);const x=(await c.t('stato')).x;assert.match(x,/NON DISPONIBILE/);assert.match(x,/bozze/);assert.match(x,/unione automatica/);assert.ok(!fs.existsSync(path.join(P,'bozze')));});
+await test('senza configurazione',async()=>{await c.q('initialize',{protocolVersion:'2025-06-18'});assert.equal((await c.q('tools/list')).result.tools.length,7);const x=(await c.t('stato')).x;assert.match(x,/NON DISPONIBILE/);assert.doesNotMatch(x,/AGGIORNAMENTO/);assert.match(x,/bozze/);assert.match(x,/unione automatica/);assert.ok(!fs.existsSync(path.join(P,'bozze')));});
 cfg(); const f=x=>path.join(ok,x);
 await test('stato e avviso contesto',async()=>{assert.equal((await c.q('tools/list')).result.tools.length,7);const r=await c.t('stato');assert.match(r.x,/finto/);assert.match(r.x,/ATTENZIONE/);});
 await test('salva solo il codice',async()=>{const r=await c.t('genera_su_file',{compito:'x',file:f('sub/a.py'),file_contesto:[f('in.txt')]});assert.ok(!r.e,r.x);assert.equal(fs.readFileSync(f('sub/a.py'),'utf8'),'def f():\n    return "però"\n');assert.match(ultimo.messages[0].content,/CONTENUTO-INPUT/);assert.equal(ultimo.max_tokens,2000);assert.equal(ultimo.chat_template_kwargs.enable_thinking,false);assert.ok(!r.x.includes('def f'));});
@@ -202,6 +202,10 @@ if(process.platform==='win32')await test('icona: parte con Claude, apre la planc
  let p=processi();console.log('  ',p.filter(x=>/ icona/.test(x)));assert.equal(p.filter(x=>/ icona --con-claude/.test(x)).length,1);assert.equal(p.filter(x=>/ plancia/.test(x)).length,0);
  const clic=spawnSync('powershell',['-NoProfile','-ExecutionPolicy','Bypass','-File',new URL('icona.ps1',import.meta.url).pathname.slice(1)],{encoding:'utf8'});assert.match(clic.stdout,/cliccata/,clic.stderr);
  await new Promise(z=>setTimeout(z,2000));p=processi().filter(x=>/ plancia/.test(x));assert.equal(p.length,1);process.kill(Number(p[0].split(' ')[0]));
+ // Un'icona della stessa versione resta; una più vecchia, che non lascia il segno, cede il posto.
+ const segno=path.join(G,'icona.versione'),pidIcona=()=>Number(processi().find(x=>/ icona/.test(x)).split(' ')[0]),prima=pidIcona(),altra=()=>spawn(BIN,['icona','--con-claude'],{env:ENV,stdio:'ignore'});
+ assert.match(fs.readFileSync(segno,'utf8'),/^\d+\.\d+\.\d+$/);altra();await new Promise(z=>setTimeout(z,2000));assert.equal(pidIcona(),prima);
+ fs.rmSync(segno);altra();await new Promise(z=>setTimeout(z,4000));assert.equal(processi().filter(x=>/ icona/.test(x)).length,1);assert.notEqual(pidIcona(),prima);assert.ok(fs.existsSync(segno));
  const chiusa=new Promise(z=>m.on('close',z));m.stdin.end();await chiusa;await new Promise(z=>setTimeout(z,9000));const icone=()=>processi().filter(x=>/ icona/.test(x)).length;
  // Resta finché è aperta un'altra sessione (c), poi si spegne.
  assert.equal(icone(),1);c.p.stdin.end();await new Promise(z=>setTimeout(z,9000));assert.equal(icone(),0);

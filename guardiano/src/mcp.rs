@@ -2,7 +2,7 @@
 use crate::config::Config;
 use crate::decisione::{self, Decisione, Scelta};
 use crate::modello::{self, Richiesta};
-use crate::{coda, collegamento, config, conteggio, elenco, hardware, icona, immagini, isolato, limiti, motore, percorsi, plancia, registro, ruoli};
+use crate::{coda, collegamento, config, conteggio, elenco, hardware, icona, immagini, isolato, limiti, motore, percorsi, plancia, registro, ruoli, versione};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -126,7 +126,11 @@ fn stato() -> Result<String, String> {
     };
     let v = |x: Option<u32>, u: &str| x.map_or("n.d.".into(), |x| format!("{x}{u}"));
     Ok(format!(
-        "{}\n{modello}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta.\nPull request: {}.\nImmagini: {}.\n{}{}",
+        "{}{}\n{modello}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta.\nPull request: {}.\nImmagini: {}.\n{}{}",
+        versione::piu_nuova_installata().map_or(String::new(), |v| format!(
+            "AGGIORNAMENTO: è installata la versione {v}, questa sessione usa ancora la {}. Dillo all'utente: vale dalla prossima sessione, o subito con /reload-plugins.\n",
+            versione::QUESTA
+        )),
         consiglio(&d),
         if motore::gestito(&c) && c.per_livello(d.livello) == c.modello_leggero {
             " LIVELLO LEGGERO: affida solo testi e codice semplice, il resto a Sonnet."

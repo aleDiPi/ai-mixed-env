@@ -123,6 +123,24 @@ I parametri si salvano in `.guardiano/config.json`, nella tua cartella utente, e
 
 Da qui scegli anche se Claude unisce da solo le pull request pronte (predefinito) o se ti chiede prima.
 
+## Aggiornamenti
+
+Il Guardiano non si collega a internet, quindi gli aggiornamenti li scarica Claude Code. Per i plugin come questo la funzione è spenta: per accenderla scrivi in `~/.claude/settings.json`, senza togliere ciò che c'è già,
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "ai-mixed-env": {
+      "source": { "source": "github", "repo": "aleDiPi/ai-mixed-env" },
+      "autoUpdate": true
+    }
+  },
+  "env": { "FORCE_AUTOUPDATE_PLUGINS": "1" }
+}
+```
+
+poi chiudi e riapri Claude. La riga `env` serve nell'app desktop, che altrimenti blocca gli aggiornamenti automatici. Claude Code controlla entro una decina di minuti dal primo messaggio di una sessione. La versione nuova vale dalla sessione successiva, o subito con `/reload-plugins`: da quel momento anche l'icona vecchia lascia il posto alla nuova. La plancia mostra la versione in uso e avvisa se ne è già installata una più recente.
+
 ## Consumo del piano Claude
 
 Le percentuali di 5 ore e settimana arrivano da sole. Finché c'è una sessione di Claude aperta, o la plancia, il Guardiano chiede il consumo a Claude Code ogni 10 minuti con il comando `/usage`, che non usa token. Vale anche se usi Claude Code dall'app. Il Guardiano non legge le tue credenziali: risponde Claude Code, con il suo accesso.

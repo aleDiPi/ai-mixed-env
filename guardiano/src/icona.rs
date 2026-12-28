@@ -37,12 +37,12 @@ pub use windows::avvia;
 #[cfg(windows)]
 mod windows {
     use super::apri;
-    use crate::{limiti, motore, plancia};
+    use crate::{config, limiti, motore, plancia, versione};
     use serde_json::Value;
     use std::ptr::{null, null_mut};
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::{Mutex, OnceLock};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Shell::{
@@ -168,11 +168,42 @@ mod windows {
         0
     }
 
+    /// Chi ha l'icona vi scrive la propria versione. Prima della 0.4.0 il file non c'era.
+    fn segno() -> std::path::PathBuf {
+        config::cartella().join("icona.versione")
+    }
+
+    /// Dopo un aggiornamento l'icona vecchia aprirebbe ancora la plancia vecchia: le chiede
+    /// di chiudersi e ne prende il posto. Vero se il posto è libero.
+    fn sostituisce(unica: &std::fs::File) -> bool {
+        let sua = std::fs::read_to_string(segno()).unwrap_or_default();
+        if !versione::piu_vecchia(&sua, versione::QUESTA) {
+            return false;
+        }
+        let nome = largo("GuardianoIcona");
+        // SAFETY: cerca la finestra dell'icona e le invia il messaggio di chiusura.
+        unsafe {
+            let f = FindWindowW(nome.as_ptr(), nome.as_ptr());
+            if f.is_null() || PostMessageW(f, WM_CLOSE, 0, 0) == 0 {
+                return false;
+            }
+        }
+        let inizio = Instant::now();
+        while inizio.elapsed() < Duration::from_secs(10) {
+            if unica.try_lock().is_ok() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        false
+    }
+
     pub fn avvia(solo_con_claude: bool) -> Result<(), String> {
         let unica = apri("icona.lock").ok_or("cartella del Guardiano non scrivibile")?;
-        if unica.try_lock().is_err() {
-            return Ok(()); // C'è già un'icona.
+        if unica.try_lock().is_err() && !sostituisce(&unica) {
+            return Ok(()); // C'è già un'icona, non più vecchia di questa.
         }
+        let _ = std::fs::write(segno(), versione::QUESTA);
         let sessioni = apri("sessioni.lock").ok_or("cartella del Guardiano non scrivibile")?;
         *STATO.lock().unwrap() = leggi();
         // SAFETY: classe e finestra nascosta create e usate su questo thread.
@@ -216,6 +247,7 @@ mod windows {
                 DispatchMessageW(&m);
             }
         }
+        let _ = std::fs::remove_file(segno());
         drop(unica);
         Ok(())
     }

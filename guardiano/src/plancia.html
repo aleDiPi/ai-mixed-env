@@ -427,7 +427,7 @@ function disegna(){
  scrivi($('compiti'),stato.coda.length?`In coda: ${stato.coda.length}`:'Ultimi compiti');
  $('chat').hidden=!stato.azioni.chat;$('crea').hidden=!stato.azioni.immagine;
  $('ferma').hidden=!stato.modello.in_uso;
- scrivi($('modo'),MODI[config.preferenza]);
+ scrivi($('modo'),`${MODI[config.preferenza]} Versione ${stato.versione}.`+(stato.versione_nuova?` È già installata la ${stato.versione_nuova}: apri una nuova sessione di Claude, poi riapri la plancia.`:''));
  for(const b of $('preferenza').children)b.setAttribute('aria-pressed',b.value===config.preferenza);
  for(const c of CASELLE){
   const l=c.leggi(),oltre=l.oltre||(l.v!=null&&l.limite>0&&(l.sotto?l.v<l.limite:l.v>=l.limite));
