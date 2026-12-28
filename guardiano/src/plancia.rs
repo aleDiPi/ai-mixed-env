@@ -167,7 +167,10 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
         (Method::Post, "/api/token") => {
             let v = leggi()?;
             let da = |n: &str| v[n].as_u64().ok_or("Manca l'inizio del periodo.");
-            Ok(conteggio::stato(da("oggi")?, da("settimana")?))
+            let (oggi, settimana) = (da("oggi")?, da("settimana")?);
+            let mut s = conteggio::stato(oggi, settimana);
+            s["immagini"] = registro::immagini(oggi, settimana);
+            Ok(s)
         }
         (Method::Post, "/api/firewall") => {
             firewall::avvia(leggi()?["azione"].as_str().unwrap_or("").into())?;
@@ -185,6 +188,7 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
             Ok(json!({"ok": true}))
         }
         (Method::Get, "/api/diretto") => Ok(diretto::stato()),
+        (Method::Post, "/api/traduci") => diretto::traduci(leggi()?),
         (Method::Post, "/api/chat") => diretto::chat(leggi()?),
         (Method::Post, "/api/immagine") => diretto::immagine(leggi()?),
         (Method::Post, "/api/cerca") => elenco::cerca(leggi()?["percorso"].as_str().unwrap_or("")),

@@ -163,6 +163,8 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:512,altezza:512,modifica:true}),/Nessuna immagine/);
  let d1=await chat(['PRIVATO QUANTI']);assert.equal(d1.testo,'sono grande, 1 messaggi');assert.equal(d1.errore,null);assert.equal(d1.modello,'grande');
  d1=await chat(['PRIVATO','sono grande','QUANTI'],{modello:piccolo});assert.equal(d1.testo,'sono piccolo, 3 messaggi');assert.match((await c.t('rispondi',{compito:'x'})).x,/sono grande/);
+ // La traduzione usa il modello già acceso, con le istruzioni a parte dal testo.
+ await assert.rejects(q('/api/traduci',{testo:' '}),/Scrivi/);await q('/api/traduci',{testo:'PRIVATO QUANTI'});d1=await esito();assert.equal(d1.errore,null);assert.match(d1.testo,/^sono (grande|piccolo), 2 messaggi$/);
  await assert.rejects(chat([' ']),/Scrivi/);await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:500,altezza:512}),/multipli/);await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:2048,altezza:2048}),/troppo grande/);
  // Un'immagine di Claude in corso: la chat aspetta, poi passa davanti agli altri compiti.
  await m('immagine','w1.png');await new Promise(z=>setTimeout(z,1200));await m('immagine','w2.png');await q('/api/chat',{messaggi:[{mio:true,testo:'PRIVATO'}]});await assert.rejects(chat(['x']),/in corso/);assert.match((await q('/api/diretto')).nota,/tocca a te/);
@@ -188,6 +190,7 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  // La sequenza dei passi arriva a sd-cli e non può contenere altre opzioni.
  const conSequenza=s=>({...e,modelli:e.modelli.map(x=>x.file===disegno?{...x,passi:2,sequenza:s}:x)});for(const s of ['--llm','1.0, 0.5','a;b'])await assert.rejects(salvaC(conSequenza(s)),/sequenza/);
  await salvaC(conSequenza('1.0,0.5,0.0'));await q('/api/immagine',{descrizione:'x',larghezza:256,altezza:256});d1=await esito();assert.equal(d1.errore,null);assert.match(await q('/api/immagine'),/1\.0,0\.5,0\.0$/);
+ const conta=await q('/api/token',{oggi:0,settimana:0});assert.ok(conta.immagini.oggi.create>=3&&conta.immagini.totale.secondi>0);assert.equal((await q('/api/stato')).registro.find(x=>x.strumento==='immagine').misura,'256x256');
  // Una modifica parte dall'ultima immagine, che poi viene sostituita. La visione serve solo in quel caso.
  await salvaC({...e,modelli:e.modelli.map(x=>x.file===disegno?{...x,passi:2,visione:grande}:x)});for(const [descrizione,modifica] of [['prima',false],['dopo',true]]){await q('/api/immagine',{descrizione,larghezza:256,altezza:256,modifica});d1=await esito();assert.equal(d1.errore,null);const x=await q('/api/immagine');if(modifica)assert.match(x,/^dopo 256x256 seme \d+ \[prima: prima 256x256 seme \d+\] con visione$/);else assert.match(x,/^prima 256x256 seme \d+$/);}
  await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:1536,altezza:1536,modifica:true}),/fino a 1024x1024/);

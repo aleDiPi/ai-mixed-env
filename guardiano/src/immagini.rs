@@ -137,7 +137,7 @@ pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool) -> Result<String,
         return Err(format!("Il file esiste già: {}", percorsi::mostra(&finale)));
     }
     let seme = seme(a);
-    let secondi = annotata(|| {
+    let secondi = annotata(a, || {
         let dati = crea(c, a, seme, annulla)?;
         // Ricontrolla: durante la generazione le cartelle possono essere cambiate.
         let finale = percorsi::verifica(&a.file, &c.per_scrivere(), "la scrittura")?;
@@ -158,15 +158,15 @@ pub fn genera(c: &Config, a: &Richiesta, annulla: &AtomicBool) -> Result<String,
 /// A turno già preso. L'immagine resta in memoria: chi la chiede decide se salvarla.
 pub fn in_memoria(c: &Config, a: &Richiesta, annulla: &AtomicBool) -> Result<Vec<u8>, String> {
     a.verifica()?;
-    annotata(|| crea(c, a, seme(a), annulla)).map(|(dati, _)| dati)
+    annotata(a, || crea(c, a, seme(a), annulla)).map(|(dati, _)| dati)
 }
 
 /// Segna nel diario esito e durata, che restituisce in secondi.
-fn annotata<T>(f: impl FnOnce() -> Result<T, String>) -> Result<(T, f64), String> {
+fn annotata<T>(a: &Richiesta, f: impl FnOnce() -> Result<T, String>) -> Result<(T, f64), String> {
     let inizio = Instant::now();
     let r = f();
     let secondi = inizio.elapsed().as_secs_f64();
-    registro::annota("immagine", if r.is_ok() { "riuscito" } else { "fermato" }, 0, secondi, None);
+    registro::annota_immagine(r.is_ok(), secondi, &format!("{}x{}", a.larghezza, a.altezza));
     r.map(|t| (t, secondi))
 }
 
