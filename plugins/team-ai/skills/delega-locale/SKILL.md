@@ -1,0 +1,65 @@
+---
+name: delega-locale
+description: "Affida un compito al modello locale sul PC dell'utente: moduli di codice indipendenti dal progetto, test, conversioni, riassunti. Usala quando un compito è piccolo e si descrive per intero, o se l'utente chiede il modello locale."
+---
+
+# Delega al modello locale
+
+Il modello locale regge un compito alla volta, con un contesto totale di circa 8.000 token tra richiesta e risposta. Vede solo ciò che gli mandi. Tu resti responsabile del risultato.
+
+## Se il modello locale non c'è
+
+Chiama `stato` una volta all'inizio. Se lo strumento manca (chat, sessioni in cloud) o dice NON DISPONIBILE, non insistere: affida il compito a `team-ai:sviluppatore`, oppure svolgilo tu se non puoi avviare subagenti. Le regole sull'incarico e sul controllo valgono comunque. Dillo all'utente in una riga, senza chiedergli di installare nulla.
+
+## Quando delegare
+
+Delega se valgono tutte e tre:
+
+1. Il compito si descrive per intero in un messaggio, senza conoscere il progetto.
+2. Il risultato atteso sta in circa 150 righe di codice, o una pagina di testo.
+3. Un test o una lettura veloce dicono se è giusto.
+
+Vanno bene: una funzione o una piccola libreria, un singolo modulo di un microservizio, test per una funzione, conversioni di formato, dati di prova, documentazione, riassunti.
+
+Non delegare: architettura, modifiche su più file, bug dalla causa ignota, codice di sicurezza o autenticazione, testi che contengono password o chiavi.
+
+Una libreria o un microservizio più grandi si dividono in moduli. Progetta tu i moduli e le interfacce, poi delega un modulo per volta.
+
+## Quale strumento
+
+- **`genera_su_file`** per il codice: salva il file e ti restituisce solo l'esito, così non devi riscriverlo.
+- **`rispondi`** per risposte brevi: riassunti, revisioni, conversioni.
+- In entrambi, passa i file da leggere con `file_contesto` invece di copiarne il testo.
+
+Legge e scrive solo nelle cartelle scelte dall'utente. Se un percorso viene rifiutato, usa una cartella consentita oppure chiedi all'utente. Non modificare tu il file di configurazione per aggirare il blocco.
+
+## Come scrivere l'incarico
+
+Per il codice, scrivi prima tu l'interfaccia e i test. Poi compila:
+
+- **ruolo:** una frase, con linguaggio e versione.
+- **contesto:** interfaccia esatta, tipi usati, test da superare, un esempio di input e output. Tutto completo, mai troncato.
+- **compito:** una sola cosa, i vincoli, il formato della risposta. Meno di 50 parole.
+
+Esempio di compito:
+
+> Scrivi il modulo `rate_limiter.py` che rispetta l'interfaccia e supera i test. Solo libreria standard. Niente accessi a rete o file. Rispondi con un solo blocco di codice, senza spiegazioni.
+
+## Se si ferma
+
+Il programma controlla il testo mentre viene generato e lo ferma in caso di loop, di limite superato o di silenzio. In quei casi non salva nulla.
+
+- **FERMATO:** riparti da capo con un compito più piccolo o più preciso. Non chiedere di continuare.
+- **OCCUPATO:** un'altra sessione lo sta usando. Passa il compito a Sonnet invece di aspettare.
+- Dopo due tentativi falliti sullo stesso compito, passalo a Sonnet.
+
+## Controllo del risultato
+
+Ogni risposta è una bozza di cui non fidarsi.
+
+1. **Leggi il codice prima di eseguirlo.** Scarta accessi a rete o file, comandi di sistema e dipendenze che non hai chiesto. Verifica che ogni pacchetto citato esista davvero.
+2. Sposta tu il file nel progetto, dopo averlo letto.
+3. Esegui i test che hai scritto. Non accettare test riscritti dal modello per farli passare.
+4. Correggi tu gli errori piccoli. Per quelli grandi vale la regola dei due tentativi.
+
+Nel resoconto all'utente indica che cosa ha scritto il modello locale e come l'hai verificato.

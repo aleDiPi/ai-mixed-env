@@ -1,0 +1,13 @@
+# Modelli ed eseguibili di terzi: si scaricano dalle fonti indicate nel README
+*.gguf
+*.exe
+*.zip
+models/
+tools/
+results/
+bozze/
+# Configurazione personale e chiavi
+.modello-locale.json
+.env*
+.claude/settings.local.json
+.claude/worktrees/

@@ -1,0 +1,14 @@
+{
+  "name": "ai-mixed-env",
+  "owner": {
+    "name": "aleDiPi"
+  },
+  "description": "Plugin per usare Claude insieme a un modello locale",
+  "plugins": [
+    {
+      "name": "team-ai",
+      "source": "./plugins/team-ai",
+      "description": "Regista Opus, sviluppatori Sonnet e modello locale"
+    }
+  ]
+}
