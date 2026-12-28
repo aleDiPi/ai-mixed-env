@@ -96,7 +96,8 @@ if(process.platform==='win32'&&process.env.PROVA_FIREWALL)await test('firewall: 
  const codice="require('http').createServer((q,r)=>{const s=require('net').connect(443,'github.com');const f=x=>{s.destroy();r.end(x)};s.setTimeout(5000,()=>f('chiuso'));s.on('connect',()=>f('aperto'));s.on('error',()=>f('chiuso'))}).listen(+process.argv[1],'127.0.0.1',()=>console.log('su'))";
  const porta=18091,D1=path.join(T,"l'IA uno"),D2=path.join(T,'due');for(const d of [D1,D2]){fs.mkdirSync(d);fs.copyFileSync(process.execPath,path.join(d,'llama-server.exe'));}
  const su=async d=>{const x=spawn(path.join(d,'llama-server.exe'),['-e',codice,String(porta)]);await new Promise(z=>x.stdout.once('data',z));return x;};
- const giu=x=>new Promise(z=>{x.on('exit',z);x.kill();}),esce=async()=>(await fetch('http://127.0.0.1:'+porta)).text();
+ const giu=x=>new Promise(z=>{x.on('exit',z);x.kill();}),// Un collegamento nuovo ogni volta: mentre PowerShell lavora, quello di prima scade.
+  esce=()=>new Promise((z,no)=>http.get({host:'127.0.0.1',port:porta,agent:false},r=>{let o='';r.on('data',d=>o+=d);r.on('end',()=>z(o));}).on('error',no));
  const fw=(...a)=>{const r=spawnSync(BIN,['firewall',...a],{env:ENV,encoding:'utf8'});console.log('  ',a[0]||'verifica',':',(r.stdout+r.stderr).trim());return r.stdout;};
  cfg({indirizzo:'http://127.0.0.1:'+porta});assert.match(fw(),/sconosciuto/);let x=await su(D1);
  try{assert.match(fw(),/assente/);assert.equal(await esce(),'aperto');
