@@ -252,8 +252,17 @@ await test('modelli: elenco, scelta, passi, modifica e misure grandi',async()=>{
  await chiudi();});
 corrente='storia';
 await test('storia: scene, ripresa, rifacimento e modello già caldo',async()=>{
- const k=await conMotore(),{M,grande,pid,vivo}=k;M();const {q,esito,chiudi}=await conPlancia(),{salvaC,disegno,e}=await conElenco(k,q);let d1;
+ const k=await conMotore(),{M,grande,pid,vivo}=k;M();let {q,esito,chiudi}=await conPlancia(),d1;const {salvaC,disegno,e}=await conElenco(k,q);
  await salvaC({...e,modelli:e.modelli.map(x=>x.file===disegno?{...x,passi:2,visione:grande}:x)});
+ // Le istruzioni si cambiano dalla plancia, le regole fisse restano e un'altra versione riporta le predefinite.
+ const guida=()=>q('/api/istruzioni'),salvaG=(nome,testo)=>q('/api/istruzioni',{nome,testo}),IS=path.join(G,'istruzioni.json');let g=await guida();
+ assert.deepEqual(Object.keys(g).sort(),['storia','traduzione']);assert.ok(Object.values(g).every(x=>x.testo===x.predefinite));assert.match(g.storia.regole,/always adults/);assert.doesNotMatch(g.storia.testo,/always adults/);
+ for(const [x,errore] of [[['boh','x'],/sconosciute/],[['storia','x'.repeat(8001)],/troppo lunghe/]])await assert.rejects(salvaG(...x),errore);
+ const titolo=async()=>{await q('/api/storia',{testo:'x',immagini:3});for(let k=0;k<100&&!(await q('/api/storia')).storia;k++)await new Promise(z=>setTimeout(z,100));const s=(await q('/api/storia')).storia?.titolo;await q('/api/ferma',{});await esito();return s;},traduci=async()=>{await q('/api/traduci',{testo:'x'});return (await esito()).testo;};
+ await salvaG('storia','ISTRUZIONI MIE');g=await salvaG('traduzione',' ISTRUZIONI MIE ');assert.equal(g.traduzione.testo,'ISTRUZIONI MIE');assert.equal(await titolo(),'Mie con regole');assert.match(await traduci(),/istruzioni mie$/);
+ g=await salvaG('traduzione','');assert.equal(g.traduzione.testo,g.traduzione.predefinite);assert.equal(g.storia.testo,'ISTRUZIONI MIE');assert.doesNotMatch(await traduci(),/istruzioni mie/);
+ fs.writeFileSync(IS,JSON.stringify({...JSON.parse(fs.readFileSync(IS,'utf8')),versione:'0.0.1'}));g=await guida();assert.equal(g.storia.testo,g.storia.predefinite);
+ await chiudi();({q,esito,chiudi}=await conPlancia());
  // Una storia: una sceneggiatura, poi una scena alla volta che guarda la precedente. Fermata, riprende da dove era.
  const storia=()=>q('/api/storia'),pronte=async()=>(await storia()).storia.scene.filter(x=>x.pronta).length;
  assert.equal((await storia()).storia,null);for(const via of ['/api/prosegui','/api/scena'])await assert.rejects(q(via,{numero:1}),/Nessuna storia/);

@@ -42,6 +42,9 @@ dialog.largo{width:min(800px,calc(100vw - 24px))}
 .traducibile .scritto{padding-bottom:48px;min-height:120px}
 .traducibile button{position:absolute;right:14px;bottom:8px;padding:5px 12px}
 .scritto{display:block;width:100%;margin-top:12px;min-height:76px;resize:vertical;padding:10px 12px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
+.guida{margin-top:18px}
+.guida summary{cursor:pointer;color:var(--blu)}
+.guida .istruzioni{min-height:220px;font-size:.875rem;line-height:1.5}
 .riga{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:12px}
 .riga select{min-width:0;max-width:100%;padding:6px 8px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
 .riga .fine{margin-left:auto;display:flex;gap:10px}
@@ -456,6 +459,18 @@ function apriChat(){
  apri('Chat','Risponde solo da questo PC, senza internet. La conversazione non viene salvata: sparisce quando chiudi la pagina.',elenco,t,el('div',{className:'riga'},m||null,el('label',{},r,' Ragiona prima, più lento'),el('div',{className:'fine'},nuova,ferma,invia)),esito);
  $('popup').classList.add('largo');aggiornaDiretto();elenco.scrollTop=elenco.scrollHeight;t.focus();
 }
+// Le istruzioni del modello, da leggere e cambiare. Restano fino alla prossima versione del Guardiano.
+function istruzioni(nome,titolo){
+ const t=el('textarea',{className:'scritto istruzioni',spellcheck:false,maxLength:8000}),fisse=el('p',{className:'sotto'}),esito=el('p',{className:'sotto',role:'status'}),capo=el('summary',{textContent:titolo});t.setAttribute('aria-label',titolo);
+ let d=null;
+ const mostra=x=>{d=x[nome];t.value=d.testo;fisse.hidden=!d.regole;fisse.textContent='Sempre in fondo, non modificabile: '+d.regole;stato()};
+ const stato=()=>{const cambiate=t.value.trim()!==d.testo;salva.disabled=!cambiate;torna.disabled=!cambiate&&d.testo===d.predefinite;capo.textContent=titolo+(d.testo===d.predefinite?'':' (modificate)');esito.className='sotto';esito.textContent=cambiate?'Modifiche non ancora salvate.':''};
+ const manda=async testo=>{try{mostra(await api('/api/istruzioni',{nome,testo}));esito.textContent=d.testo===d.predefinite?'Valgono quelle predefinite.':'Salvate. Tornano predefinite con la prossima versione del Guardiano.'}catch(x){esito.className='sotto errore';esito.textContent=x.message}};
+ const salva=el('button',{type:'button',className:'usa',textContent:'Salva',onclick:()=>manda(t.value)}),torna=el('button',{type:'button',textContent:'Ripristina',onclick:()=>manda('')});
+ t.oninput=stato;salva.disabled=torna.disabled=true;
+ api('/api/istruzioni').then(mostra).catch(x=>{esito.className='sotto errore';esito.textContent=x.message});
+ return el('details',{className:'guida'},capo,t,fisse,el('div',{className:'riga'},esito,el('div',{className:'fine'},torna,salva)));
+}
 const FORMATI={'1':'Quadrata','16/9':'Orizzontale 16:9','3/2':'Orizzontale 3:2','2/3':'Verticale 2:3','9/16':'Verticale 9:16'},RISOLUZIONI={512:'Piccola',1024:'Normale',1280:'Grande',1536:'Molto grande'};
 // Stessi pixel per ogni formato, in multipli di 16.
 function misure(formato,base){const [a,b=1]=formato.split('/').map(Number),r=Math.sqrt(a/b),m=x=>Math.floor(x/16+1e-6)*16;return [m(base*r),m(base/r)]}
@@ -522,7 +537,8 @@ function apriCrea(){
  t.oninput=()=>{ultimaDescrizione=t.value;prepara(t.value);if(originale){originale='';aggiornaDiretto()}};
  crea.onclick=async()=>{const [larghezza,altezza]=misure(f.value,+ris.value);try{await chiedi('/api/immagine',{descrizione:t.value,larghezza,altezza,modello:m?(apriCrea.modello=m.value):'',modifica:vuole()});aggiornaDiretto()}catch(x){esito.className='sotto errore';esito.textContent=x.message}};
  ferma.onclick=()=>api('/api/ferma',{}).catch(()=>{});
- apri('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',el('div',{className:'traducibile'},t,trad),el('div',{className:'riga'},m,f,ris,el('div',{className:'fine'},scarica,ferma,crea)),lenta,esito,parti,img);
+ const guida=istruzioni('traduzione','Istruzioni per la traduzione');guida.hidden=!stato.azioni.chat;
+ apri('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',el('div',{className:'traducibile'},t,trad),el('div',{className:'riga'},m,f,ris,el('div',{className:'fine'},scarica,ferma,crea)),lenta,esito,parti,img,guida);
  $('popup').classList.add('largo');aggiornaDiretto();t.focus();
 }
 // --- Una storia per immagini. La pagina tiene una copia delle immagini pronte, il Guardiano le altre. ---
@@ -622,7 +638,7 @@ const racconto=(()=>{
    scrivi(esito,seguiti.errore?(/annullat|^fermato\.?$/i.test(seguiti.errore)?'Fermata.':seguiti.errore)+(s&&fatte<tot?' Con Riprendi crei le immagini che mancano.':''):scrive()?`In lavorazione${seguiti.nota?': '+seguiti.nota:''}.${mancano?` Mancano circa ${durata(mancano)}.`:''} Puoi già guardare le immagini pronte.`:s&&fatte<tot?'Con Riprendi crei le immagini che mancano.':'Storia completa. Scaricala per tenerla: sparisce se ne crei un\'altra, chiudi o ricarichi la pagina.'+(s?.solo_testo?' Il modello delle immagini non accetta riferimenti: i personaggi possono cambiare un po\' da una scena all\'altra.':''));
   }
   t.oninput=()=>idea=t.value;n.oninput=conta;mostra=disegnaStoria;
-  apri('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},riprendi,stop,crea)),stima,esito,titolo,comandi,palco,rifare);
+  apri('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},riprendi,stop,crea)),stima,esito,titolo,comandi,palco,rifare,istruzioni('storia','Istruzioni per la sceneggiatura'));
   $('popup').classList.add('largo');disegnaStoria();t.focus();if(!lavora())leggi().catch(()=>{});
  }
  return {leggi,apri:apriStoria,chiudi(){ferma();mostra?.()}};
