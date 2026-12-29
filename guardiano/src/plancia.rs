@@ -197,6 +197,7 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
         (Method::Get, "/api/storia") => Ok(storia::stato()),
         (Method::Post, "/api/storia") => storia::crea(leggi()?),
         (Method::Post, "/api/prosegui") => storia::prosegui(),
+        (Method::Post, "/api/scena") => storia::rifai(leggi()?),
         (Method::Post, "/api/cerca") => elenco::cerca(leggi()?["percorso"].as_str().unwrap_or("")),
         (Method::Post, "/api/ferma") => {
             diretto::ferma();

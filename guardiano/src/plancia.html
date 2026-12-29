@@ -409,7 +409,7 @@ async function segui(){
 let aggiornaDiretto=null;
 function nomeFoto(){const d=new Date(),n=x=>String(x).padStart(2,'0');return `immagine-${d.getFullYear()}-${n(d.getMonth()+1)}-${n(d.getDate())}-${n(d.getHours())}${n(d.getMinutes())}${n(d.getSeconds())}.png`}
 const lavora=()=>!!seguiti?.in_corso;
-async function chiedi(via,dati){const r=await api(via,dati);numero=r.numero;traduce=via==='/api/traduci';seguiti={in_corso:true,immagine:via==='/api/immagine',storia:via==='/api/storia'||via==='/api/prosegui',traduce,nota:''};segui()}
+async function chiedi(via,dati){const r=await api(via,dati);numero=r.numero;traduce=via==='/api/traduci';seguiti={in_corso:true,immagine:via==='/api/immagine',storia:via==='/api/storia'||via==='/api/prosegui'||via==='/api/scena',traduce,nota:''};segui()}
 function testoRicco(t){
  // I blocchi tra ``` diventano riquadri di codice; il resto è testo semplice, mai HTML.
  return t.split(/^```/m).map((p,i)=>{
@@ -530,7 +530,7 @@ const racconto=(()=>{
  const lascia=i=>{if(foto[i]){URL.revokeObjectURL(foto[i].src);foto[i]=null}};
  const durata=x=>x<90?`${Math.round(x)} secondi`:`${Math.round(x/60)} minuti`;
  const mia=()=>!!seguiti?.storia,scrive=()=>lavora()&&mia(),pronta=i=>!!foto[i];
- let letta='',turno=Promise.resolve();
+ let letta='',turno=Promise.resolve(),vecchie=[];
  // Una lettura alla volta: le immagini arrivano nell'ordine giusto.
  const leggi=()=>turno=turno.catch(()=>{}).then(async()=>{
   const r=await api('/api/storia');tempo=r.secondi_immagine;s=r.storia;
@@ -540,9 +540,11 @@ const racconto=(()=>{
    if(chi!==letta){letta=chi;foto.forEach((_,i)=>lascia(i));foto=[];qui=0;segue=true;ferma()}
    for(const [i,x] of s.scene.entries()){
     if(x.cancellata)lascia(i);
-    else if(x.pronta&&!foto[i]){
+    else if(x.pronta&&(!foto[i]||vecchie[i]!==x.versione)){
      const b=await fetch('/api/storia/'+(i+1),{headers:{'X-Guardiano':chiave}});if(!b.ok)continue;
-     foto[i]={src:URL.createObjectURL(await b.blob())};if(segue)qui=i;
+     const vecchio=foto[i];foto[i]={src:URL.createObjectURL(await b.blob())};vecchie[i]=x.versione;
+     if(vecchio)URL.revokeObjectURL(vecchio.src);
+     if(segue&&!vecchio)qui=i;
     }
    }
   }
@@ -579,7 +581,7 @@ const racconto=(()=>{
   const t=el('textarea',{className:'scritto',value:idea,maxLength:6000,placeholder:'Che cosa deve raccontare la storia: chi, dove, che cosa succede'}),n=el('input',{type:'number',min:3,max:20,step:1,value:quante,style:'width:72px'}),stima=el('p',{className:'sotto'}),esito=el('p',{className:'sotto',role:'status'});
   t.setAttribute('aria-label','Storia');
   const errore=x=>{esito.className='sotto errore';scrivi(esito,x.message)};
-  const chiama=async(via,d)=>{try{await chiedi(via,d);disegnaStoria()}catch(x){errore(x)}};
+  const chiama=async(via,d)=>{try{await chiedi(via,d);disegnaStoria();return true}catch(x){errore(x);return false}};
   const crea=b('Crea storia',()=>{if(!n.reportValidity())return;chiama('/api/storia',{testo:t.value,immagini:+n.value})},'usa'),stop=b('Ferma',()=>api('/api/ferma',{}).catch(()=>{})),riprendi=b('Riprendi',()=>chiama('/api/prosegui',{}));
   const img=el('img',{alt:'',draggable:false,tabIndex:0,title:'Ingrandisci',onclick:()=>zoom(),onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();zoom()}}});img.setAttribute('role','button');
   const vuota=el('div',{className:'vuota'}),frase=el('p',{className:'frase'}),prima=b('‹',()=>vai(qui-1),'gira prima'),dopo=b('›',()=>vai(qui+1),'gira dopo');
@@ -592,6 +594,11 @@ const racconto=(()=>{
   const zoom=()=>{const f=foto[qui];if(f){ferma();disegnaStoria();lente.apri(()=>f)}};
   const conto=el('span',{className:'sotto'}),play=b('Riproduci',()=>{if(suona)ferma();else{suona=true;if(qui>=s.scene.length-1)qui=Math.max(0,foto.findIndex(Boolean));batti()}disegnaStoria()}),pieno=b('Schermo intero',()=>schermo(true));
   const una=b('Scarica immagine',()=>scarica(foto[qui].src,`${nome()}-${String(qui+1).padStart(2,'0')}.png`)),tutta=b('Scarica storia',()=>salva().catch(errore));
+  const correzione=el('input',{type:'text',maxLength:2000,placeholder:'Che cosa cambiare. Vuoto: la ridisegna da capo'});
+  correzione.setAttribute('aria-label','Che cosa cambiare');
+  const rifai=b('Rifai scena',async()=>{const n=qui+1,c=correzione.value.trim();const ok=await chiama('/api/scena',{numero:n,correzione:c});if(ok)correzione.value=''});
+  correzione.onkeydown=e=>{if(e.key==='Enter'&&!rifai.disabled){e.preventDefault();rifai.click()}};
+  const rigaCorrezione=el('div',{className:'riga'},correzione,rifai);
   const comandi=el('div',{className:'riga'},conto,play,pieno,el('div',{className:'fine'},una,tutta)),titolo=el('h3',{style:'margin:18px 0 0'});
   const tasti=e=>{if(!s||e.target.matches('textarea,input,select')||$('lente').open)return;if(e.key==='ArrowLeft')vai(qui-1);else if(e.key==='ArrowRight')vai(qui+1);else if(e.key===' '&&!e.target.matches('button'))play.click();else if(e.key==='Escape'&&palco.classList.contains('pieno'))schermo(false);else return;e.preventDefault()};
   $('corpo').onkeydown=tasti;
@@ -601,7 +608,9 @@ const racconto=(()=>{
    const x=s?.scene[qui],tot=s?.scene.length||0,fatte=s?s.scene.filter(y=>y.pronta||y.cancellata).length:0;
    conta();t.disabled=n.disabled=scrive();
    crea.hidden=scrive();crea.disabled=lavora();stop.hidden=!scrive();riprendi.hidden=!s||fatte===tot||lavora();
-   palco.hidden=comandi.hidden=titolo.hidden=!s;document.querySelector('#corpo .spiega').hidden=!!s;
+   palco.hidden=comandi.hidden=titolo.hidden=rigaCorrezione.hidden=!s;
+   document.querySelector('#corpo .spiega').hidden=!!s;
+   rifai.disabled=lavora()||!s||!!(s.scene[qui]&&!s.scene[qui].pronta&&!s.scene[qui].cancellata);
    if(s){
     scrivi(titolo,s.titolo);scrivi(frase,x.testo);const f=foto[qui];img.hidden=!f;vuota.hidden=!!f;if(f&&img.src!==f.src)img.src=f.src;img.alt=x.testo;
     scrivi(vuota,x.cancellata?'Cancellata per liberare memoria.':scrive()?'In lavorazione.':'Non ancora creata.');
@@ -609,12 +618,13 @@ const racconto=(()=>{
     play.textContent=suona?'Pausa':'Riproduci';play.disabled=ultima()<0;una.disabled=!f;tutta.disabled=ultima()<0;
    }
    if(!mia())return;
-   const mancano=s&&scrive()&&/^immagine/.test(seguiti.nota)?(tot-fatte)*(tempo||65):0;
+   const rifacimento=/^scena \d+$/.test(seguiti.nota||'');
+   const mancano=s&&scrive()&&!rifacimento&&/^immagine/.test(seguiti.nota)?(tot-fatte)*(tempo||65):0;
    esito.className='sotto'+(seguiti.errore?' errore':'');
-   scrivi(esito,seguiti.errore?(/annullat|^fermato\.?$/i.test(seguiti.errore)?'Fermata.':seguiti.errore)+(s&&fatte<tot?' Con Riprendi crei le immagini che mancano.':''):scrive()?`In lavorazione${seguiti.nota?': '+seguiti.nota:''}.${mancano?` Mancano circa ${durata(mancano)}.`:''} Puoi già guardare le immagini pronte.`:'Storia completa. Scaricala per tenerla: sparisce se ne crei un\'altra, chiudi o ricarichi la pagina.'+(s?.solo_testo?' Il modello delle immagini non accetta riferimenti: i personaggi possono cambiare un po\' da una scena all\'altra.':''));
+   scrivi(esito,seguiti.errore?(/annullat|^fermato\.?$/i.test(seguiti.errore)?'Fermata.':seguiti.errore)+(s&&fatte<tot&&!rifacimento?' Con Riprendi crei le immagini che mancano.':''):scrive()?`In lavorazione${seguiti.nota?': '+seguiti.nota:''}.${mancano?` Mancano circa ${durata(mancano)}.`:''} Puoi già guardare le immagini pronte.`:'Storia completa. Scaricala per tenerla: sparisce se ne crei un\'altra, chiudi o ricarichi la pagina.'+(s?.solo_testo?' Il modello delle immagini non accetta riferimenti: i personaggi possono cambiare un po\' da una scena all\'altra.':''));
   }
   t.oninput=()=>idea=t.value;n.oninput=conta;mostra=disegnaStoria;
-  apri('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},riprendi,stop,crea)),stima,esito,titolo,comandi,palco);
+  apri('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},riprendi,stop,crea)),stima,esito,titolo,comandi,palco,rigaCorrezione);
   $('popup').classList.add('largo');disegnaStoria();t.focus();if(!lavora())leggi().catch(()=>{});
  }
  return {leggi,apri:apriStoria,chiudi(){ferma();mostra?.()}};
