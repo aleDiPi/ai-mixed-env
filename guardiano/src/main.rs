@@ -12,6 +12,7 @@ mod hardware;
 mod icona;
 mod immagini;
 mod isolato;
+mod istruzioni;
 mod limiti;
 mod mcp;
 mod modello;

@@ -3,7 +3,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limiti::{self, Finestra};
-use crate::{aggiornamenti, coda, collegamento, consigli, conteggio, decisione, diretto, elenco, firewall, hardware, icona, immagini, modello, motore, registro, storia, taratura, uso, versione};
+use crate::{aggiornamenti, coda, collegamento, consigli, conteggio, decisione, diretto, elenco, firewall, hardware, icona, istruzioni, immagini, modello, motore, registro, storia, taratura, uso, versione};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -188,6 +188,8 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
             }
             Ok(json!({"ok": true}))
         }
+        (Method::Get, "/api/istruzioni") => Ok(istruzioni::elenco()),
+        (Method::Post, "/api/istruzioni") => istruzioni::salva(leggi()?),
         (Method::Get, "/api/diretto") => Ok(diretto::stato()),
         (Method::Post, "/api/scalda") => diretto::scalda(),
         (Method::Post, "/api/traduci") => diretto::traduci(leggi()?),
