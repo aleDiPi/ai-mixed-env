@@ -56,6 +56,9 @@ struct Scena {
     /// La stessa immagine rimpicciolita, da mostrare al modello per le scene dopo.
     #[serde(skip)]
     piccola: Vec<u8>,
+    /// Quante volte è stata rifatta: la pagina capisce così di doverla riprendere.
+    #[serde(skip)]
+    versione: u32,
 }
 
 impl Scena {
@@ -94,7 +97,7 @@ pub fn stato() -> Value {
         let scene: Vec<Value> = s
             .scene
             .iter()
-            .map(|x| json!({"testo": x.testo, "secondi": x.secondi, "pronta": !x.dati.is_empty(), "cancellata": x.fatta() && x.dati.is_empty()}))
+            .map(|x| json!({"testo": x.testo, "secondi": x.secondi, "pronta": !x.dati.is_empty(), "cancellata": x.fatta() && x.dati.is_empty(), "versione": x.versione}))
             .collect();
         json!({"titolo": s.titolo, "scene": scene, "solo_testo": s.solo_testo})
     });
@@ -148,6 +151,44 @@ pub fn prosegui() -> Result<Value, String> {
     diretto::comincia("storia", disegna)
 }
 
+#[derive(Deserialize)]
+struct Rifare {
+    numero: i64,
+    #[serde(default)]
+    correzione: String,
+}
+
+/// Ridisegna una scena da capo, o corregge l'immagine che c'è. La vecchia resta finché la nuova non è pronta.
+pub fn rifai(v: Value) -> Result<Value, String> {
+    let a: Rifare = serde_json::from_value(v).map_err(|e| format!("Dati non validi: {e}"))?;
+    let i = con_storia(|s| -> Result<usize, &str> {
+        let i = usize::try_from(a.numero).ok().and_then(|n| n.checked_sub(1)).filter(|i| *i < s.scene.len()).ok_or("Numero non valido.")?;
+        if s.scene[i].fatta() { Ok(i) } else { Err("Questa scena non è ancora stata creata.") }
+    })??;
+    if a.correzione.len() > 2000 {
+        return Err("Correzione troppo lunga: al massimo 2000 caratteri.".into());
+    }
+    pronti()?;
+    diretto::comincia("storia", move |c| {
+        let _turno = diretto::turno()?;
+        aspetta_il_pc(c)?;
+        diretto::nota(&format!("scena {}", i + 1));
+        let correzione = a.correzione.trim();
+        let dati = if correzione.is_empty() {
+            // La prima non ha scene prima di sé: si guarda la prima fatta dopo.
+            let r = con_storia(|s| riferimento(&s.scene, i).or_else(|| (i + 1..s.scene.len()).find(|n| s.scene[*n].fatta())))?;
+            scena(c, i, r)?
+        } else {
+            let attuale = con_storia(|s| {
+                let x = &s.scene[i];
+                if x.dati.is_empty() { x.piccola.clone() } else { x.dati.clone() }
+            })?;
+            chiedi(c, format!("{correzione}\nKeep everything else in the image unchanged: characters, place, framing and art style."), Some(attuale))?
+        };
+        tieni(c, i, dati)
+    })
+}
+
 fn schema(immagini: usize) -> Value {
     let (testo, nomi) = (json!({"type": "string"}), json!({"type": "array", "items": {"type": "string"}}));
     let oggetto = |campi: Value| {
@@ -197,29 +238,43 @@ fn disegna(c: &Config) -> Result<(), String> {
         let _turno = diretto::turno()?;
         aspetta_il_pc(c)?;
         diretto::nota(&format!("immagine {} di {totale}", i + 1));
-        let (descrizione, riferimento) = con_storia(|s| {
-            let r = if s.solo_testo { None } else { riferimento(&s.scene, i) };
-            (descrivi(s, i, r), r.map(|r| s.scene[r].piccola.clone()))
-        })?;
-        let con = riferimento.is_some();
-        let dati = match chiedi(c, descrizione, riferimento) {
-            // Non tutti i modelli guardano un'altra immagine: la storia continua con le sole descrizioni.
-            Err(e) if con && !e.starts_with("FERMATO") => {
-                let descrizione = con_storia(|s| descrivi(s, i, None))?;
-                let dati = chiedi(c, descrizione, None).map_err(|_| e)?;
-                con_storia(|s| s.solo_testo = true)?;
-                dati
-            }
-            r => r?,
-        };
-        let piccola = dimezza(&dati).unwrap_or_else(|| dati.clone());
-        con_storia(|s| {
-            (s.scene[i].dati, s.scene[i].piccola) = (dati, piccola);
-            let poca = hardware::leggi().ram_libera_gb.is_some_and(|l| l < c.ram_libera_min_gb);
-            alleggerisci(&mut s.scene, i, if poca { 0 } else { MEMORIA });
-        })?;
+        let r = con_storia(|s| riferimento(&s.scene, i))?;
+        let dati = scena(c, i, r)?;
+        tieni(c, i, dati)?;
     }
     Ok(())
+}
+
+/// Disegna la scena i guardando la scena r, se c'è.
+fn scena(c: &Config, i: usize, r: Option<usize>) -> Result<Vec<u8>, String> {
+    let (descrizione, riferimento) = con_storia(|s| {
+        let r = r.filter(|_| !s.solo_testo);
+        (descrivi(s, i, r), r.map(|r| s.scene[r].piccola.clone()))
+    })?;
+    let con = riferimento.is_some();
+    match chiedi(c, descrizione, riferimento) {
+        // Non tutti i modelli guardano un'altra immagine: la storia continua con le sole descrizioni.
+        Err(e) if con && !e.starts_with("FERMATO") => {
+            let descrizione = con_storia(|s| descrivi(s, i, None))?;
+            let dati = chiedi(c, descrizione, None).map_err(|_| e)?;
+            con_storia(|s| s.solo_testo = true)?;
+            Ok(dati)
+        }
+        r => r,
+    }
+}
+
+/// Mette l'immagine nella scena i, liberando se serve quelle più vecchie.
+fn tieni(c: &Config, i: usize, dati: Vec<u8>) -> Result<(), String> {
+    let piccola = dimezza(&dati).unwrap_or_else(|| dati.clone());
+    con_storia(|s| {
+        if s.scene[i].fatta() {
+            s.scene[i].versione += 1;
+        }
+        (s.scene[i].dati, s.scene[i].piccola) = (dati, piccola);
+        let poca = hardware::leggi().ram_libera_gb.is_some_and(|l| l < c.ram_libera_min_gb);
+        alleggerisci(&mut s.scene, i, if poca { 0 } else { MEMORIA });
+    })
 }
 
 fn chiedi(c: &Config, compito: String, riferimento: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
