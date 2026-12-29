@@ -7,106 +7,106 @@ use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const PROGRAMMA: &str = "llama-server.exe";
+const PROGRAM: &str = "llama-server.exe";
 /// Direzioni secondo INetFwRule: 1 entrata, 2 uscita.
 /// I nomi restano quelli della prima versione: con altri, una regola già aggiunta non si riconoscerebbe.
-const REGOLE: [(&str, u32); 2] = [("Guardiano: Qwen senza internet (uscita)", 2), ("Guardiano: Qwen senza internet (entrata)", 1)];
+const RULES: [(&str, u32); 2] = [("Guardiano: Qwen senza internet (uscita)", 2), ("Guardiano: Qwen senza internet (entrata)", 1)];
 
-static ULTIMO: Mutex<Value> = Mutex::new(Value::Null);
-static IN_CORSO: AtomicBool = AtomicBool::new(false);
+static LATEST: Mutex<Value> = Mutex::new(Value::Null);
+static IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 
 /// L'ultimo stato letto, per la plancia.
-pub fn ultimo() -> Value {
-    let mut v = ULTIMO.lock().unwrap().clone();
-    if v.is_object() || IN_CORSO.load(Ordering::Relaxed) {
-        v["in_corso"] = json!(IN_CORSO.load(Ordering::Relaxed));
+pub fn last_item() -> Value {
+    let mut v = LATEST.lock().unwrap().clone();
+    if v.is_object() || IN_PROGRESS.load(Ordering::Relaxed) {
+        v["in_corso"] = json!(IN_PROGRESS.load(Ordering::Relaxed));
     }
     v
 }
 
 /// Lavora a parte: la richiesta di amministratore può restare aperta a lungo.
-pub fn avvia(azione: String) -> Result<(), String> {
-    if !matches!(azione.as_str(), "verifica" | "aggiungi" | "togli") {
+pub fn run(action: String) -> Result<(), String> {
+    if !matches!(action.as_str(), "verifica" | "aggiungi" | "togli") {
         return Err("Azione sconosciuta".into());
     }
-    if IN_CORSO.swap(true, Ordering::Relaxed) {
+    if IN_PROGRESS.swap(true, Ordering::Relaxed) {
         return Err("Una richiesta è già in corso: rispondi alla finestra di Windows.".into());
     }
     std::thread::spawn(move || {
-        let v = esegui(&azione);
-        *ULTIMO.lock().unwrap() = v;
-        IN_CORSO.store(false, Ordering::Relaxed);
+        let v = execute(&action);
+        *LATEST.lock().unwrap() = v;
+        IN_PROGRESS.store(false, Ordering::Relaxed);
     });
     Ok(())
 }
 
 /// Esegue l'azione e poi rilegge sempre le regole: conta ciò che Windows ha davvero.
-pub fn esegui(azione: &str) -> Value {
-    let errore = match azione {
-        "aggiungi" | "togli" => cambia(azione == "aggiungi").err(),
+pub fn execute(action: &str) -> Value {
+    let error = match action {
+        "aggiungi" | "togli" => change(action == "aggiungi").err(),
         _ => None,
     };
-    let mut v = verifica().unwrap_or_else(|e| json!({"stato": "sconosciuto", "testo": e}));
-    if let Some(e) = errore {
+    let mut v = verify().unwrap_or_else(|e| json!({"stato": "sconosciuto", "testo": e}));
+    if let Some(e) = error {
         v["errore"] = json!(e);
     }
     v
 }
 
 /// Dalle regole lette ricava uno stato. `programma` è l'eseguibile in uso.
-fn valuta(letto: &Value, programma: &str) -> (&'static str, String) {
-    let vuoto = vec![];
-    let regole = letto["regole"].as_array().unwrap_or(&vuoto);
-    if programma.is_empty() {
-        return if regole.is_empty() {
+fn evaluate(read_at: &Value, program: &str) -> (&'static str, String) {
+    let is_blank = vec![];
+    let rules = read_at["regole"].as_array().unwrap_or(&is_blank);
+    if program.is_empty() {
+        return if rules.is_empty() {
             ("sconosciuto", "Avvia un modello di testo una volta, così riconosco il programma da bloccare.".into())
         } else {
             ("da aggiornare", "Ci sono regole, ma non so quale programma usano i modelli. Avviane uno e verifica di nuovo.".into())
         };
     }
-    if regole.is_empty() {
+    if rules.is_empty() {
         return ("assente", "Manca la regola: il programma dei modelli potrebbe collegarsi a internet.".into());
     }
-    let valida = |direzione: u32| {
-        regole.iter().any(|r| {
-            r["direzione"] == direzione
+    let is_valid = |direction: u32| {
+        rules.iter().any(|r| {
+            r["direzione"] == direction
                 && r["attiva"] == true
                 && r["blocca"] == true
                 && r["ovunque"] == true
-                && r["programma"].as_str().is_some_and(|p| p.to_lowercase() == programma.to_lowercase())
+                && r["programma"].as_str().is_some_and(|p| p.to_lowercase() == program.to_lowercase())
         })
     };
-    if !REGOLE.iter().all(|r| valida(r.1)) {
+    if !RULES.iter().all(|r| is_valid(r.1)) {
         return ("da aggiornare", "La regola è incompleta o riguarda un altro percorso: il programma in uso non è bloccato.".into());
     }
-    if letto["firewall_acceso"] != true {
+    if read_at["firewall_acceso"] != true {
         return ("spento", "La regola c'è, ma il firewall di Windows è spento.".into());
     }
     ("attiva", "Il programma dei modelli non può usare internet. Il collegamento con Claude resta attivo.".into())
 }
 
-fn verifica() -> Result<Value, String> {
-    let ricordo = config::cartella().join("llama-server.txt");
-    let noto = std::fs::read_to_string(&ricordo).unwrap_or_default().trim().to_string();
-    let porta = config::leggi().and_then(|c| config::indirizzo_locale(&c.indirizzo)).map(|x| x.1).unwrap_or(0);
-    let letto = sistema::leggi(porta)?;
+fn verify() -> Result<Value, String> {
+    let memory_state = config::folder().join("llama-server.txt");
+    let known = std::fs::read_to_string(&memory_state).unwrap_or_default().trim().to_string();
+    let port_number = config::read_current().and_then(|c| config::local_address(&c.address)).map(|x| x.1).unwrap_or(0);
+    let read_at = system::read_current(port_number)?;
     // Il firewall rifiuta i nomi abbreviati di Windows, come C:\\PROGRA~1.
-    let in_uso = letto["programma"].as_str().unwrap_or("");
-    let in_uso = std::fs::canonicalize(in_uso).map_or(in_uso.to_string(), |p| crate::percorsi::mostra(&p));
-    let nome = in_uso.rsplit('\\').next().unwrap_or("").to_lowercase();
-    if !in_uso.is_empty() && nome != PROGRAMMA {
-        return Err(format!("All'indirizzo del modello locale risponde {nome}, non {PROGRAMMA}: non lo blocco."));
+    let in_use = read_at["programma"].as_str().unwrap_or("");
+    let in_use = std::fs::canonicalize(in_use).map_or(in_use.to_string(), |p| crate::paths::show(&p));
+    let name = in_use.rsplit('\\').next().unwrap_or("").to_lowercase();
+    if !in_use.is_empty() && name != PROGRAM {
+        return Err(format!("All'indirizzo del modello locale risponde {name}, non {PROGRAM}: non lo blocco."));
     }
-    let programma = if in_uso.is_empty() { noto } else { in_uso };
-    if !programma.is_empty() {
-        let _ = config::scrivi_intero(&ricordo, &programma);
+    let program = if in_use.is_empty() { known } else { in_use };
+    if !program.is_empty() {
+        let _ = config::write_whole(&memory_state, &program);
     }
-    let (stato, testo) = valuta(&letto, &programma);
-    Ok(json!({"stato": stato, "testo": testo, "programma": programma}))
+    let (state, text) = evaluate(&read_at, &program);
+    Ok(json!({"stato": state, "testo": text, "programma": program}))
 }
 
 /// Testo tra apici per PowerShell, che tratta come apici anche quelli tipografici.
-fn tra_apici(t: &str) -> Result<String, String> {
+fn quoted(t: &str) -> Result<String, String> {
     if t.contains('"') || t.chars().any(char::is_control) {
         return Err("Percorso non valido.".into());
     }
@@ -121,18 +121,18 @@ fn tra_apici(t: &str) -> Result<String, String> {
 }
 
 /// I comandi mostrati da Windows nella richiesta di amministratore.
-fn comandi(programma: Option<&str>) -> Result<String, String> {
-    let nomi = REGOLE.map(|r| format!("'{}'", r.0)).join(",");
+fn commands(program: Option<&str>) -> Result<String, String> {
+    let names = RULES.map(|r| format!("'{}'", r.0)).join(",");
     let mut s = format!(
         "$ErrorActionPreference='Stop'; \
-         Get-NetFirewallRule -DisplayName {nomi} -ErrorAction SilentlyContinue | Remove-NetFirewallRule; "
+         Get-NetFirewallRule -DisplayName {names} -ErrorAction SilentlyContinue | Remove-NetFirewallRule; "
     );
-    if let Some(p) = programma {
-        let p = tra_apici(p)?;
-        for (nome, direzione) in REGOLE {
-            let direzione = if direzione == 1 { "Inbound" } else { "Outbound" };
+    if let Some(p) = program {
+        let p = quoted(p)?;
+        for (name, direction) in RULES {
+            let direction = if direction == 1 { "Inbound" } else { "Outbound" };
             s += &format!(
-                "New-NetFirewallRule -DisplayName '{nome}' -Program {p} -Direction {direzione} -Action Block -Profile Any | Out-Null; "
+                "New-NetFirewallRule -DisplayName '{name}' -Program {p} -Direction {direction} -Action Block -Profile Any | Out-Null; "
             );
         }
     }
@@ -140,41 +140,41 @@ fn comandi(programma: Option<&str>) -> Result<String, String> {
 }
 
 /// I comandi che verrebbero eseguiti come amministratore, senza eseguirli.
-pub fn mostra() -> Result<String, String> {
-    match verifica()?["programma"].as_str() {
-        Some(p) if !p.is_empty() => comandi(Some(p)),
-        _ => comandi(None),
+pub fn show() -> Result<String, String> {
+    match verify()?["programma"].as_str() {
+        Some(p) if !p.is_empty() => commands(Some(p)),
+        _ => commands(None),
     }
 }
 
-fn cambia(aggiungi: bool) -> Result<(), String> {
-    if !aggiungi {
-        return sistema::come_amministratore(&comandi(None)?);
+fn change(add_item: bool) -> Result<(), String> {
+    if !add_item {
+        return system::as_administrator(&commands(None)?);
     }
-    let v = verifica()?;
+    let v = verify()?;
     match v["programma"].as_str() {
-        Some(p) if !p.is_empty() => sistema::come_amministratore(&comandi(Some(p))?),
+        Some(p) if !p.is_empty() => system::as_administrator(&commands(Some(p))?),
         _ => Err(v["testo"].as_str().unwrap_or("Programma sconosciuto.").into()),
     }
 }
 
 #[cfg(not(windows))]
-mod sistema {
+mod system {
     use serde_json::Value;
-    const SOLO_WINDOWS: &str = "La regola del firewall esiste solo su Windows.";
-    pub fn leggi(_porta: u16) -> Result<Value, String> {
-        Err(SOLO_WINDOWS.into())
+    const WINDOWS_ONLY: &str = "La regola del firewall esiste solo su Windows.";
+    pub fn read_current(_port: u16) -> Result<Value, String> {
+        Err(WINDOWS_ONLY.into())
     }
-    pub fn come_amministratore(_comandi: &str) -> Result<(), String> {
-        Err(SOLO_WINDOWS.into())
+    pub fn as_administrator(_commands: &str) -> Result<(), String> {
+        Err(WINDOWS_ONLY.into())
     }
 }
 
 #[cfg(windows)]
-pub use sistema::powershell;
+pub use system::powershell;
 
 #[cfg(windows)]
-mod sistema {
+mod system {
     use serde_json::Value;
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -183,8 +183,8 @@ mod sistema {
     use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
     use windows_sys::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
 
-    const ATTESA_MS: u32 = 180_000;
-    const LEGGI: &str = r#"
+    const WAIT_MS: u32 = 180_000;
+    const READ: &str = r#"
 $ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $f=New-Object -ComObject HNetCfg.FwPolicy2
 $regole=@($f.Rules | Where-Object { $_.Name -like 'Guardiano: Qwen senza internet (*' } | ForEach-Object {
@@ -206,10 +206,10 @@ $programma=if($pid_){ (Get-Process -Id $pid_ -ErrorAction SilentlyContinue).Path
         format!("{}\\WindowsPowerShell\\v1.0\\powershell.exe", String::from_utf16_lossy(&b[..n.min(b.len())]))
     }
 
-    pub fn leggi(porta: u16) -> Result<Value, String> {
+    pub fn read_current(port_number: u16) -> Result<Value, String> {
         let o = Command::new(powershell())
-            .args(["-NoProfile", "-NonInteractive", "-Command", LEGGI])
-            .env("GUARDIANO_PORTA", porta.to_string())
+            .args(["-NoProfile", "-NonInteractive", "-Command", READ])
+            .env("GUARDIANO_PORTA", port_number.to_string())
             .stdin(Stdio::null())
             .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
             .output()
@@ -219,18 +219,18 @@ $programma=if($pid_){ (Get-Process -Id $pid_ -ErrorAction SilentlyContinue).Path
     }
 
     /// Windows mostra la sua richiesta; senza conferma non cambia nulla.
-    pub fn come_amministratore(comandi: &str) -> Result<(), String> {
-        let largo = |t: &str| t.encode_utf16().chain([0]).collect::<Vec<u16>>();
-        let (verbo, file) = (largo("runas"), largo(&powershell()));
-        let argomenti = largo(&format!("-NoProfile -NonInteractive -WindowStyle Hidden -Command \"{comandi}\""));
+    pub fn as_administrator(commands: &str) -> Result<(), String> {
+        let wide = |t: &str| t.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let (verb, file) = (wide("runas"), wide(&powershell()));
+        let arguments = wide(&format!("-NoProfile -NonInteractive -WindowStyle Hidden -Command \"{commands}\""));
         // SAFETY: i testi restano validi per tutta la chiamata e il processo si chiude una volta sola.
         unsafe {
             let mut i: SHELLEXECUTEINFOW = std::mem::zeroed();
             i.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
             i.fMask = SEE_MASK_NOCLOSEPROCESS;
-            i.lpVerb = verbo.as_ptr();
+            i.lpVerb = verb.as_ptr();
             i.lpFile = file.as_ptr();
-            i.lpParameters = argomenti.as_ptr();
+            i.lpParameters = arguments.as_ptr();
             if ShellExecuteExW(&mut i) == 0 {
                 return Err(match GetLastError() {
                     ERROR_CANCELLED => "Non hai dato la conferma: non è cambiato nulla.".into(),
@@ -240,11 +240,11 @@ $programma=if($pid_){ (Get-Process -Id $pid_ -ErrorAction SilentlyContinue).Path
             if i.hProcess.is_null() {
                 return Err("Windows non ha avviato la richiesta.".into());
             }
-            let finito = WaitForSingleObject(i.hProcess, ATTESA_MS) == WAIT_OBJECT_0;
-            let mut codice = 1;
-            GetExitCodeProcess(i.hProcess, &mut codice);
+            let finished_one = WaitForSingleObject(i.hProcess, WAIT_MS) == WAIT_OBJECT_0;
+            let mut code = 1;
+            GetExitCodeProcess(i.hProcess, &mut code);
             CloseHandle(i.hProcess);
-            match (finito, codice) {
+            match (finished_one, code) {
                 (false, _) => Err("Windows non ha finito in tempo.".into()),
                 (true, 0) => Ok(()),
                 (true, n) => Err(format!("Windows ha rifiutato la modifica (codice {n}).")),
@@ -254,37 +254,37 @@ $programma=if($pid_){ (Get-Process -Id $pid_ -ErrorAction SilentlyContinue).Path
 }
 
 #[cfg(test)]
-mod prove {
+mod tests {
     use super::*;
 
     const P: &str = r"C:\Una cartella\llama-server.exe";
 
-    fn letto(programma: &str, modifica: impl Fn(&mut Value)) -> Value {
-        let r = |d: u32| json!({"direzione": d, "attiva": true, "blocca": true, "ovunque": true, "programma": programma});
+    fn read_at(program: &str, edit: impl Fn(&mut Value)) -> Value {
+        let r = |d: u32| json!({"direzione": d, "attiva": true, "blocca": true, "ovunque": true, "programma": program});
         let mut v = json!({"firewall_acceso": true, "regole": [r(1), r(2)]});
-        modifica(&mut v);
+        edit(&mut v);
         v
     }
 
     #[test]
-    fn stato_dalle_regole() {
-        let s = |v: &Value, p: &str| valuta(v, p).0;
-        assert_eq!(s(&letto(P, |_| ()), &P.to_uppercase()), "attiva");
-        assert_eq!(s(&letto(P, |_| ()), r"C:\Nuova\llama-server.exe"), "da aggiornare");
-        assert_eq!(s(&letto(P, |v| v["regole"][1]["attiva"] = json!(false)), P), "da aggiornare");
-        assert_eq!(s(&letto(P, |v| v["regole"][1]["ovunque"] = json!(false)), P), "da aggiornare");
-        assert_eq!(s(&letto(P, |v| v["regole"] = json!([v["regole"][0]])), P), "da aggiornare");
-        assert_eq!(s(&letto(P, |v| v["regole"] = json!([])), P), "assente");
-        assert_eq!(s(&letto(P, |v| v["regole"] = json!([])), ""), "sconosciuto");
-        assert_eq!(s(&letto(P, |v| v["firewall_acceso"] = json!(false)), P), "spento");
+    fn state_from_rules() {
+        let s = |v: &Value, p: &str| evaluate(v, p).0;
+        assert_eq!(s(&read_at(P, |_| ()), &P.to_uppercase()), "attiva");
+        assert_eq!(s(&read_at(P, |_| ()), r"C:\Nuova\llama-server.exe"), "da aggiornare");
+        assert_eq!(s(&read_at(P, |v| v["regole"][1]["attiva"] = json!(false)), P), "da aggiornare");
+        assert_eq!(s(&read_at(P, |v| v["regole"][1]["ovunque"] = json!(false)), P), "da aggiornare");
+        assert_eq!(s(&read_at(P, |v| v["regole"] = json!([v["regole"][0]])), P), "da aggiornare");
+        assert_eq!(s(&read_at(P, |v| v["regole"] = json!([])), P), "assente");
+        assert_eq!(s(&read_at(P, |v| v["regole"] = json!([])), ""), "sconosciuto");
+        assert_eq!(s(&read_at(P, |v| v["firewall_acceso"] = json!(false)), P), "spento");
     }
 
     #[test]
-    fn il_percorso_non_diventa_un_comando() {
-        assert_eq!(tra_apici(r"C:\l'IA $(calc)").unwrap(), r"'C:\l''IA $(calc)'");
-        assert_eq!(tra_apici("a\u{2019}b").unwrap(), "'a\u{2019}\u{2019}b'");
-        assert!(tra_apici("a\"b").is_err() && tra_apici("a\nb").is_err());
-        assert!(!comandi(None).unwrap().contains("New-NetFirewallRule"));
-        assert!(!comandi(Some(P)).unwrap().contains('"'));
+    fn the_path_does_not_become_a_command() {
+        assert_eq!(quoted(r"C:\l'IA $(calc)").unwrap(), r"'C:\l''IA $(calc)'");
+        assert_eq!(quoted("a\u{2019}b").unwrap(), "'a\u{2019}\u{2019}b'");
+        assert!(quoted("a\"b").is_err() && quoted("a\nb").is_err());
+        assert!(!commands(None).unwrap().contains("New-NetFirewallRule"));
+        assert!(!commands(Some(P)).unwrap().contains('"'));
     }
 }

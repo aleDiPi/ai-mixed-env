@@ -148,565 +148,565 @@ th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--linea
 <dialog id="lente" aria-label="Immagine ingrandita"><div class="barra"><span class="sotto" id="lente-nota" role="status"></span><button type="button" id="meno" aria-label="Rimpicciolisci">−</button><button type="button" id="intera">Intera</button><button type="button" id="reale">100%</button><button type="button" id="piu" aria-label="Ingrandisci">+</button><button type="button" id="lente-chiudi">Chiudi</button></div><div id="vista"><img alt="Immagine creata" draggable="false"></div></dialog>
 <script>
 'use strict';
-const $=i=>document.getElementById(i), chiave=location.hash.slice(1);
-let config,consigli,tetti,stato,token,aggiornaPopup;
+const $=i=>document.getElementById(i), key=location.hash.slice(1);
+let config,adviceMap,caps,state,token,refreshPopup;
 const num=(v,d=1)=>v.toLocaleString('it-IT',{maximumFractionDigits:d,useGrouping:false});
-const perc=(n,t,x)=>({n,t,u:'%',min:0,max:100,...x}), SPENTO='0 disattiva il controllo.';
-const h=()=>stato.hardware;
+const percentField=(n,t,x)=>({n,t,u:'%',min:0,max:100,...x}), OFF_HINT='0 disattiva il controllo.';
+const h=()=>state.hardware;
 const FIREWALL={attiva:'bloccato dal firewall',assente:'regola assente','da aggiornare':'regola da aggiornare',spento:'firewall di Windows spento',sconosciuto:'non verificato'};
-const trova=f=>config.modelli.find(m=>m.file===f),delTipo=t=>config.modelli.filter(m=>m.tipo===t),quanti=n=>n===1?'1 modello':n+' modelli';
-const TIPI={testo:'Testo',immagini:'Immagini'};
+const findModel=f=>config.modelli.find(m=>m.file===f),ofCategory=t=>config.modelli.filter(m=>m.tipo===t),countLabel=n=>n===1?'1 modello':n+' modelli';
+const CATEGORIES={testo:'Testo',immagini:'Immagini'};
 // Il nome del file dice se al modello sono stati tolti i rifiuti.
-const libero=p=>/abliterat|uncensored|heretic/i.test(p)?', uncensored':'';
+const uncensoredTag=p=>/abliterat|uncensored|heretic/i.test(p)?', uncensored':'';
 // L'immagine in lavorazione, chiesta da Claude o da questa pagina.
-const disegnando=()=>stato.coda.find(x=>x.in_corso&&x.tipo==='immagine')||(stato.diretto.in_corso&&stato.diretto.immagine?stato.diretto:null);
-function resta(f){const m=Math.max(0,Math.round((f.azzeramento-stato.ora)/60));return m>=1440?Math.round(m/1440)+' giorni':m>=60?Math.floor(m/60)+' h '+m%60+' min':m+' min'}
-function piano(quale,nome,ore,soglia){return {
- nome,spiega:'La percentuale arriva da Claude Code su questo PC, senza usare token.',
- leggi(){const f=stato.limiti[quale];return f?{v:f.percento,u:'%',max:100,limite:config[soglia],nota:`preferisce il locale da ${config[soglia]}%, si azzera tra ${resta(f)}`}:{v:null,nota:!config.piano_ogni_min?'lettura spenta, scrivi qui il valore':stato.limiti.errore?stato.limiti.errore.split(':')[0]:'chiesto a Claude Code, arriva tra poco'}},
- consumo:{quale,ore},campi:[perc(soglia,'Preferisci il locale oltre',{a:SPENTO}),...quale==='cinque_ore'?[{n:'piano_ogni_min',t:'Aggiorna le percentuali ogni',u:'minuti',min:0,max:60,a:'Vale per 5 ore e settimana. 0 smette di chiederle.',x:1}]:[]]}}
+const drawing=()=>state.coda.find(x=>x.in_corso&&x.tipo==='immagine')||(state.diretto.in_corso&&state.diretto.immagine?state.diretto:null);
+function timeLeft(f){const m=Math.max(0,Math.round((f.azzeramento-state.ora)/60));return m>=1440?Math.round(m/1440)+' giorni':m>=60?Math.floor(m/60)+' h '+m%60+' min':m+' min'}
+function planTile(which,label,hours,threshold){return {
+ nome:label,spiega:'La percentuale arriva da Claude Code su questo PC, senza usare token.',
+ leggi(){const f=state.limiti[which];return f?{v:f.percento,u:'%',max:100,limite:config[threshold],nota:`preferisce il locale da ${config[threshold]}%, si azzera tra ${timeLeft(f)}`}:{v:null,nota:!config.piano_ogni_min?'lettura spenta, scrivi qui il valore':state.limiti.errore?state.limiti.errore.split(':')[0]:'chiesto a Claude Code, arriva tra poco'}},
+ consumo:{quale:which,ore:hours},campi:[percentField(threshold,'Preferisci il locale oltre',{a:OFF_HINT}),...which==='cinque_ore'?[{n:'piano_ogni_min',t:'Aggiorna le percentuali ogni',u:'minuti',min:0,max:60,a:'Vale per 5 ore e settimana. 0 smette di chiederle.',x:1}]:[]]}}
 const CLAUDE={automatico:'Automatico',haiku:'Haiku',sonnet:'Sonnet',opus:'Opus',fable:'Fable'};
 // Ogni casella mostra un valore e, aperta, i parametri che lo riguardano.
-const CASELLE=[
+const TILES=[
 {nome:'Temperatura GPU',spiega:'Oltre il limite si ferma anche il compito in corso.',
  leggi:()=>({v:h().gpu_temp,u:' °C',max:110,limite:config.gpu_temp_max,oltre:config.gpu_hotspot_max&&h().gpu_hotspot>=config.gpu_hotspot_max,nota:`limite ${config.gpu_temp_max||'spento'}`+(h().gpu_hotspot==null?'':`, punto più caldo ${h().gpu_hotspot} su ${config.gpu_hotspot_max||'nessun limite'}`)}),
- campi:[{n:'gpu_temp_max',t:'Temperatura massima',u:'°C',min:0,max:100,a:SPENTO},{n:'gpu_hotspot_max',t:'Massimo nel punto più caldo',u:'°C',min:0,max:110,a:SPENTO},{n:'margine_ripresa',t:'Riparte quando scende sotto il limite di',u:'°C',min:0,max:40}]},
+ campi:[{n:'gpu_temp_max',t:'Temperatura massima',u:'°C',min:0,max:100,a:OFF_HINT},{n:'gpu_hotspot_max',t:'Massimo nel punto più caldo',u:'°C',min:0,max:110,a:OFF_HINT},{n:'margine_ripresa',t:'Riparte quando scende sotto il limite di',u:'°C',min:0,max:40}]},
 {nome:'Carico GPU',spiega:'Conta solo quando i modelli locali sono fermi: così riconosce un gioco o un altro programma.',
- leggi:()=>({v:h().gpu_carico,u:'%',max:100,limite:stato.modello.in_uso?0:config.gpu_carico_max,nota:stato.modello.in_uso?'modello al lavoro, limite sospeso':'limite '+(config.gpu_carico_max||'spento')}),
- campi:[perc('gpu_carico_max','Non avviare i modelli oltre',{a:SPENTO})]},
+ leggi:()=>({v:h().gpu_carico,u:'%',max:100,limite:state.modello.in_uso?0:config.gpu_carico_max,nota:state.modello.in_uso?'modello al lavoro, limite sospeso':'limite '+(config.gpu_carico_max||'spento')}),
+ campi:[percentField('gpu_carico_max','Non avviare i modelli oltre',{a:OFF_HINT})]},
 {nome:'Memoria GPU usata',spiega:'Conta solo quella degli altri programmi: oltre il limite manca lo spazio per il modello principale.',
- leggi(){const a=disegnando()?null:h().vram_altri_mb;return {v:h().vram_usata_mb==null?null:h().vram_usata_mb/1024,u:' GB',max:h().vram_totale_mb/1024||16,oltre:!stato.modello.in_uso&&config.vram_altri_max_mb>0&&a>=config.vram_altri_max_mb,nota:(a==null?'':`altri programmi ${num(a/1024)} GB, `)+'limite '+(config.vram_altri_max_mb?num(config.vram_altri_max_mb/1024)+' GB':'spento')}},
- campi:[{n:'vram_altri_max_mb',t:'Altri programmi, al massimo',u:'MB',min:0,max:()=>h().vram_totale_mb||16384,passo:128,a:SPENTO}]},
+ leggi(){const a=drawing()?null:h().vram_altri_mb;return {v:h().vram_usata_mb==null?null:h().vram_usata_mb/1024,u:' GB',max:h().vram_totale_mb/1024||16,oltre:!state.modello.in_uso&&config.vram_altri_max_mb>0&&a>=config.vram_altri_max_mb,nota:(a==null?'':`altri programmi ${num(a/1024)} GB, `)+'limite '+(config.vram_altri_max_mb?num(config.vram_altri_max_mb/1024)+' GB':'spento')}},
+ campi:[{n:'vram_altri_max_mb',t:'Altri programmi, al massimo',u:'MB',min:0,max:()=>h().vram_totale_mb||16384,passo:128,a:OFF_HINT}]},
 {nome:'RAM libera',taratura:true,spiega:'Sotto il minimo si ferma anche il compito in corso.',
  leggi:()=>({v:h().ram_libera_gb,u:' GB',max:h().ram_totale_gb||32,limite:config.ram_libera_min_gb,sotto:true,nota:`su ${num(h().ram_totale_gb||0,0)} GB, minimo ${config.ram_libera_min_gb?num(config.ram_libera_min_gb)+' GB':'spento'}`}),
- campi:[{n:'ram_libera_min_gb',t:'Lascia sempre liberi almeno',u:'GB',min:0,max:16,passo:.5,a:SPENTO}]},
+ campi:[{n:'ram_libera_min_gb',t:'Lascia sempre liberi almeno',u:'GB',min:0,max:16,passo:.5,a:OFF_HINT}]},
 {nome:'Carico CPU',spiega:'Conta solo quando i modelli locali sono fermi.',
- leggi:()=>({v:h().cpu_carico,u:'%',max:100,limite:stato.modello.in_uso?0:config.cpu_carico_max,nota:stato.modello.in_uso?'modello al lavoro, limite sospeso':'limite '+(config.cpu_carico_max||'spento')}),
- campi:[perc('cpu_carico_max','Non avviare i modelli oltre',{a:SPENTO})]},
-piano('cinque_ore','Piano Claude, 5 ore',5,'token_5_ore_max'),
-piano('settimana','Piano Claude, settimana',168,'token_settimana_max'),
+ leggi:()=>({v:h().cpu_carico,u:'%',max:100,limite:state.modello.in_uso?0:config.cpu_carico_max,nota:state.modello.in_uso?'modello al lavoro, limite sospeso':'limite '+(config.cpu_carico_max||'spento')}),
+ campi:[percentField('cpu_carico_max','Non avviare i modelli oltre',{a:OFF_HINT})]},
+planTile('cinque_ore','Piano Claude, 5 ore',5,'token_5_ore_max'),
+planTile('settimana','Piano Claude, settimana',168,'token_settimana_max'),
 {nome:'Quando giochi',spiega:'Il modello cambia solo tra un compito e l\'altro.',
  leggi:()=>({p:{leggero:config.modello_leggero?'Modello leggero':'Solo cloud',cloud:'Solo cloud'}[config.quando_grafica],nota:'se PC e piano sono al limite: '+{aspetta:'aspetta',cloud:'usa il cloud'}[config.se_entrambi]}),
- campi:[{n:'quando_grafica',t:'Con giochi e programmi grafici',s:{leggero:'Usa il modello leggero',cloud:'Usa solo il cloud'},a:'Li riconosce da schermo intero, carico e memoria della GPU. Senza un modello leggero usa il cloud.'},{n:'schermo_intero',t:'Riconosci i programmi a schermo intero',s:{true:'Sì',false:'No'},b:1,a:'Un video a schermo intero non conta.'},{n:'attesa_cambio_min',t:'Torna al modello principale dopo',u:'min',min:0,max:60},{n:'se_entrambi',t:'Se il PC è sotto sforzo e il piano sta finendo',s:{aspetta:'Aspetta e avvisa',cloud:'Usa il cloud'}},perc('token_esauriti','Considera il piano esaurito oltre',{a:'Oltre questa quota il cloud non viene più consigliato. '+SPENTO})]},
+ campi:[{n:'quando_grafica',t:'Con giochi e programmi grafici',s:{leggero:'Usa il modello leggero',cloud:'Usa solo il cloud'},a:'Li riconosce da schermo intero, carico e memoria della GPU. Senza un modello leggero usa il cloud.'},{n:'schermo_intero',t:'Riconosci i programmi a schermo intero',s:{true:'Sì',false:'No'},b:1,a:'Un video a schermo intero non conta.'},{n:'attesa_cambio_min',t:'Torna al modello principale dopo',u:'min',min:0,max:60},{n:'se_entrambi',t:'Se il PC è sotto sforzo e il piano sta finendo',s:{aspetta:'Aspetta e avvisa',cloud:'Usa il cloud'}},percentField('token_esauriti','Considera il piano esaurito oltre',{a:'Oltre questa quota il cloud non viene più consigliato. '+OFF_HINT})]},
 {nome:'Modelli',elenco:true,spiega:'Quelli presenti su questo PC. Il Guardiano ne avvia uno alla volta, quando serve, e poi lo spegne.',
- leggi(){const m=stato.modello,img=disegnando(),v=stato.token_s,u=stato.registro.find(r=>r.token_s)?.token_s,media=!v&&u?`. Ultimo compito ${num(u)} token/s`:'';return {p:stato.taratura.in_corso?'In prova':img?'Crea un\'immagine':m.errore?'Spento':v?num(v)+' token/s':m.riposo?'A riposo':m.in_uso?'Al lavoro':'Pronto',oltre:!!m.errore&&!img,nota:img?'immagine'+(img.nota?', '+img.nota:''):m.errore?(config.modelli.length?'avvia llama.cpp o scegli il principale':'aggiungi il primo'):(m.riposo?quanti(config.modelli.length)+', parte al primo compito':trova(m.file)?trova(m.file).nome+libero(m.file):m.nome)+media}},
+ leggi(){const m=state.modello,img=drawing(),v=state.token_s,u=state.registro.find(r=>r.token_s)?.token_s,media=!v&&u?`. Ultimo compito ${num(u)} token/s`:'';return {p:state.taratura.in_corso?'In prova':img?'Crea un\'immagine':m.errore?'Spento':v?num(v)+' token/s':m.riposo?'A riposo':m.in_uso?'Al lavoro':'Pronto',oltre:!!m.errore&&!img,nota:img?'immagine'+(img.nota?', '+img.nota:''):m.errore?(config.modelli.length?'avvia llama.cpp o scegli il principale':'aggiungi il primo'):(m.riposo?countLabel(config.modelli.length)+', parte al primo compito':findModel(m.file)?findModel(m.file).nome+uncensoredTag(m.file):m.nome)+media}},
  campi:[{n:'modello_normale',m:'testo',z:'Nessuno',t:'Modello principale',a:'Quello usato di solito per i testi.'},{n:'modello_leggero',m:'testo',z:'Nessuno',t:'Modello leggero',a:'Quello usato mentre giochi: deve occupare poca memoria video.'},{n:'llama_server',x:1,f:1,t:'Programma per i testi, llama-server',a:'Se è vuoto, il Guardiano usa il server già acceso.'},{n:'programma_immagini',x:1,f:1,t:'Programma per le immagini, sd-cli',a:'Quello di stable-diffusion.cpp.'},{n:'spegni_dopo_min',t:'Spegni se non lavora da',u:'min',min:0,max:120,a:'0 lo lascia sempre acceso.'},
  {n:'contesto',x:1,t:'Contesto totale',u:'token',min:1024,max:32768,passo:1024,a:'Se lo cambi, l\'uso del PC diventa Personalizzato.'},{n:'max_token',x:1,t:'Risposta massima',u:'token',min:100,max:8000,passo:100},{n:'temperatura',x:1,t:'Creatività',u:'',min:0,max:1.5,passo:.1,a:'Bassa per il codice, più alta per le idee.'},{n:'modello',x:1,t:'Nome del modello',a:'Serve solo con un server avviato da te. Vuoto usa quello attivo.'},{n:'indirizzo',x:1,t:'Indirizzo',a:'Accetta solo indirizzi di questo PC.'}]},
 {nome:'Team',spiega:'Il modello di ogni ruolo. Con Automatico sceglie il Regista, compito per compito.',
- leggi(){const s=[['ruolo_regista','Regista'],['ruolo_sviluppatore','sviluppatori'],['ruolo_revisore','revisore']].filter(([n])=>config[n]!=='automatico').map(([n,t])=>`${t} ${CLAUDE[config[n]]}`);if(config.ruolo_locale!=='automatico')s.push('testi '+trova(config.ruolo_locale).nome);return {p:s.length?s.length===1?'1 modello scelto da te':s.length+' modelli scelti da te':'Modelli automatici',nota:(s.length?s.join(', ')+'. ':'')+{automatica:'Unisce le pull request da solo',chiedi:'Chiede prima di unire le pull request'}[config.unione_pr]}},
+ leggi(){const s=[['ruolo_regista','Regista'],['ruolo_sviluppatore','sviluppatori'],['ruolo_revisore','revisore']].filter(([n])=>config[n]!=='automatico').map(([n,t])=>`${t} ${CLAUDE[config[n]]}`);if(config.ruolo_locale!=='automatico')s.push('testi '+findModel(config.ruolo_locale).nome);return {p:s.length?s.length===1?'1 modello scelto da te':s.length+' modelli scelti da te':'Modelli automatici',nota:(s.length?s.join(', ')+'. ':'')+{automatica:'Unisce le pull request da solo',chiedi:'Chiede prima di unire le pull request'}[config.unione_pr]}},
  campi:[{n:'ruolo_regista',t:'Regista',s:CLAUDE,a:'Qui è solo un promemoria: il Regista usa il modello della sessione, che cambi in Claude con /model.'},{n:'ruolo_sviluppatore',t:'Sviluppatori',s:CLAUDE,a:'In automatico partono da Sonnet.'},{n:'ruolo_revisore',t:'Revisore',s:CLAUDE,a:'In automatico parte da Opus.'},{n:'ruolo_locale',m:'testo',z:'Automatico',zv:'automatico',t:'Modello locale per i testi',a:'In automatico usa il principale, ma il Regista può sceglierne un altro. Mentre giochi vale sempre il leggero.'},
  {n:'modello_immagini',m:'immagini',z:'Nessuno',t:'Immagini',a:'Claude non le genera, quindi vanno sempre in locale.'},
  {n:'unione_pr',t:'Unione delle pull request a main',s:{automatica:'Automatica',chiedi:'Chiedi prima a me'},a:'Una per ogni funzione importante, a lavoro finito e con i test superati.'}]},
 {nome:'Loop e tempi',spiega:'Quando fermare un compito che non porta a nulla.',
- leggi:()=>{const f=stato.registro.filter(r=>r.esito==='loop').length;return {p:f?f===1?'1 loop fermato':`${f} loop fermati`:'Nessun loop',nota:`negli ultimi ${stato.registro.length} compiti, al massimo ${config.secondi_massimi} s ciascuno`}},
- campi:[{n:'loop_ripetizioni',t:'Ferma lo stesso blocco ripetuto',u:'volte',min:3,max:50},perc('loop_novita_minima','Ferma se il testo nuovo è meno del',{max:80,a:'Più è alto, più il controllo è severo.'}),{n:'secondi_massimi',t:'Durata massima di un compito',u:'s',min:30,max:1800,passo:30},{n:'secondi_senza_risposta',t:'Silenzio massimo',u:'s',min:10,max:600,passo:10}]},
+ leggi:()=>{const f=state.registro.filter(r=>r.esito==='loop').length;return {p:f?f===1?'1 loop fermato':`${f} loop fermati`:'Nessun loop',nota:`negli ultimi ${state.registro.length} compiti, al massimo ${config.secondi_massimi} s ciascuno`}},
+ campi:[{n:'loop_ripetizioni',t:'Ferma lo stesso blocco ripetuto',u:'volte',min:3,max:50},percentField('loop_novita_minima','Ferma se il testo nuovo è meno del',{max:80,a:'Più è alto, più il controllo è severo.'}),{n:'secondi_massimi',t:'Durata massima di un compito',u:'s',min:30,max:1800,passo:30},{n:'secondi_senza_risposta',t:'Silenzio massimo',u:'s',min:10,max:600,passo:10}]},
 {nome:'Accessi dei modelli',spiega:'Le sole cartelle che possono leggere e scrivere, e il blocco di internet per il programma dei testi.',firewall:true,
- leggi:()=>({p:config.cartelle_scrittura.length?config.cartelle_scrittura.length+' scelte da te':config.sottocartella,oltre:['spento','da aggiornare'].includes(stato.firewall?.stato),nota:'internet: '+(FIREWALL[stato.firewall?.stato]||'verifica in corso')}),
+ leggi:()=>({p:config.cartelle_scrittura.length?config.cartelle_scrittura.length+' scelte da te':config.sottocartella,oltre:['spento','da aggiornare'].includes(state.firewall?.stato),nota:'internet: '+(FIREWALL[state.firewall?.stato]||'verifica in corso')}),
  campi:[{n:'sottocartella',t:'Cartella creata nel progetto aperto',a:'Qui scrivono, se non scegli altre cartelle.'},{n:'cartelle_scrittura',t:'Possono scrivere solo in',l:1,a:'Una cartella per riga, con il percorso completo.'},{n:'cartelle_lettura',t:'Possono leggere solo da',l:1,a:'Una cartella per riga, con il percorso completo. Se è vuoto leggono tutto il progetto aperto, tranne i file nascosti.'}]}];
 
-async function api(via,dati){
- const r=await fetch(via,{method:dati?'POST':'GET',headers:{'X-Guardiano':chiave},body:dati&&JSON.stringify(dati)});
+async function api(via,data){
+ const r=await fetch(via,{method:data?'POST':'GET',headers:{'X-Guardiano':key},body:data&&JSON.stringify(data)});
  if(!r.ok)throw new Error(await r.text());
  return r.json();
 }
 function el(t,p={},...f){const e=Object.assign(document.createElement(t),p);e.append(...f.filter(x=>x!=null));return e}
-function scrivi(e,t){if(e.textContent!==t)e.textContent=t}
+function setText(e,t){if(e.textContent!==t)e.textContent=t}
 // Contesto, risposta e spegnimento li decide il livello di uso del PC: cambiarne uno a mano porta a Personalizzato.
-const DEL_LIVELLO=['contesto','max_token','spegni_dopo_min'],aMano=()=>config.uso_pc==='personalizzato';
-function inVigore(n){return DEL_LIVELLO.includes(n)&&!aMano()&&stato?stato.uso[n]:config[n]}
-async function salva(n,v){
- if(DEL_LIVELLO.includes(n)&&config.preferenza==='cloud')throw new Error('Con Solo cloud non si cambia: scegli prima Automatico o Preferisci locale.');
- const scelti=DEL_LIVELLO.includes(n)&&!aMano()?{...Object.fromEntries(DEL_LIVELLO.map(x=>[x,inVigore(x)])),uso_pc:'personalizzato'}:{};
- const c={...config,...scelti,[n]:v};await api('/api/config',c);config=c;disegna()}
+const LEVEL_FIELDS=['contesto','max_token','spegni_dopo_min'],isManual=()=>config.uso_pc==='personalizzato';
+function inEffect(n){return LEVEL_FIELDS.includes(n)&&!isManual()&&state?state.uso[n]:config[n]}
+async function save(n,v){
+ if(LEVEL_FIELDS.includes(n)&&config.preferenza==='cloud')throw new Error('Con Solo cloud non si cambia: scegli prima Automatico o Preferisci locale.');
+ const chosen=LEVEL_FIELDS.includes(n)&&!isManual()?{...Object.fromEntries(LEVEL_FIELDS.map(x=>[x,inEffect(x)])),uso_pc:'personalizzato'}:{};
+ const c={...config,...chosen,[n]:v};await api('/api/config',c);config=c;render()}
 
 // Casella di modifica: conferma e annulla compaiono dentro, appena cambi qualcosa.
-function scatola(id,etichetta,controlli,leggi,imposta,originale,conferma){
+function fieldBox(id,fieldLabel,inputs,readValue,setValue,original,confirmSave){
  const si=el('button',{type:'button',className:'si',textContent:'✓',title:'Conferma'}),no=el('button',{type:'button',textContent:'✕',title:'Annulla la modifica'});
- si.setAttribute('aria-label','Conferma '+etichetta);no.setAttribute('aria-label','Annulla '+etichetta);
- const due=el('span',{className:'conferma',hidden:true},si,no),b=el('div',{className:'scatola'},...controlli,due),esito=el('p',{className:'sotto',role:'status'});
- const cambia=()=>{const s=JSON.stringify(leggi())!==JSON.stringify(originale());due.hidden=!s;b.classList.toggle('sporca',s);esito.textContent=''};
- const annulla=()=>{imposta(originale());cambia()};
- const ok=async()=>{if(due.hidden)return;si.disabled=true;try{await conferma(leggi());annulla();esito.className='sotto fatto';esito.textContent='Salvato.';}catch(x){esito.className='sotto errore';esito.textContent=x.message}si.disabled=false};
- b.addEventListener('input',cambia);si.onclick=ok;no.onclick=annulla;
+ si.setAttribute('aria-label','Conferma '+fieldLabel);no.setAttribute('aria-label','Annulla '+fieldLabel);
+ const confirmBox=el('span',{className:'conferma',hidden:true},si,no),b=el('div',{className:'scatola'},...inputs,confirmBox),outcome=el('p',{className:'sotto',role:'status'});
+ const change=()=>{const s=JSON.stringify(readValue())!==JSON.stringify(original());confirmBox.hidden=!s;b.classList.toggle('sporca',s);outcome.textContent=''};
+ const cancel=()=>{setValue(original());change()};
+ const ok=async()=>{if(confirmBox.hidden)return;si.disabled=true;try{await confirmSave(readValue());cancel();outcome.className='sotto fatto';outcome.textContent='Salvato.';}catch(x){outcome.className='sotto errore';outcome.textContent=x.message}si.disabled=false};
+ b.addEventListener('input',change);si.onclick=ok;no.onclick=cancel;
  b.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input')){e.preventDefault();ok()}});
- imposta(originale());
- return {nodo:el('div',{className:'parametro'},el('label',{htmlFor:id,textContent:etichetta}),b),esito,prova(v){imposta(v);cambia()}};
+ setValue(original());
+ return {nodo:el('div',{className:'parametro'},el('label',{htmlFor:id,textContent:fieldLabel}),b),esito:outcome,prova(v){setValue(v);change()}};
 }
 // `da` serve ai parametri di un singolo modello, che non stanno in `config`.
-function parametro(c,da){
- da??={leggi:()=>inVigore(c.n),salva:v=>salva(c.n,v),consiglio:consigli[c.n]};
- if(c.m)c={...c,f:1,s:{[c.zv||'']:c.z,...Object.fromEntries(delTipo(c.m).map(m=>[m.file,m.nome+libero(m.file)]))}};
- const id='p-'+c.n;let controlli,leggi,imposta;
- if(c.s){const e=el('select',{id},...Object.entries(c.s).map(([v,t])=>el('option',{value:v,textContent:t})));controlli=[e];leggi=()=>c.b?e.value==='true':e.value;imposta=v=>e.value=v}
- else if(c.l){const e=el('textarea',{id,spellcheck:false});controlli=[e];leggi=()=>e.value.split('\n').map(x=>x.trim()).filter(Boolean);imposta=v=>e.value=v.join('\n')}
- else if(c.u===undefined){const e=el('input',{id,type:'text',spellcheck:false});controlli=[e];leggi=()=>e.value.trim();imposta=v=>e.value=v}
+function parameter(c,source){
+ source??={leggi:()=>inEffect(c.n),salva:v=>save(c.n,v),consiglio:adviceMap[c.n]};
+ if(c.m)c={...c,f:1,s:{[c.zv||'']:c.z,...Object.fromEntries(ofCategory(c.m).map(m=>[m.file,m.nome+uncensoredTag(m.file)]))}};
+ const id='p-'+c.n;let inputs,readValue,setValue;
+ if(c.s){const e=el('select',{id},...Object.entries(c.s).map(([v,t])=>el('option',{value:v,textContent:t})));inputs=[e];readValue=()=>c.b?e.value==='true':e.value;setValue=v=>e.value=v}
+ else if(c.l){const e=el('textarea',{id,spellcheck:false});inputs=[e];readValue=()=>e.value.split('\n').map(x=>x.trim()).filter(Boolean);setValue=v=>e.value=v.join('\n')}
+ else if(c.u===undefined){const e=el('input',{id,type:'text',spellcheck:false});inputs=[e];readValue=()=>e.value.trim();setValue=v=>e.value=v}
  else{
   const max=typeof c.max==='function'?c.max():c.max,r=el('input',{type:'range',min:c.min,max,step:c.passo||1}),e=el('input',{id,type:'number',step:'any'});
   r.setAttribute('aria-label',c.t+', cursore');
   r.oninput=()=>e.value=r.value;e.oninput=()=>r.value=e.value;
-  controlli=[r,e,c.u?el('span',{className:'unita',textContent:c.u}):null];leggi=()=>e.value===''?null:Number(e.value);imposta=v=>{e.value=v;r.value=v};
+  inputs=[r,e,c.u?el('span',{className:'unita',textContent:c.u}):null];readValue=()=>e.value===''?null:Number(e.value);setValue=v=>{e.value=v;r.value=v};
  }
- if(DEL_LIVELLO.includes(c.n)&&config.preferenza==='cloud')for(const e of controlli)if(e)e.disabled=true;
- const s=scatola(id,c.t,controlli,leggi,imposta,()=>da.leggi(),v=>{if(v===null)throw new Error('Scrivi un numero.');return da.salva(v)});
- const {valore,motivo}=da.consiglio||{valore:''},mostra=c.s?c.s[valore]:typeof valore==='number'?num(valore,2)+(c.u&&c.u!=='%'?' ':'')+c.u:valore.length?valore:'vuoto';
- const usa=el('button',{type:'button',textContent:mostra,title:'Metti questo valore'});usa.onclick=()=>s.prova(valore);
+ if(LEVEL_FIELDS.includes(c.n)&&config.preferenza==='cloud')for(const e of inputs)if(e)e.disabled=true;
+ const s=fieldBox(id,c.t,inputs,readValue,setValue,()=>source.leggi(),v=>{if(v===null)throw new Error('Scrivi un numero.');return source.salva(v)});
+ const {valore:value,motivo:reason}=source.consiglio||{valore:''},show=c.s?c.s[value]:typeof value==='number'?num(value,2)+(c.u&&c.u!=='%'?' ':'')+c.u:value.length?value:'vuoto';
+ const useButton=el('button',{type:'button',textContent:show,title:'Metti questo valore'});useButton.onclick=()=>s.prova(value);
  // Per i percorsi non c'è un valore da consigliare.
- s.nodo.append(c.f?el('p',{className:'sotto',textContent:c.a}):el('p',{className:'sotto'},'Consigliato: ',usa,motivo?', '+motivo+'.':' (predefinito).',c.a?' '+c.a:''),s.esito);
+ s.nodo.append(c.f?el('p',{className:'sotto',textContent:c.a}):el('p',{className:'sotto'},'Consigliato: ',useButton,reason?', '+reason+'.':' (predefinito).',c.a?' '+c.a:''),s.esito);
  return s.nodo;
 }
-function consumo({quale,ore}){
- const campo=(id,max)=>el('input',{id,type:'number',min:0,max,step:'any'}),p=campo('consumo',100),o=campo('azzera',ore);
+function consumption({quale:which,ore:hours}){
+ const field=(id,max)=>el('input',{id,type:'number',min:0,max,step:'any'}),p=field('consumo',100),o=field('azzera',hours);
  o.setAttribute('aria-label','Si azzera tra, in ore');
- const adesso=()=>{const f=stato.limiti[quale];return f?[Math.round(f.percento),Math.round((f.azzeramento-stato.ora)/360)/10]:[null,null]};
- let prima=adesso();
+ const currentValues=()=>{const f=state.limiti[which];return f?[Math.round(f.percento),Math.round((f.azzeramento-state.ora)/360)/10]:[null,null]};
+ let previous=currentValues();
  const v=e=>e.value===''?null:Number(e.value);
- const s=scatola('consumo','Usato finora',[p,el('span',{className:'unita',textContent:'%'}),el('span',{className:'unita',textContent:'si azzera tra'}),o,el('span',{className:'unita',textContent:'ore'})],()=>[v(p),v(o)],x=>{p.value=x[0]??'';o.value=x[1]??''},()=>prima,
-  async([percento,tra])=>{if(percento===null)throw new Error('Scrivi la percentuale.');await api('/api/limiti',{[quale]:{percento,ore:tra}});stato=await api('/api/stato');prima=adesso();disegna()});
+ const s=fieldBox('consumo','Usato finora',[p,el('span',{className:'unita',textContent:'%'}),el('span',{className:'unita',textContent:'si azzera tra'}),o,el('span',{className:'unita',textContent:'ore'})],()=>[v(p),v(o)],x=>{p.value=x[0]??'';o.value=x[1]??''},()=>previous,
+  async([percent,tra])=>{if(percent===null)throw new Error('Scrivi la percentuale.');await api('/api/limiti',{[which]:{percento:percent,ore:tra}});state=await api('/api/stato');previous=currentValues();render()});
  // A mano solo se Claude Code non dà il valore.
- const f=stato.limiti[quale],e=stato.limiti.errore,auto=config.piano_ogni_min&&!e;
- if(auto)return el('p',{className:'sotto',textContent:f?`Usato il ${Math.round(f.percento)}%, letto da ${f.fonte==='Claude Code'?'Claude Code':'te'} ${stato.ora-f.letto<90?'adesso':Math.round((stato.ora-f.letto)/60)+' minuti fa'}.`:'Prima lettura in corso.'});
+ const f=state.limiti[which],e=state.limiti.errore,auto=config.piano_ogni_min&&!e;
+ if(auto)return el('p',{className:'sotto',textContent:f?`Usato il ${Math.round(f.percento)}%, letto da ${f.fonte==='Claude Code'?'Claude Code':'te'} ${state.ora-f.letto<90?'adesso':Math.round((state.ora-f.letto)/60)+' minuti fa'}.`:'Prima lettura in corso.'});
  if(e)s.nodo.append(el('p',{className:'sotto errore',textContent:e+'. Puoi scrivere qui il valore che vedi in Claude.'}));
  s.nodo.append(s.esito);return s.nodo;
 }
 function firewall(){
- const testo=el('span',{style:'flex:1'}),nota=el('p',{className:'sotto',role:'status'}),b=(t,azione)=>el('button',{type:'button',textContent:t,onclick:async()=>{try{await api('/api/firewall',{azione});stato.firewall={...stato.firewall,in_corso:true,errore:null,azione};mostra()}catch(x){nota.className='sotto errore';nota.textContent=x.message}}});
- const metti=b('Aggiungi','aggiungi'),togli=b('Togli','togli'),verifica=b('Verifica','verifica');
- const nodo=el('div',{className:'parametro'},el('label',{textContent:'Internet per il programma dei testi'}),el('div',{className:'scatola',style:'flex-wrap:wrap;padding:8px 8px 8px 12px'},testo,verifica,metti,togli),nota,el('p',{className:'sotto',textContent:'Per aggiungere o togliere la regola Windows chiede la conferma di amministratore. Il collegamento con Claude resta attivo.'}));
- const mostra=()=>{
-  const f=stato.firewall||{in_corso:true},s=f.stato,fermo=!f.in_corso;
-  scrivi(testo,fermo?(FIREWALL[s]||'non verificato').replace(/^./,x=>x.toUpperCase()):f.azione&&f.azione!=='verifica'?'Rispondi alla finestra di Windows':'Verifica in corso');
-  verifica.hidden=!fermo;metti.hidden=!fermo||!['assente','da aggiornare'].includes(s);metti.textContent=s==='assente'?'Aggiungi':'Aggiorna';togli.hidden=!fermo||!['attiva','spento','da aggiornare'].includes(s);
-  nota.className='sotto'+(f.errore?' errore':'');scrivi(nota,f.errore||f.testo||'');
+ const text=el('span',{style:'flex:1'}),note=el('p',{className:'sotto',role:'status'}),b=(t,action)=>el('button',{type:'button',textContent:t,onclick:async()=>{try{await api('/api/firewall',{azione:action});state.firewall={...state.firewall,in_corso:true,errore:null,azione:action};show()}catch(x){note.className='sotto errore';note.textContent=x.message}}});
+ const addButton=b('Aggiungi','aggiungi'),removeButton=b('Togli','togli'),verifyButton=b('Verifica','verifica');
+ const node=el('div',{className:'parametro'},el('label',{textContent:'Internet per il programma dei testi'}),el('div',{className:'scatola',style:'flex-wrap:wrap;padding:8px 8px 8px 12px'},text,verifyButton,addButton,removeButton),note,el('p',{className:'sotto',textContent:'Per aggiungere o togliere la regola Windows chiede la conferma di amministratore. Il collegamento con Claude resta attivo.'}));
+ const show=()=>{
+  const f=state.firewall||{in_corso:true},s=f.stato,idle=!f.in_corso;
+  setText(text,idle?(FIREWALL[s]||'non verificato').replace(/^./,x=>x.toUpperCase()):f.azione&&f.azione!=='verifica'?'Rispondi alla finestra di Windows':'Verifica in corso');
+  verifyButton.hidden=!idle;addButton.hidden=!idle||!['assente','da aggiornare'].includes(s);addButton.textContent=s==='assente'?'Aggiungi':'Aggiorna';removeButton.hidden=!idle||!['attiva','spento','da aggiornare'].includes(s);
+  note.className='sotto'+(f.errore?' errore':'');setText(note,f.errore||f.testo||'');
  };
- aggiornaPopup=mostra;mostra();return nodo;
+ refreshPopup=show;show();return node;
 }
-function taratura(){
- const m=el('select',{style:'flex:1 1 160px'},...delTipo('testo').map(m=>el('option',{value:m.file,textContent:m.nome}))),testo=el('span',{style:'flex:1'}),nota=el('p',{className:'sotto',role:'status'}),b=(t,quale)=>el('button',{type:'button',textContent:t,onclick:async()=>{const azione=quale();try{await api('/api/taratura',{azione});stato.taratura={...stato.taratura,in_corso:true,errore:null,testo:azione==='ferma'?'si sta fermando':'preparazione',passo:null};mostra()}catch(x){nota.className='sotto errore';nota.textContent=x.message}}});
- const p=b('Prova',()=>m.value),f=b('Ferma',()=>'ferma');let prima;m.setAttribute('aria-label','Modello da provare');
- const riga=(t,r)=>r&&`${t}: ${num(r.ram_gb)} GB, ${num(r.token_s)} token/s, contesto fino a ${r.contesto_massimo} token.`;
- const nodo=el('div',{className:'parametro'},el('label',{textContent:'Prova i limiti di un modello'}),el('div',{className:'scatola',style:'flex-wrap:wrap;padding:8px 8px 8px 12px'},m,testo,p,f),nota,el('p',{className:'sotto',textContent:'Dura alcuni minuti e intanto i modelli locali non accettano compiti. Il risultato diventa il tetto di RAM consigliato nella scheda del modello: per usarlo lo confermi tu.'}));
- const mostra=()=>{
-  const t=stato.taratura;
-  scrivi(testo,t.in_corso?(t.passo?`Passo ${t.passo} di ${t.totale}: `:'In corso: ')+t.testo:m.options.length?'':'Nessun modello di testo');
-  testo.hidden=!testo.textContent;m.hidden=p.hidden=t.in_corso||!m.options.length;f.hidden=!t.in_corso;
-  nota.className='sotto'+(t.errore?' errore':'');scrivi(nota,t.errore||delTipo('testo').map(x=>riga(x.nome,t.risultati[x.file])).filter(Boolean).join(' ')||(m.options.length?'Nessun modello ancora provato.':'Prima aggiungilo dalla casella Modelli.'));
+function tuningPanel(){
+ const m=el('select',{style:'flex:1 1 160px'},...ofCategory('testo').map(m=>el('option',{value:m.file,textContent:m.nome}))),text=el('span',{style:'flex:1'}),note=el('p',{className:'sotto',role:'status'}),b=(t,which)=>el('button',{type:'button',textContent:t,onclick:async()=>{const action=which();try{await api('/api/taratura',{azione:action});state.taratura={...state.taratura,in_corso:true,errore:null,testo:action==='ferma'?'si sta fermando':'preparazione',passo:null};show()}catch(x){note.className='sotto errore';note.textContent=x.message}}});
+ const p=b('Prova',()=>m.value),f=b('Ferma',()=>'ferma');let previous;m.setAttribute('aria-label','Modello da provare');
+ const row=(t,r)=>r&&`${t}: ${num(r.ram_gb)} GB, ${num(r.token_s)} token/s, contesto fino a ${r.contesto_massimo} token.`;
+ const node=el('div',{className:'parametro'},el('label',{textContent:'Prova i limiti di un modello'}),el('div',{className:'scatola',style:'flex-wrap:wrap;padding:8px 8px 8px 12px'},m,text,p,f),note,el('p',{className:'sotto',textContent:'Dura alcuni minuti e intanto i modelli locali non accettano compiti. Il risultato diventa il tetto di RAM consigliato nella scheda del modello: per usarlo lo confermi tu.'}));
+ const show=()=>{
+  const t=state.taratura;
+  setText(text,t.in_corso?(t.passo?`Passo ${t.passo} di ${t.totale}: `:'In corso: ')+t.testo:m.options.length?'':'Nessun modello di testo');
+  text.hidden=!text.textContent;m.hidden=p.hidden=t.in_corso||!m.options.length;f.hidden=!t.in_corso;
+  note.className='sotto'+(t.errore?' errore':'');setText(note,t.errore||ofCategory('testo').map(x=>row(x.nome,t.risultati[x.file])).filter(Boolean).join(' ')||(m.options.length?'Nessun modello ancora provato.':'Prima aggiungilo dalla casella Modelli.'));
   // A prova finita cambiano i valori consigliati: si ridisegna la finestra.
-  const fine=JSON.stringify(t.risultati);
-  if(prima!==undefined&&prima!==fine)api('/api/config').then(r=>{consigli=r.consigli;tetti=r.tetti;if($('popup').open)apriCasella(CASELLE.find(c=>c.taratura))});
-  prima=fine;
+  const finish=JSON.stringify(t.risultati);
+  if(previous!==undefined&&previous!==finish)api('/api/config').then(r=>{adviceMap=r.consigli;caps=r.tetti;if($('popup').open)openTile(TILES.find(c=>c.taratura))});
+  previous=finish;
  };
- aggiornaPopup=mostra;mostra();return nodo;
+ refreshPopup=show;show();return node;
 }
-function apri(titolo,spiega,...f){$('popup').classList.remove('largo');$('titolo').textContent=titolo;$('corpo').replaceChildren(el('p',{className:'spiega',textContent:spiega}),...f.filter(Boolean));$('popup').open||$('popup').showModal();aggiornaPopup?.()}
-function apriCasella(c){aggiornaPopup=null;apri(c.nome,c.spiega,c.consumo&&consumo(c.consumo),c.firewall&&firewall(),c.elenco&&elencoModelli(),...c.campi.filter(x=>!x.x).map(x=>parametro(x)),c.taratura&&taratura(),c.campi.some(x=>x.x)&&el('details',{},el('summary',{textContent:'Altre opzioni'}),...c.campi.filter(x=>x.x).map(x=>parametro(x))),c.elenco&&menuStart())}
+function openPopup(title,explanation,...f){$('popup').classList.remove('largo');$('titolo').textContent=title;$('corpo').replaceChildren(el('p',{className:'spiega',textContent:explanation}),...f.filter(Boolean));$('popup').open||$('popup').showModal();refreshPopup?.()}
+function openTile(c){refreshPopup=null;openPopup(c.nome,c.spiega,c.consumo&&consumption(c.consumo),c.firewall&&firewall(),c.elenco&&modelList(),...c.campi.filter(x=>!x.x).map(x=>parameter(x)),c.taratura&&tuningPanel(),c.campi.some(x=>x.x)&&el('details',{},el('summary',{textContent:'Altre opzioni'}),...c.campi.filter(x=>x.x).map(x=>parameter(x))),c.elenco&&startMenuPanel())}
 
 // --- Elenco dei modelli ---
-const CASELLA_MODELLI=()=>CASELLE.find(c=>c.elenco);
-function elencoModelli(){
- const riga=m=>{const r=[m.file===config.modello_normale&&'principale',m.file===config.modello_leggero&&'leggero',m.file===config.modello_immagini&&'in uso'].filter(Boolean),b=el('button',{type:'button',textContent:'Apri',onclick:()=>apriModello(m.file)});b.setAttribute('aria-label','Apri '+m.nome);
-  return el('div',{className:'scatola modello'},el('span',{},el('b',{textContent:m.nome}),el('span',{className:'sotto',textContent:[TIPI[m.tipo].toLowerCase()+libero(m.file),...r].join(', ')})),b)};
- return el('div',{className:'parametro'},el('label',{textContent:'Disponibili'}),...config.modelli.map(riga),config.modelli.length?null:el('p',{className:'sotto',textContent:'Nessun modello. Aggiungi un file che hai già scaricato: il Guardiano non scarica nulla.'}),el('button',{type:'button',textContent:'Aggiungi un modello',onclick:apriAggiungi}));
+const MODELS_TILE=()=>TILES.find(c=>c.elenco);
+function modelList(){
+ const row=m=>{const r=[m.file===config.modello_normale&&'principale',m.file===config.modello_leggero&&'leggero',m.file===config.modello_immagini&&'in uso'].filter(Boolean),b=el('button',{type:'button',textContent:'Apri',onclick:()=>openModel(m.file)});b.setAttribute('aria-label','Apri '+m.nome);
+  return el('div',{className:'scatola modello'},el('span',{},el('b',{textContent:m.nome}),el('span',{className:'sotto',textContent:[CATEGORIES[m.tipo].toLowerCase()+uncensoredTag(m.file),...r].join(', ')})),b)};
+ return el('div',{className:'parametro'},el('label',{textContent:'Disponibili'}),...config.modelli.map(row),config.modelli.length?null:el('p',{className:'sotto',textContent:'Nessun modello. Aggiungi un file che hai già scaricato: il Guardiano non scarica nulla.'}),el('button',{type:'button',textContent:'Aggiungi un modello',onclick:openAdd}));
 }
-async function salvaTutto(c){await api('/api/config',c);const r=await api('/api/config');config=r.config;consigli=r.consigli;tetti=r.tetti;stato=await api('/api/stato');disegna()}
-const indietro=()=>el('button',{type:'button',textContent:'Torna all\'elenco',onclick:()=>apriCasella(CASELLA_MODELLI())});
-const RUOLI=['modello_normale','modello_leggero','modello_immagini','ruolo_locale'];
-function apriModello(file){
- aggiornaPopup=null;
- const m=trova(file),imm=m.tipo==='immagini',da=(n,consiglio)=>({leggi:()=>trova(file)[n]??'',salva:v=>salvaTutto({...config,modelli:config.modelli.map(x=>x.file===file?{...x,[n]:v}:x)}),consiglio});
- const campi=[[{n:'nome',f:1,t:'Nome',a:'Quello mostrato qui e a Claude.'}],[{n:'ram_gb',t:'Tetto di RAM',u:'GB',min:1,max:24,passo:.5,a:'Vale dal prossimo avvio.'},imm?{valore:4}:tetti[file]],
-  ...(imm?[[{n:'encoder',f:1,t:'Lettore delle descrizioni',a:'Il file chiamato text encoder. Vuoto se il modello contiene già tutto.'}],[{n:'vae',f:1,t:'Decodificatore',a:'Il file chiamato vae. Vuoto se il modello contiene già tutto.'}],[{n:'visione',f:1,t:'Visione',a:'Il file chiamato mmproj. Serve solo per modificare le immagini, e non a tutti i modelli.'}],[{n:'passi',t:'Passi per immagine',u:'',min:1,max:50,a:'Più passi, più tempo.'},{valore:16}],[{n:'guida',t:'Aderenza alla descrizione',u:'',min:0,max:15,passo:.5,a:'La chiamano cfg: 1 per i modelli rapidi, circa 7 per gli altri.'},{valore:1}],[{n:'sequenza',f:1,t:'Sequenza dei passi',a:'La chiamano sigmas. Solo per i modelli rapidi che la richiedono: numeri separati da virgole, oppure un nome che sd-cli conosce. Di solito resta vuota.'}]]:[])];
- const esito=el('p',{className:'sotto',role:'status'}),togli=el('button',{type:'button',textContent:'Togli dall\'elenco'});
- let sicuro=false;
- togli.onclick=async()=>{
-  if(!sicuro){sicuro=true;togli.textContent='Conferma: togli';esito.textContent='I file restano sul disco.';return}
+async function saveAll(c){await api('/api/config',c);const r=await api('/api/config');config=r.config;adviceMap=r.consigli;caps=r.tetti;state=await api('/api/stato');render()}
+const backButton=()=>el('button',{type:'button',textContent:'Torna all\'elenco',onclick:()=>openTile(MODELS_TILE())});
+const ROLES=['modello_normale','modello_leggero','modello_immagini','ruolo_locale'];
+function openModel(file){
+ refreshPopup=null;
+ const m=findModel(file),isImage=m.tipo==='immagini',source=(n,advice)=>({leggi:()=>findModel(file)[n]??'',salva:v=>saveAll({...config,modelli:config.modelli.map(x=>x.file===file?{...x,[n]:v}:x)}),consiglio:advice});
+ const fields=[[{n:'nome',f:1,t:'Nome',a:'Quello mostrato qui e a Claude.'}],[{n:'ram_gb',t:'Tetto di RAM',u:'GB',min:1,max:24,passo:.5,a:'Vale dal prossimo avvio.'},isImage?{valore:4}:caps[file]],
+  ...(isImage?[[{n:'encoder',f:1,t:'Lettore delle descrizioni',a:'Il file chiamato text encoder. Vuoto se il modello contiene già tutto.'}],[{n:'vae',f:1,t:'Decodificatore',a:'Il file chiamato vae. Vuoto se il modello contiene già tutto.'}],[{n:'visione',f:1,t:'Visione',a:'Il file chiamato mmproj. Serve solo per modificare le immagini, e non a tutti i modelli.'}],[{n:'passi',t:'Passi per immagine',u:'',min:1,max:50,a:'Più passi, più tempo.'},{valore:16}],[{n:'guida',t:'Aderenza alla descrizione',u:'',min:0,max:15,passo:.5,a:'La chiamano cfg: 1 per i modelli rapidi, circa 7 per gli altri.'},{valore:1}],[{n:'sequenza',f:1,t:'Sequenza dei passi',a:'La chiamano sigmas. Solo per i modelli rapidi che la richiedono: numeri separati da virgole, oppure un nome che sd-cli conosce. Di solito resta vuota.'}]]:[])];
+ const outcome=el('p',{className:'sotto',role:'status'}),removeButton=el('button',{type:'button',textContent:'Togli dall\'elenco'});
+ let sure=false;
+ removeButton.onclick=async()=>{
+  if(!sure){sure=true;removeButton.textContent='Conferma: togli';outcome.textContent='I file restano sul disco.';return}
   const c={...config,modelli:config.modelli.filter(x=>x.file!==file)};
-  for(const r of RUOLI)if(c[r]===file)c[r]=r==='ruolo_locale'?'automatico':'';
-  try{await salvaTutto(c);apriCasella(CASELLA_MODELLI())}catch(x){esito.className='sotto errore';esito.textContent=x.message}
+  for(const r of ROLES)if(c[r]===file)c[r]=r==='ruolo_locale'?'automatico':'';
+  try{await saveAll(c);openTile(MODELS_TILE())}catch(x){outcome.className='sotto errore';outcome.textContent=x.message}
  };
- apri(m.nome,TIPI[m.tipo]+libero(file)+'. '+file,...campi.map(([c,k])=>parametro(c,da(c.n,k))),el('div',{className:'riga'},indietro(),el('div',{className:'fine'},togli)),esito);
+ openPopup(m.nome,CATEGORIES[m.tipo]+uncensoredTag(file)+'. '+file,...fields.map(([c,k])=>parameter(c,source(c.n,k))),el('div',{className:'riga'},backButton(),el('div',{className:'fine'},removeButton)),outcome);
 }
-function apriAggiungi(){
- aggiornaPopup=null;
- const p=el('input',{type:'text',id:'p-percorso',spellcheck:false,placeholder:'C:\\Modelli'}),cerca=el('button',{type:'button',textContent:'Cerca'}),esito=el('p',{className:'sotto',role:'status'}),lista=el('div');
- const voce=x=>{
-  const tipo=el('select',{},...Object.entries(TIPI).map(([v,t])=>el('option',{value:v,textContent:t}))),b=el('button',{type:'button',textContent:'Aggiungi'}),nota=el('span',{className:'sotto',textContent:x.file});
-  tipo.value=x.tipo;tipo.setAttribute('aria-label','Tipo di '+x.nome);b.setAttribute('aria-label','Aggiungi '+x.nome);
+function openAdd(){
+ refreshPopup=null;
+ const p=el('input',{type:'text',id:'p-percorso',spellcheck:false,placeholder:'C:\\Modelli'}),searchButton=el('button',{type:'button',textContent:'Cerca'}),outcome=el('p',{className:'sotto',role:'status'}),results=el('div');
+ const entry=x=>{
+  const category=el('select',{},...Object.entries(CATEGORIES).map(([v,t])=>el('option',{value:v,textContent:t}))),b=el('button',{type:'button',textContent:'Aggiungi'}),note=el('span',{className:'sotto',textContent:x.file});
+  category.value=x.tipo;category.setAttribute('aria-label','Tipo di '+x.nome);b.setAttribute('aria-label','Aggiungi '+x.nome);
   b.onclick=async()=>{
    // Il primo di ogni tipo prende il suo ruolo; dopo sceglie l'utente.
-   let nome=x.nome;for(let i=2;config.modelli.some(m=>m.nome.toLowerCase()===nome.toLowerCase());i++)nome=`${x.nome} (${i})`;
-   const ruolo=tipo.value==='testo'?'modello_normale':'modello_immagini',c={...config,modelli:[...config.modelli,{file:x.file,nome,tipo:tipo.value}]};
-   if(!c[ruolo])c[ruolo]=x.file;
+   let label=x.nome;for(let i=2;config.modelli.some(m=>m.nome.toLowerCase()===label.toLowerCase());i++)label=`${x.nome} (${i})`;
+   const role=category.value==='testo'?'modello_normale':'modello_immagini',c={...config,modelli:[...config.modelli,{file:x.file,nome:label,tipo:category.value}]};
+   if(!c[role])c[role]=x.file;
    b.disabled=true;
-   try{await salvaTutto(c);apriModello(x.file)}catch(e){b.disabled=false;nota.className='sotto errore';nota.textContent=e.message}
+   try{await saveAll(c);openModel(x.file)}catch(e){b.disabled=false;note.className='sotto errore';note.textContent=e.message}
   };
-  return el('div',{className:'scatola modello'},el('span',{},el('b',{textContent:x.nome}),nota),tipo,b);
+  return el('div',{className:'scatola modello'},el('span',{},el('b',{textContent:x.nome}),note),category,b);
  };
- const vai=async()=>{
-  esito.className='sotto';esito.textContent='Ricerca in corso.';lista.replaceChildren();
-  try{const nuovi=(await api('/api/cerca',{percorso:p.value})).trovati.filter(x=>!trova(x.file));esito.textContent=nuovi.length?'Il tipo è una proposta: controllalo prima di aggiungere. Per le immagini scegli il modello, non i file di supporto.':'Nessun modello nuovo qui.';lista.replaceChildren(...nuovi.map(voce))}
-  catch(x){esito.className='sotto errore';esito.textContent=x.message}
+ const goTo=async()=>{
+  outcome.className='sotto';outcome.textContent='Ricerca in corso.';results.replaceChildren();
+  try{const newOnes=(await api('/api/cerca',{percorso:p.value})).trovati.filter(x=>!findModel(x.file));outcome.textContent=newOnes.length?'Il tipo è una proposta: controllalo prima di aggiungere. Per le immagini scegli il modello, non i file di supporto.':'Nessun modello nuovo qui.';results.replaceChildren(...newOnes.map(entry))}
+  catch(x){outcome.className='sotto errore';outcome.textContent=x.message}
  };
- cerca.onclick=vai;p.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();vai()}};
- apri('Aggiungi un modello','Scegli un file che hai già sul PC. Il Guardiano non scarica e non copia nulla.',el('div',{className:'parametro'},el('label',{htmlFor:'p-percorso',textContent:'File del modello, o cartella in cui cercare'}),el('div',{className:'scatola'},p,cerca)),esito,lista,el('div',{className:'riga'},indietro()));p.focus();
+ searchButton.onclick=goTo;p.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();goTo()}};
+ openPopup('Aggiungi un modello','Scegli un file che hai già sul PC. Il Guardiano non scarica e non copia nulla.',el('div',{className:'parametro'},el('label',{htmlFor:'p-percorso',textContent:'File del modello, o cartella in cui cercare'}),el('div',{className:'scatola'},p,searchButton)),outcome,results,el('div',{className:'riga'},backButton()));p.focus();
 }
-const migliaia=v=>v.toLocaleString('it-IT',{useGrouping:'always'});
-async function leggiToken(){const g=new Date();g.setHours(0,0,0,0);const oggi=g/1000;g.setDate(g.getDate()-6);token=await api('/api/token',{oggi,settimana:g/1000});scrivi($('token'),token.cloud?`Scritti oggi: Claude ${migliaia(token.cloud.oggi.uscita)}, AI locali ${migliaia(token.locale.oggi.uscita)} token`:'Conteggio dei token in corso')}
-function apriToken(){
- const corpo=el('div'),VOCI=[['entrata','Letti, nuovi'],['cache_letta','Letti dalla cache'],['cache_scritta','Salvati nella cache'],['uscita','Scritti']];
- const durata=s=>s<60?num(Math.round(s))+' s':s<5970?Math.round(s/60)+' min':num(s/3600)+' ore';
- const blocco=(nome,t,voci,mostra=(x,v)=>migliaia(x))=>el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...[nome,'Oggi','7 giorni','Totale'].map(x=>el('th',{textContent:x})))),el('tbody',{},...voci.map(([v,n])=>el('tr',{},el('td',{textContent:n}),...['oggi','settimana','totale'].map(p=>el('td',{textContent:mostra(t[p][v],v)})))))),t.dal&&el('p',{className:'sotto',textContent:'Totale dal '+new Date(t.dal*1000).toLocaleDateString('it-IT')+'.'}));
- aggiornaPopup=()=>{const c=token.cloud?blocco('Claude Code',token.cloud,VOCI):el('p',{className:'sotto',textContent:'Lettura dei registri di Claude Code in corso.'}),n=el('div',{},c,blocco('Modelli locali',token.locale,VOCI.filter(x=>x[0]!=='cache_scritta')),token.immagini?.totale.create?blocco('Immagini in locale',token.immagini,[['create','Create'],['secondi','Tempo di lavoro']],(x,v)=>v==='create'?migliaia(x):durata(x)):null);if(n.innerHTML!==corpo.innerHTML)corpo.replaceChildren(...n.childNodes)};
- apri('Token usati','Le righe non vanno sommate: un token preso dalla cache pesa molto meno di uno nuovo o scritto.',corpo,el('p',{className:'sotto',textContent:'Claude: solo Claude Code su questo PC. Restano fuori le chat sul web, i thread in cloud e gli altri computer. Modelli locali: i compiti affidati da Claude e la chat di questa pagina. Un loro token non equivale a uno di Claude, quindi non è un risparmio. Le immagini non usano token: contano il numero e il tempo.'}))}
-function inCoda(){
- const corpo=el('div');let prima;
- aggiornaPopup=()=>{const q=stato.coda,s=JSON.stringify(q);if(s===prima)return;prima=s;
-  corpo.replaceChildren(...(q.length?[el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['In coda','Tipo','Stato',''].map(t=>el('th',{textContent:t})))),el('tbody',{},...q.map(x=>{const b=el('button',{type:'button',textContent:'Togli',onclick:async()=>{b.disabled=true;try{await api('/api/coda',{annulla:x.id})}catch(e){b.textContent=e.message}}});b.setAttribute('aria-label','Togli '+x.titolo);return el('tr',{},el('td',{textContent:x.titolo}),el('td',{textContent:x.tipo}),el('td',{style:'white-space:normal',textContent:(x.in_corso?'in corso':'aspetta')+(x.nota?': '+x.nota:'')}),el('td',{},b))}))))]:[]))};
- aggiornaPopup();return corpo;
+const thousands=v=>v.toLocaleString('it-IT',{useGrouping:'always'});
+async function readTokens(){const g=new Date();g.setHours(0,0,0,0);const today=g/1000;g.setDate(g.getDate()-6);token=await api('/api/token',{oggi:today,settimana:g/1000});setText($('token'),token.cloud?`Scritti oggi: Claude ${thousands(token.cloud.oggi.uscita)}, AI locali ${thousands(token.locale.oggi.uscita)} token`:'Conteggio dei token in corso')}
+function openTokens(){
+ const body=el('div'),ENTRIES=[['entrata','Letti, nuovi'],['cache_letta','Letti dalla cache'],['cache_scritta','Salvati nella cache'],['uscita','Scritti']];
+ const duration=s=>s<60?num(Math.round(s))+' s':s<5970?Math.round(s/60)+' min':num(s/3600)+' ore';
+ const block=(label,t,entries,show=(x,v)=>thousands(x))=>el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...[label,'Oggi','7 giorni','Totale'].map(x=>el('th',{textContent:x})))),el('tbody',{},...entries.map(([v,n])=>el('tr',{},el('td',{textContent:n}),...['oggi','settimana','totale'].map(p=>el('td',{textContent:show(t[p][v],v)})))))),t.dal&&el('p',{className:'sotto',textContent:'Totale dal '+new Date(t.dal*1000).toLocaleDateString('it-IT')+'.'}));
+ refreshPopup=()=>{const c=token.cloud?block('Claude Code',token.cloud,ENTRIES):el('p',{className:'sotto',textContent:'Lettura dei registri di Claude Code in corso.'}),n=el('div',{},c,block('Modelli locali',token.locale,ENTRIES.filter(x=>x[0]!=='cache_scritta')),token.immagini?.totale.create?block('Immagini in locale',token.immagini,[['create','Create'],['secondi','Tempo di lavoro']],(x,v)=>v==='create'?thousands(x):duration(x)):null);if(n.innerHTML!==body.innerHTML)body.replaceChildren(...n.childNodes)};
+ openPopup('Token usati','Le righe non vanno sommate: un token preso dalla cache pesa molto meno di uno nuovo o scritto.',body,el('p',{className:'sotto',textContent:'Claude: solo Claude Code su questo PC. Restano fuori le chat sul web, i thread in cloud e gli altri computer. Modelli locali: i compiti affidati da Claude e la chat di questa pagina. Un loro token non equivale a uno di Claude, quindi non è un risparmio. Le immagini non usano token: contano il numero e il tempo.'}))}
+function queueView(){
+ const body=el('div');let previous;
+ refreshPopup=()=>{const q=state.coda,s=JSON.stringify(q);if(s===previous)return;previous=s;
+  body.replaceChildren(...(q.length?[el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['In coda','Tipo','Stato',''].map(t=>el('th',{textContent:t})))),el('tbody',{},...q.map(x=>{const b=el('button',{type:'button',textContent:'Togli',onclick:async()=>{b.disabled=true;try{await api('/api/coda',{annulla:x.id})}catch(e){b.textContent=e.message}}});b.setAttribute('aria-label','Togli '+x.titolo);return el('tr',{},el('td',{textContent:x.titolo}),el('td',{textContent:x.tipo}),el('td',{style:'white-space:normal',textContent:(x.in_corso?'in corso':'aspetta')+(x.nota?': '+x.nota:'')}),el('td',{},b))}))))]:[]))};
+ refreshPopup();return body;
 }
-function piuNuova(a,b){if(!a)return false;const x=a.split('.'),y=b.split('.');for(let i=0;i<3;i++)if(+x[i]!==+y[i])return +x[i]>+y[i];return false}
-function apriVersione(){
- const corpo=el('div'),riga=(t,v)=>el('div',{className:'scatola modello'},el('span',{textContent:t}),el('b',{textContent:v}));let prima,rifiuto='';
- const aggiornaOra=async()=>{rifiuto='';try{await api('/api/aggiorna',{});stato.aggiornamenti.in_corso=true}catch(x){rifiuto=x.message}mostra()};
- const mostra=()=>{
-  const {versione:usata,versione_nuova:pronta,versione_pubblicata:uscita,aggiornamenti:g}=stato,errore=rifiuto||g.errore,chiave=JSON.stringify([pronta,uscita,g,rifiuto]);
-  if(chiave===prima)return;prima=chiave;
-  const che=pronta?'La versione nuova è già sul PC. Apri una nuova sessione di Claude, poi chiudi questa pagina e riaprila dall\'icona.'
-   :piuNuova(uscita,usata)?'È uscita una versione nuova.'
-   :uscita?'Stai usando la versione più recente che Claude Code conosce.':'Non trovo la copia del marketplace, quindi non so se c\'è una versione più recente.';
-  const quando=g.chiesto?`Ultimo controllo: ${new Date(g.chiesto*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}. `:'';
-  corpo.replaceChildren(el('p',{className:'spiega',textContent:che}),riga('In uso in questa pagina',usata),riga('Installata sul PC',pronta||usata),riga('Pubblicata',uscita||'non nota'),
-   ...g.possibili?[el('div',{className:'scatola modello'},el('span',{textContent:g.in_corso?'Claude Code sta controllando':g.automatici?'Controllo automatico ogni 6 ore':'Controllo automatico spento'}),el('button',{type:'button',textContent:'Aggiorna ora',disabled:g.in_corso,onclick:aggiornaOra}))]:[],
-   ...errore?[el('p',{className:'sotto errore',textContent:errore})]:[],
-   el('p',{className:'sotto',textContent:quando+'Gli aggiornamenti li scarica Claude Code: il Guardiano glielo chiede e non si collega a internet.'}));
+function isNewer(a,b){if(!a)return false;const x=a.split('.'),y=b.split('.');for(let i=0;i<3;i++)if(+x[i]!==+y[i])return +x[i]>+y[i];return false}
+function openVersion(){
+ const body=el('div'),row=(t,v)=>el('div',{className:'scatola modello'},el('span',{textContent:t}),el('b',{textContent:v}));let previous,refusal='';
+ const updateNow=async()=>{refusal='';try{await api('/api/aggiorna',{});state.aggiornamenti.in_corso=true}catch(x){refusal=x.message}show()};
+ const show=()=>{
+  const {versione:usedVersion,versione_nuova:isReady,versione_pubblicata:output,aggiornamenti:g}=state,error=refusal||g.errore,key=JSON.stringify([isReady,output,g,refusal]);
+  if(key===previous)return;previous=key;
+  const description_=isReady?'La versione nuova è già sul PC. Apri una nuova sessione di Claude, poi chiudi questa pagina e riaprila dall\'icona.'
+   :isNewer(output,usedVersion)?'È uscita una versione nuova.'
+   :output?'Stai usando la versione più recente che Claude Code conosce.':'Non trovo la copia del marketplace, quindi non so se c\'è una versione più recente.';
+  const when=g.chiesto?`Ultimo controllo: ${new Date(g.chiesto*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}. `:'';
+  body.replaceChildren(el('p',{className:'spiega',textContent:description_}),row('In uso in questa pagina',usedVersion),row('Installata sul PC',isReady||usedVersion),row('Pubblicata',output||'non nota'),
+   ...g.possibili?[el('div',{className:'scatola modello'},el('span',{textContent:g.in_corso?'Claude Code sta controllando':g.automatici?'Controllo automatico ogni 6 ore':'Controllo automatico spento'}),el('button',{type:'button',textContent:'Aggiorna ora',disabled:g.in_corso,onclick:updateNow}))]:[],
+   ...error?[el('p',{className:'sotto errore',textContent:error})]:[],
+   el('p',{className:'sotto',textContent:when+'Gli aggiornamenti li scarica Claude Code: il Guardiano glielo chiede e non si collega a internet.'}));
  };
- aggiornaPopup=mostra;apri('Versione','',corpo)}
-function apriCompiti(){aggiornaPopup=null;
- const r=stato.registro;
- apri('Compiti in locale','Ne gira uno alla volta e le immagini passano avanti. '+(r.length?'Gli ultimi compiti finiti sono in fondo.':'Ancora nessun compito finito.'),inCoda(),r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token o misura','Secondi','Token/s'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file',chat:'chat',immagine:'immagine',traduzione:'traduzione',storia:'sceneggiatura'}[x.strumento]||x.strumento,x.esito,x.strumento==='immagine'?x.misura||'':x.token,num(x.secondi),x.token_s?num(x.token_s):''].map(t=>el('td',{textContent:t}))))))):'');
+ refreshPopup=show;openPopup('Versione','',body)}
+function openTasks(){refreshPopup=null;
+ const r=state.registro;
+ openPopup('Compiti in locale','Ne gira uno alla volta e le immagini passano avanti. '+(r.length?'Gli ultimi compiti finiti sono in fondo.':'Ancora nessun compito finito.'),queueView(),r.length?el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['Ora','Tipo','Esito','Token o misura','Secondi','Token/s'].map(t=>el('th',{textContent:t})))),el('tbody',{},...r.map(x=>el('tr',{},...[new Date(x.ora*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),{rispondi:'risposta',genera_su_file:'file',chat:'chat',immagine:'immagine',traduzione:'traduzione',storia:'sceneggiatura'}[x.strumento]||x.strumento,x.esito,x.strumento==='immagine'?x.misura||'':x.token,num(x.secondi),x.token_s?num(x.token_s):''].map(t=>el('td',{textContent:t}))))))):'');
 }
 
 // --- Uso diretto, senza Claude. Conversazione e immagini restano solo in questa pagina. ---
-let messaggi=[],numero=null,seguiti=null,foto=null,ultimaDescrizione='',traduce=false,originale='';
-const chatta={bozza:'',modello:'',ragiona:false};
+let messages=[],requestNumber=null,followed=null,photo=null,lastDescription='',translating=false,original='';
+const chatState={bozza:'',modello:'',ragiona:false};
 // Con un solo modello non c'è nulla da scegliere.
-function scegliModello(tipo,vuoto){const v=delTipo(tipo);if(v.length<2)return null;const s=el('select',{},vuoto&&el('option',{value:'',textContent:vuoto}),...v.map(m=>el('option',{value:m.file,textContent:m.nome+libero(m.file)})));s.setAttribute('aria-label','Modello');return s}
+function chooseModel(category,emptyLabel){const v=ofCategory(category);if(v.length<2)return null;const s=el('select',{},emptyLabel&&el('option',{value:'',textContent:emptyLabel}),...v.map(m=>el('option',{value:m.file,textContent:m.nome+uncensoredTag(m.file)})));s.setAttribute('aria-label','Modello');return s}
 // Segue la richiesta in corso, anche se la finestra è chiusa.
-async function segui(){
- let d;try{d=await api('/api/diretto')}catch{return setTimeout(segui,2000)}
- if(d.numero!==numero)return;
- d.traduce=traduce;seguiti=d;
+async function follow(){
+ let d;try{d=await api('/api/diretto')}catch{return setTimeout(follow,2000)}
+ if(d.numero!==requestNumber)return;
+ d.traduce=translating;followed=d;
  if(d.storia){
-  try{await racconto.leggi()}catch(x){if(!d.in_corso)d.errore=d.errore||x.message}
+  try{await storyteller.leggi()}catch(x){if(!d.in_corso)d.errore=d.errore||x.message}
  }else if(d.traduce){
   // Il testo scritto dall'utente resta a portata di clic.
-  if(!d.in_corso&&!d.errore&&d.testo.trim()){originale=ultimaDescrizione;ultimaDescrizione=d.testo.trim()}
+  if(!d.in_corso&&!d.errore&&d.testo.trim()){original=lastDescription;lastDescription=d.testo.trim()}
  }else if(!d.immagine){
-  const r=messaggi.at(-1);r.testo=d.testo;r.nome=d.modello;r.nota=d.nota;r.errore=d.errore;
+  const r=messages.at(-1);r.testo=d.testo;r.nome=d.modello;r.nota=d.nota;r.errore=d.errore;
   // Senza risposta la domanda torna nella casella, pronta da rimandare.
-  if(!d.in_corso&&!d.testo){messaggi.pop();const m=messaggi.pop();chatta.bozza=chatta.bozza||m.testo;chatta.errore=d.errore}
+  if(!d.in_corso&&!d.testo){messages.pop();const m=messages.pop();chatState.bozza=chatState.bozza||m.testo;chatState.errore=d.errore}
  }else if(!d.in_corso&&!d.errore){
-  try{const r=await fetch('/api/immagine',{headers:{'X-Guardiano':chiave}});if(!r.ok)throw new Error(await r.text());const b=await r.blob();if(foto)URL.revokeObjectURL(foto.src);foto={src:URL.createObjectURL(b),nome:nomeFoto()}}catch(x){d.errore='Non riesco a mostrare l\'immagine: '+x.message}
+  try{const r=await fetch('/api/immagine',{headers:{'X-Guardiano':key}});if(!r.ok)throw new Error(await r.text());const b=await r.blob();if(photo)URL.revokeObjectURL(photo.src);photo={src:URL.createObjectURL(b),nome:photoName()}}catch(x){d.errore='Non riesco a mostrare l\'immagine: '+x.message}
  }
- aggiornaDiretto?.();lente.aggiorna();
- if(d.in_corso)setTimeout(segui,300);
+ refreshDirect?.();lens.aggiorna();
+ if(d.in_corso)setTimeout(follow,300);
 }
-let aggiornaDiretto=null;
-function nomeFoto(){const d=new Date(),n=x=>String(x).padStart(2,'0');return `immagine-${d.getFullYear()}-${n(d.getMonth()+1)}-${n(d.getDate())}-${n(d.getHours())}${n(d.getMinutes())}${n(d.getSeconds())}.png`}
-const lavora=()=>!!seguiti?.in_corso;
-async function chiedi(via,dati){const r=await api(via,dati);numero=r.numero;traduce=via==='/api/traduci';seguiti={in_corso:true,immagine:via==='/api/immagine',storia:['/api/storia','/api/prosegui','/api/scena'].includes(via),traduce,nota:''};segui()}
-function testoRicco(t){
+let refreshDirect=null;
+function photoName(){const d=new Date(),n=x=>String(x).padStart(2,'0');return `immagine-${d.getFullYear()}-${n(d.getMonth()+1)}-${n(d.getDate())}-${n(d.getHours())}${n(d.getMinutes())}${n(d.getSeconds())}.png`}
+const isWorking=()=>!!followed?.in_corso;
+async function ask(via,data){const r=await api(via,data);requestNumber=r.numero;translating=via==='/api/traduci';followed={in_corso:true,immagine:via==='/api/immagine',storia:['/api/storia','/api/prosegui','/api/scena'].includes(via),traduce:translating,nota:''};follow()}
+function richText(t){
  // I blocchi tra ``` diventano riquadri di codice; il resto è testo semplice, mai HTML.
  return t.split(/^```/m).map((p,i)=>{
   if(!(i%2))return p.trim()&&document.createTextNode(p.trim());
-  const codice=p.replace(/^[^\n]*\n?/,'').replace(/\n$/,''),b=el('button',{type:'button',textContent:'Copia',onclick:async()=>{try{await navigator.clipboard.writeText(codice);b.textContent='Copiato'}catch{b.textContent='Non riuscito'}setTimeout(()=>b.textContent='Copia',1500)}});
-  return el('div',{className:'codice'},el('pre',{textContent:codice}),b);
+  const code=p.replace(/^[^\n]*\n?/,'').replace(/\n$/,''),b=el('button',{type:'button',textContent:'Copia',onclick:async()=>{try{await navigator.clipboard.writeText(code);b.textContent='Copiato'}catch{b.textContent='Non riuscito'}setTimeout(()=>b.textContent='Copia',1500)}});
+  return el('div',{className:'codice'},el('pre',{textContent:code}),b);
  }).filter(Boolean);
 }
-function apriChat(){
- aggiornaPopup=null;
- const elenco=el('div',{className:'messaggi',tabIndex:0}),t=el('textarea',{className:'scritto',value:chatta.bozza,placeholder:'Scrivi un messaggio'}),esito=el('p',{className:'sotto errore',role:'status'});
- elenco.setAttribute('aria-label','Conversazione');t.setAttribute('aria-label','Messaggio');
- const m=config.llama_server&&scegliModello('testo','Automatico');
- if(m){if(trova(chatta.modello))m.value=chatta.modello;m.onchange=()=>chatta.modello=m.value}
- const r=el('input',{type:'checkbox',checked:chatta.ragiona});r.onchange=()=>chatta.ragiona=r.checked;
- const nuova=el('button',{type:'button',textContent:'Nuova chat'}),ferma=el('button',{type:'button',textContent:'Ferma'}),invia=el('button',{type:'button',className:'usa',textContent:'Invia'});
- let mostrati=[];
- aggiornaDiretto=()=>{
-  if(!elenco.isConnected&&mostrati.length)return;
-  const inFondo=elenco.scrollHeight-elenco.scrollTop-elenco.clientHeight<40;
+function openChat(){
+ refreshPopup=null;
+ const list=el('div',{className:'messaggi',tabIndex:0}),t=el('textarea',{className:'scritto',value:chatState.bozza,placeholder:'Scrivi un messaggio'}),outcome=el('p',{className:'sotto errore',role:'status'});
+ list.setAttribute('aria-label','Conversazione');t.setAttribute('aria-label','Messaggio');
+ const m=config.llama_server&&chooseModel('testo','Automatico');
+ if(m){if(findModel(chatState.modello))m.value=chatState.modello;m.onchange=()=>chatState.modello=m.value}
+ const r=el('input',{type:'checkbox',checked:chatState.ragiona});r.onchange=()=>chatState.ragiona=r.checked;
+ const newItem=el('button',{type:'button',textContent:'Nuova chat'}),stopNow=el('button',{type:'button',textContent:'Ferma'}),sendButton=el('button',{type:'button',className:'usa',textContent:'Invia'});
+ let shown=[];
+ refreshDirect=()=>{
+  if(!list.isConnected&&shown.length)return;
+  const atBottom=list.scrollHeight-list.scrollTop-list.clientHeight<40;
   // Si ridisegna solo ciò che cambia: la selezione del testo più vecchio resta.
-  messaggi.forEach((x,i)=>{
-   const s=JSON.stringify(x);if(mostrati[i]===s)return;mostrati[i]=s;
-   const n=el('div',{className:'messaggio'+(x.mio?' mio':'')},el('b',{textContent:x.mio?'Tu':x.nome||'Modello locale'}),el('div',{},...testoRicco(x.testo)),x.nota?el('p',{className:'sotto',textContent:x.nota}):null,x.errore?el('p',{className:'sotto errore',textContent:x.errore}):null);
-   elenco.children[i]?elenco.children[i].replaceWith(n):elenco.append(n);
+  messages.forEach((x,i)=>{
+   const s=JSON.stringify(x);if(shown[i]===s)return;shown[i]=s;
+   const n=el('div',{className:'messaggio'+(x.mio?' mio':'')},el('b',{textContent:x.mio?'Tu':x.nome||'Modello locale'}),el('div',{},...richText(x.testo)),x.nota?el('p',{className:'sotto',textContent:x.nota}):null,x.errore?el('p',{className:'sotto errore',textContent:x.errore}):null);
+   list.children[i]?list.children[i].replaceWith(n):list.append(n);
   });
-  while(elenco.children.length>messaggi.length)elenco.lastChild.remove();
-  mostrati.length=messaggi.length;
-  if(inFondo)elenco.scrollTop=elenco.scrollHeight;
-  if(chatta.errore){esito.textContent=chatta.errore;chatta.errore='';t.value=chatta.bozza}
-  ferma.hidden=!(lavora()&&!seguiti.immagine&&!seguiti.storia);invia.hidden=!ferma.hidden;invia.disabled=lavora();nuova.disabled=lavora()||!messaggi.length;
+  while(list.children.length>messages.length)list.lastChild.remove();
+  shown.length=messages.length;
+  if(atBottom)list.scrollTop=list.scrollHeight;
+  if(chatState.errore){outcome.textContent=chatState.errore;chatState.errore='';t.value=chatState.bozza}
+  stopNow.hidden=!(isWorking()&&!followed.immagine&&!followed.storia);sendButton.hidden=!stopNow.hidden;sendButton.disabled=isWorking();newItem.disabled=isWorking()||!messages.length;
  };
- t.oninput=()=>chatta.bozza=t.value;
- const manda=async()=>{
-  const testo=t.value.trim();if(!testo||lavora())return;
-  esito.textContent='';messaggi.push({mio:true,testo},{mio:false,testo:'',nota:'In attesa.'});
-  try{await chiedi('/api/chat',{messaggi:messaggi.slice(0,-1).map(x=>({mio:x.mio,testo:x.testo})),modello:m?m.value:'',ragiona:r.checked});t.value=chatta.bozza=''}
-  catch(x){messaggi.splice(-2);esito.textContent=x.message}
-  aggiornaDiretto();elenco.scrollTop=elenco.scrollHeight;
+ t.oninput=()=>chatState.bozza=t.value;
+ const submit=async()=>{
+  const text=t.value.trim();if(!text||isWorking())return;
+  outcome.textContent='';messages.push({mio:true,testo:text},{mio:false,testo:'',nota:'In attesa.'});
+  try{await ask('/api/chat',{messaggi:messages.slice(0,-1).map(x=>({mio:x.mio,testo:x.testo})),modello:m?m.value:'',ragiona:r.checked});t.value=chatState.bozza=''}
+  catch(x){messages.splice(-2);outcome.textContent=x.message}
+  refreshDirect();list.scrollTop=list.scrollHeight;
  };
- t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();manda()}};
- invia.onclick=manda;ferma.onclick=()=>api('/api/ferma',{}).catch(()=>{});nuova.onclick=()=>{messaggi=[];esito.textContent='';aggiornaDiretto();t.focus()};
- apri('Chat','Risponde solo da questo PC, senza internet. La conversazione non viene salvata: sparisce quando chiudi la pagina.',elenco,t,el('div',{className:'riga'},m||null,el('label',{},r,' Ragiona prima, più lento'),el('div',{className:'fine'},nuova,ferma,invia)),esito);
- $('popup').classList.add('largo');aggiornaDiretto();elenco.scrollTop=elenco.scrollHeight;t.focus();
+ t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit()}};
+ sendButton.onclick=submit;stopNow.onclick=()=>api('/api/ferma',{}).catch(()=>{});newItem.onclick=()=>{messages=[];outcome.textContent='';refreshDirect();t.focus()};
+ openPopup('Chat','Risponde solo da questo PC, senza internet. La conversazione non viene salvata: sparisce quando chiudi la pagina.',list,t,el('div',{className:'riga'},m||null,el('label',{},r,' Ragiona prima, più lento'),el('div',{className:'fine'},newItem,stopNow,sendButton)),outcome);
+ $('popup').classList.add('largo');refreshDirect();list.scrollTop=list.scrollHeight;t.focus();
 }
 // Le istruzioni del modello, da leggere e cambiare. Restano fino alla prossima versione del Guardiano.
-function istruzioni(nome,titolo){
- const t=el('textarea',{className:'scritto istruzioni',spellcheck:false,maxLength:8000}),fisse=el('p',{className:'sotto'}),esito=el('p',{className:'sotto',role:'status'}),capo=el('summary',{textContent:titolo});t.setAttribute('aria-label',titolo);
+function instructionsPanel(label,title){
+ const t=el('textarea',{className:'scritto istruzioni',spellcheck:false,maxLength:8000}),fixedRules=el('p',{className:'sotto'}),outcome=el('p',{className:'sotto',role:'status'}),heading=el('summary',{textContent:title});t.setAttribute('aria-label',title);
  let d=null;
- const mostra=x=>{d=x[nome];t.value=d.testo;fisse.hidden=!d.regole;fisse.textContent='Sempre in fondo, non modificabile: '+d.regole;stato()};
- const stato=()=>{const cambiate=t.value.trim()!==d.testo;salva.disabled=!cambiate;torna.disabled=!cambiate&&d.testo===d.predefinite;capo.textContent=titolo+(d.testo===d.predefinite?'':' (modificate)');esito.className='sotto';esito.textContent=cambiate?'Modifiche non ancora salvate.':''};
- const manda=async testo=>{try{mostra(await api('/api/istruzioni',{nome,testo}));esito.textContent=d.testo===d.predefinite?'Valgono quelle predefinite.':'Salvate. Tornano predefinite con la prossima versione del Guardiano.'}catch(x){esito.className='sotto errore';esito.textContent=x.message}};
- const salva=el('button',{type:'button',className:'usa',textContent:'Salva',onclick:()=>manda(t.value)}),torna=el('button',{type:'button',textContent:'Ripristina',onclick:()=>manda('')});
- t.oninput=stato;salva.disabled=torna.disabled=true;
- api('/api/istruzioni').then(mostra).catch(x=>{esito.className='sotto errore';esito.textContent=x.message});
- return el('details',{className:'guida'},capo,t,fisse,el('div',{className:'riga'},esito,el('div',{className:'fine'},torna,salva)));
+ const show=x=>{d=x[label];t.value=d.testo;fixedRules.hidden=!d.regole;fixedRules.textContent='Sempre in fondo, non modificabile: '+d.regole;state()};
+ const state=()=>{const edited=t.value.trim()!==d.testo;save.disabled=!edited;restoreButton.disabled=!edited&&d.testo===d.predefinite;heading.textContent=title+(d.testo===d.predefinite?'':' (modificate)');outcome.className='sotto';outcome.textContent=edited?'Modifiche non ancora salvate.':''};
+ const submit=async text=>{try{show(await api('/api/istruzioni',{nome:label,testo:text}));outcome.textContent=d.testo===d.predefinite?'Valgono quelle predefinite.':'Salvate. Tornano predefinite con la prossima versione del Guardiano.'}catch(x){outcome.className='sotto errore';outcome.textContent=x.message}};
+ const save=el('button',{type:'button',className:'usa',textContent:'Salva',onclick:()=>submit(t.value)}),restoreButton=el('button',{type:'button',textContent:'Ripristina',onclick:()=>submit('')});
+ t.oninput=state;save.disabled=restoreButton.disabled=true;
+ api('/api/istruzioni').then(show).catch(x=>{outcome.className='sotto errore';outcome.textContent=x.message});
+ return el('details',{className:'guida'},heading,t,fixedRules,el('div',{className:'riga'},outcome,el('div',{className:'fine'},restoreButton,save)));
 }
-const FORMATI={'1':'Quadrata','16/9':'Orizzontale 16:9','3/2':'Orizzontale 3:2','2/3':'Verticale 2:3','9/16':'Verticale 9:16'},RISOLUZIONI={512:'Piccola',1024:'Normale',1280:'Grande',1536:'Molto grande'};
+const FORMATS={'1':'Quadrata','16/9':'Orizzontale 16:9','3/2':'Orizzontale 3:2','2/3':'Verticale 2:3','9/16':'Verticale 9:16'},RESOLUTIONS={512:'Piccola',1024:'Normale',1280:'Grande',1536:'Molto grande'};
 // Stessi pixel per ogni formato, in multipli di 16.
-function misure(formato,base){const [a,b=1]=formato.split('/').map(Number),r=Math.sqrt(a/b),m=x=>Math.floor(x/16+1e-6)*16;return [m(base*r),m(base/r)]}
+function sizes(format,baseConfig){const [a,b=1]=format.split('/').map(Number),r=Math.sqrt(a/b),m=x=>Math.floor(x/16+1e-6)*16;return [m(baseConfig*r),m(baseConfig/r)]}
 // Lo zoom è una finestra sopra la pagina: non la ricarica, quindi il lavoro continua e l'immagine resta.
-const lente=(()=>{
- const d=$('lente'),v=$('vista'),i=v.firstElementChild;let s=1,x=0,y=0,presa=null,adattata=true,vista=()=>foto;
- const intera=()=>Math.min(v.clientWidth/i.naturalWidth,v.clientHeight/i.naturalHeight)||1;
+const lens=(()=>{
+ const d=$('lente'),v=$('vista'),i=v.firstElementChild;let s=1,x=0,y=0,grab=null,fitted=true,view=()=>photo;
+ const fitScale=()=>Math.min(v.clientWidth/i.naturalWidth,v.clientHeight/i.naturalHeight)||1;
  // Se l'immagine è più piccola della vista sta al centro, altrimenti non esce dai bordi.
- const bordo=(p,vista,lato)=>lato<=vista?(vista-lato)/2:Math.min(0,Math.max(vista-lato,p));
- function mostra(){
-  x=bordo(x,v.clientWidth,i.naturalWidth*s);y=bordo(y,v.clientHeight,i.naturalHeight*s);
+ const clampEdge=(p,view,side)=>side<=view?(view-side)/2:Math.min(0,Math.max(view-side,p));
+ function show(){
+  x=clampEdge(x,v.clientWidth,i.naturalWidth*s);y=clampEdge(y,v.clientHeight,i.naturalHeight*s);
   i.style.transform=`translate(${x}px,${y}px) scale(${s})`;
-  const l=vista()===foto&&lavora()&&seguiti.immagine;scrivi($('lente-nota'),`${num(s*100,0)}%`+(l?`. In lavorazione${seguiti.nota?': '+seguiti.nota:''}. Quando è pronta la vedi qui.`:vista()===foto&&seguiti?.errore&&seguiti.immagine?'. '+seguiti.errore:''));
+  const l=view()===photo&&isWorking()&&followed.immagine;setText($('lente-nota'),`${num(s*100,0)}%`+(l?`. In lavorazione${followed.nota?': '+followed.nota:''}. Quando è pronta la vedi qui.`:view()===photo&&followed?.errore&&followed.immagine?'. '+followed.errore:''));
  }
  // Resta fermo il punto sotto il mouse, o il centro.
- function scala(n,px=v.clientWidth/2,py=v.clientHeight/2){const tutta=intera();n=Math.min(Math.max(n,Math.min(1,tutta)),Math.max(8,tutta));x=px-(px-x)*n/s;y=py-(py-y)*n/s;s=n;adattata=n===tutta;mostra()}
- const adatta=()=>scala(intera());
- i.onload=()=>{const m=i.naturalWidth+'x'+i.naturalHeight;if(adattata||i.dataset.misura!==m)adatta();else mostra();i.dataset.misura=m};
- v.addEventListener('wheel',e=>{e.preventDefault();const r=v.getBoundingClientRect();scala(s*Math.exp(-Math.max(-100,Math.min(100,e.deltaMode?e.deltaY*33:e.deltaY))*.002),e.clientX-r.left,e.clientY-r.top)},{passive:false});
- v.onpointerdown=e=>{if(e.button)return;v.setPointerCapture(e.pointerId);presa=[e.clientX-x,e.clientY-y];v.classList.add('presa')};
- v.onpointermove=e=>{if(presa){x=e.clientX-presa[0];y=e.clientY-presa[1];mostra()}};
- v.onpointerup=v.onpointercancel=()=>{presa=null;v.classList.remove('presa')};
- v.ondblclick=e=>{const r=v.getBoundingClientRect();adattata?scala(Math.max(1,intera()*2),e.clientX-r.left,e.clientY-r.top):adatta()};
- $('meno').onclick=()=>scala(s/1.4);$('piu').onclick=()=>scala(s*1.4);$('intera').onclick=adatta;$('reale').onclick=()=>scala(1);$('lente-chiudi').onclick=()=>d.close();
+ function zoomTo(n,px=v.clientWidth/2,py=v.clientHeight/2){const wholeStory=fitScale();n=Math.min(Math.max(n,Math.min(1,wholeStory)),Math.max(8,wholeStory));x=px-(px-x)*n/s;y=py-(py-y)*n/s;s=n;fitted=n===wholeStory;show()}
+ const fitToView=()=>zoomTo(fitScale());
+ i.onload=()=>{const m=i.naturalWidth+'x'+i.naturalHeight;if(fitted||i.dataset.misura!==m)fitToView();else show();i.dataset.misura=m};
+ v.addEventListener('wheel',e=>{e.preventDefault();const r=v.getBoundingClientRect();zoomTo(s*Math.exp(-Math.max(-100,Math.min(100,e.deltaMode?e.deltaY*33:e.deltaY))*.002),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+ v.onpointerdown=e=>{if(e.button)return;v.setPointerCapture(e.pointerId);grab=[e.clientX-x,e.clientY-y];v.classList.add('presa')};
+ v.onpointermove=e=>{if(grab){x=e.clientX-grab[0];y=e.clientY-grab[1];show()}};
+ v.onpointerup=v.onpointercancel=()=>{grab=null;v.classList.remove('presa')};
+ v.ondblclick=e=>{const r=v.getBoundingClientRect();fitted?zoomTo(Math.max(1,fitScale()*2),e.clientX-r.left,e.clientY-r.top):fitToView()};
+ $('meno').onclick=()=>zoomTo(s/1.4);$('piu').onclick=()=>zoomTo(s*1.4);$('intera').onclick=fitToView;$('reale').onclick=()=>zoomTo(1);$('lente-chiudi').onclick=()=>d.close();
  d.onkeydown=e=>{
   // Da solo il browser potrebbe chiudere anche la finestra sotto.
   if(e.key==='Escape'){e.preventDefault();return d.close()}
-  const passo={ArrowLeft:[80,0],ArrowRight:[-80,0],ArrowUp:[0,80],ArrowDown:[0,-80]}[e.key];
-  if(passo){x+=passo[0];y+=passo[1];mostra()}else if(e.key==='+'||e.key==='=')scala(s*1.4);else if(e.key==='-')scala(s/1.4);else if(e.key==='0')adatta();else return;
+  const step={ArrowLeft:[80,0],ArrowRight:[-80,0],ArrowUp:[0,80],ArrowDown:[0,-80]}[e.key];
+  if(step){x+=step[0];y+=step[1];show()}else if(e.key==='+'||e.key==='=')zoomTo(s*1.4);else if(e.key==='-')zoomTo(s/1.4);else if(e.key==='0')fitToView();else return;
   e.preventDefault();
  };
- addEventListener('resize',()=>{if(d.open)adattata?adatta():mostra()});
- function aggiorna(){const f=vista();if(!d.open||!f)return;if(i.src!==f.src)i.src=f.src;else if(i.naturalWidth)mostra()}
- return {aggiorna,apri(quale=()=>foto){vista=quale;const foto_=vista();if(!foto_)return;adattata=true;d.showModal();if(i.src===foto_.src&&i.complete)adatta();else aggiorna();$('piu').focus()}};
+ addEventListener('resize',()=>{if(d.open)fitted?fitToView():show()});
+ function refresh(){const f=view();if(!d.open||!f)return;if(i.src!==f.src)i.src=f.src;else if(i.naturalWidth)show()}
+ return {aggiorna:refresh,apri(which=()=>photo){view=which;const currentPhoto=view();if(!currentPhoto)return;fitted=true;d.showModal();if(i.src===currentPhoto.src&&i.complete)fitToView();else refresh();$('piu').focus()}};
 })();
 // Se il testo sembra italiano si caricherà il modello che traduce: meglio farlo mentre si scrive.
-let preparato=0;
-function prepara(testo){
- if(!stato.azioni.chat||lavora()||Date.now()-preparato<15000||!/\b(un|una|uno|il|gli|la|con|di|che|del|della|nel|nella|sul|sulla|alla|dei|delle)\s/i.test(testo))return;
- preparato=Date.now();api('/api/scalda',{}).catch(()=>{});
+let preparedAt=0;
+function prepare(text){
+ if(!state.azioni.chat||isWorking()||Date.now()-preparedAt<15000||!/\b(un|una|uno|il|gli|la|con|di|che|del|della|nel|nella|sul|sulla|alla|dei|delle)\s/i.test(text))return;
+ preparedAt=Date.now();api('/api/scalda',{}).catch(()=>{});
 }
-function apriCrea(){
- aggiornaPopup=null;
- const t=el('textarea',{className:'scritto',value:ultimaDescrizione,placeholder:'Soggetto, stile, luce, colori, inquadratura'}),f=el('select',{},...Object.entries(FORMATI).map(([v,n])=>el('option',{value:v,textContent:n}))),esito=el('p',{className:'sotto',role:'status'}),img=el('img',{className:'creata',alt:'Immagine creata, apri ingrandita',title:'Ingrandisci',tabIndex:0,draggable:false,onclick:()=>lente.apri(),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();lente.apri()}}});img.setAttribute('role','button');
- t.setAttribute('aria-label','Descrizione');f.setAttribute('aria-label','Formato');f.value=apriCrea.formato||'1';
- const ris=el('select',{}),lenta=el('p',{className:'sotto'});ris.setAttribute('aria-label','Risoluzione');
+function openCreate(){
+ refreshPopup=null;
+ const t=el('textarea',{className:'scritto',value:lastDescription,placeholder:'Soggetto, stile, luce, colori, inquadratura'}),f=el('select',{},...Object.entries(FORMATS).map(([v,n])=>el('option',{value:v,textContent:n}))),outcome=el('p',{className:'sotto',role:'status'}),img=el('img',{className:'creata',alt:'Immagine creata, apri ingrandita',title:'Ingrandisci',tabIndex:0,draggable:false,onclick:()=>lens.apri(),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();lens.apri()}}});img.setAttribute('role','button');
+ t.setAttribute('aria-label','Descrizione');f.setAttribute('aria-label','Formato');f.value=openCreate.formato||'1';
+ const resolution=el('select',{}),slowNote=el('p',{className:'sotto'});resolution.setAttribute('aria-label','Risoluzione');
  // Quando si modifica, anche l'immagine di partenza occupa memoria video.
- const scegli=()=>{apriCrea.formato=f.value;const v=vuole()?Math.min(apriCrea.base||1024,1024):apriCrea.base||1024;ris.replaceChildren(...Object.entries(RISOLUZIONI).map(([b,n])=>el('option',{value:b,textContent:`${n}, ${misure(f.value,+b).join('x')}`,disabled:vuole()&&b>1024})));ris.value=v;lenta.hidden=!(vuole()||v>1024);scrivi(lenta,vuole()?'Per le modifiche la risoluzione arriva a Normale.':'Richiede diversi minuti e quasi tutta la memoria video.')};
- f.onchange=scegli;ris.onchange=()=>{apriCrea.base=+ris.value;scegli()};
- const m=scegliModello('immagini');if(m)m.value=trova(apriCrea.modello)?apriCrea.modello:config.modello_immagini;
- const crea=el('button',{type:'button',className:'usa',textContent:'Crea'}),ferma=el('button',{type:'button',textContent:'Ferma'}),scarica=el('button',{type:'button',textContent:'Scarica',onclick:()=>el('a',{href:foto.src,download:foto.nome}).click()});
- const mod=el('input',{type:'checkbox'}),parti=el('label',{},mod,' Modifica questa immagine'),vuole=()=>mod.checked&&!!foto;
- mod.onchange=()=>{t.placeholder=vuole()?'Che cosa cambiare e che cosa lasciare uguale':'Soggetto, stile, luce, colori, inquadratura';crea.textContent=vuole()?'Modifica':'Crea';scegli();if(vuole()){t.value=ultimaDescrizione=originale='';aggiornaDiretto();t.focus()}};
- scegli();
- const trad=el('button',{type:'button',onclick:async()=>{if(originale){t.value=ultimaDescrizione=originale;originale='';return aggiornaDiretto()}try{await chiedi('/api/traduci',{testo:t.value});aggiornaDiretto()}catch(x){esito.className='sotto errore';esito.textContent=x.message}}});
- aggiornaDiretto=()=>{
-  const mia=seguiti?.immagine||seguiti?.traduce,tr=lavora()&&seguiti.traduce;
-  if(t.disabled&&!tr)t.value=ultimaDescrizione;t.disabled=!!tr;
-  trad.hidden=!stato.azioni.chat;trad.disabled=lavora();trad.textContent=tr?'Traduco':originale?'Torna all\'originale':'Traduci in inglese';
-  ferma.hidden=!(lavora()&&mia);crea.hidden=!ferma.hidden;crea.disabled=lavora();scarica.hidden=img.hidden=parti.hidden=!foto;
-  if(foto&&img.src!==foto.src)img.src=foto.src;
-  if(mia){esito.className='sotto'+(seguiti.errore?' errore':'');scrivi(esito,seguiti.errore||(seguiti.traduce?(tr?'Traduzione: '+(seguiti.nota||'in corso')+' La prima volta il modello deve caricarsi.':originale?'Tradotta. Controllala, poi premi '+crea.textContent+'.':''):seguiti.in_corso?'In lavorazione'+(seguiti.nota?': '+seguiti.nota:'')+'. Può servire più di un minuto.':'Fatto. Premi Scarica per tenerla: sparisce se ne crei un\'altra o chiudi la pagina.'))}
+ const choose=()=>{openCreate.formato=f.value;const v=wantsEdit()?Math.min(openCreate.base||1024,1024):openCreate.base||1024;resolution.replaceChildren(...Object.entries(RESOLUTIONS).map(([b,n])=>el('option',{value:b,textContent:`${n}, ${sizes(f.value,+b).join('x')}`,disabled:wantsEdit()&&b>1024})));resolution.value=v;slowNote.hidden=!(wantsEdit()||v>1024);setText(slowNote,wantsEdit()?'Per le modifiche la risoluzione arriva a Normale.':'Richiede diversi minuti e quasi tutta la memoria video.')};
+ f.onchange=choose;resolution.onchange=()=>{openCreate.base=+resolution.value;choose()};
+ const m=chooseModel('immagini');if(m)m.value=findModel(openCreate.modello)?openCreate.modello:config.modello_immagini;
+ const createButton=el('button',{type:'button',className:'usa',textContent:'Crea'}),stopNow=el('button',{type:'button',textContent:'Ferma'}),download=el('button',{type:'button',textContent:'Scarica',onclick:()=>el('a',{href:photo.src,download:photo.nome}).click()});
+ const mod=el('input',{type:'checkbox'}),startFrom=el('label',{},mod,' Modifica questa immagine'),wantsEdit=()=>mod.checked&&!!photo;
+ mod.onchange=()=>{t.placeholder=wantsEdit()?'Che cosa cambiare e che cosa lasciare uguale':'Soggetto, stile, luce, colori, inquadratura';createButton.textContent=wantsEdit()?'Modifica':'Crea';choose();if(wantsEdit()){t.value=lastDescription=original='';refreshDirect();t.focus()}};
+ choose();
+ const translateButton=el('button',{type:'button',onclick:async()=>{if(original){t.value=lastDescription=original;original='';return refreshDirect()}try{await ask('/api/traduci',{testo:t.value});refreshDirect()}catch(x){outcome.className='sotto errore';outcome.textContent=x.message}}});
+ refreshDirect=()=>{
+  const isMine=followed?.immagine||followed?.traduce,tr=isWorking()&&followed.traduce;
+  if(t.disabled&&!tr)t.value=lastDescription;t.disabled=!!tr;
+  translateButton.hidden=!state.azioni.chat;translateButton.disabled=isWorking();translateButton.textContent=tr?'Traduco':original?'Torna all\'originale':'Traduci in inglese';
+  stopNow.hidden=!(isWorking()&&isMine);createButton.hidden=!stopNow.hidden;createButton.disabled=isWorking();download.hidden=img.hidden=startFrom.hidden=!photo;
+  if(photo&&img.src!==photo.src)img.src=photo.src;
+  if(isMine){outcome.className='sotto'+(followed.errore?' errore':'');setText(outcome,followed.errore||(followed.traduce?(tr?'Traduzione: '+(followed.nota||'in corso')+' La prima volta il modello deve caricarsi.':original?'Tradotta. Controllala, poi premi '+createButton.textContent+'.':''):followed.in_corso?'In lavorazione'+(followed.nota?': '+followed.nota:'')+'. Può servire più di un minuto.':'Fatto. Premi Scarica per tenerla: sparisce se ne crei un\'altra o chiudi la pagina.'))}
  };
- t.oninput=()=>{ultimaDescrizione=t.value;prepara(t.value);if(originale){originale='';aggiornaDiretto()}};
- crea.onclick=async()=>{const [larghezza,altezza]=misure(f.value,+ris.value);try{await chiedi('/api/immagine',{descrizione:t.value,larghezza,altezza,modello:m?(apriCrea.modello=m.value):'',modifica:vuole()});aggiornaDiretto()}catch(x){esito.className='sotto errore';esito.textContent=x.message}};
- ferma.onclick=()=>api('/api/ferma',{}).catch(()=>{});
- const guida=istruzioni('traduzione','Istruzioni per la traduzione');guida.hidden=!stato.azioni.chat;
- apri('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',el('div',{className:'traducibile'},t,trad),el('div',{className:'riga'},m,f,ris,el('div',{className:'fine'},scarica,ferma,crea)),lenta,esito,parti,img,guida);
- $('popup').classList.add('largo');aggiornaDiretto();t.focus();
+ t.oninput=()=>{lastDescription=t.value;prepare(t.value);if(original){original='';refreshDirect()}};
+ createButton.onclick=async()=>{const [width,height]=sizes(f.value,+resolution.value);try{await ask('/api/immagine',{descrizione:t.value,larghezza:width,altezza:height,modello:m?(openCreate.modello=m.value):'',modifica:wantsEdit()});refreshDirect()}catch(x){outcome.className='sotto errore';outcome.textContent=x.message}};
+ stopNow.onclick=()=>api('/api/ferma',{}).catch(()=>{});
+ const guide=instructionsPanel('traduzione','Istruzioni per la traduzione');guide.hidden=!state.azioni.chat;
+ openPopup('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',el('div',{className:'traducibile'},t,translateButton),el('div',{className:'riga'},m,f,resolution,el('div',{className:'fine'},download,stopNow,createButton)),slowNote,outcome,startFrom,img,guide);
+ $('popup').classList.add('largo');refreshDirect();t.focus();
 }
 // --- Una storia per immagini. La pagina tiene una copia delle immagini pronte, il Guardiano le altre. ---
-const racconto=(()=>{
- let s=null,idea='',quante=6,qui=0,segue=true,suona=false,orologio=null,tempo=null,foto=[],mostra=null;
- const lascia=i=>{if(foto[i]){URL.revokeObjectURL(foto[i].src);foto[i]=null}};
- const durata=x=>x<90?`${Math.round(x)} secondi`:`${Math.round(x/60)} minuti`;
- const mia=()=>!!seguiti?.storia,scrive=()=>lavora()&&mia(),pronta=i=>!!foto[i];
- let letta='',turno=Promise.resolve();
+const storyteller=(()=>{
+ let s=null,idea='',howMany=6,here=0,following=true,playing=false,timer=null,secondsPerImage=null,photo=[],show=null;
+ const releasePhoto=i=>{if(photo[i]){URL.revokeObjectURL(photo[i].src);photo[i]=null}};
+ const duration=x=>x<90?`${Math.round(x)} secondi`:`${Math.round(x/60)} minuti`;
+ const isMine=()=>!!followed?.storia,isWriting=()=>isWorking()&&isMine(),isReady=i=>!!photo[i];
+ let readKey='',turn=Promise.resolve();
  // Una lettura alla volta: le immagini arrivano nell'ordine giusto.
- const leggi=()=>turno=turno.catch(()=>{}).then(async()=>{
-  const r=await api('/api/storia');tempo=r.secondi_immagine;s=r.storia;
+ const readValue=()=>turn=turn.catch(()=>{}).then(async()=>{
+  const r=await api('/api/storia');secondsPerImage=r.secondi_immagine;s=r.storia;
   if(s){
    // Una storia nuova prende il posto della precedente.
-   const chi=JSON.stringify([s.titolo,s.scene.map(x=>x.testo)]);
-   if(chi!==letta){letta=chi;foto.forEach((_,i)=>lascia(i));foto=[];qui=0;segue=true;ferma()}
+   const identity=JSON.stringify([s.titolo,s.scene.map(x=>x.testo)]);
+   if(identity!==readKey){readKey=identity;photo.forEach((_,i)=>releasePhoto(i));photo=[];here=0;following=true;stopNow()}
    for(const [i,x] of s.scene.entries()){
-    if(x.cancellata)lascia(i);
-    else if(x.pronta&&foto[i]?.versione!==x.versione){
-     const b=await fetch('/api/storia/'+(i+1),{headers:{'X-Guardiano':chiave}});if(!b.ok)continue;
-     const vecchia=foto[i];foto[i]={src:URL.createObjectURL(await b.blob()),versione:x.versione};
-     if(vecchia)URL.revokeObjectURL(vecchia.src);
+    if(x.cancellata)releasePhoto(i);
+    else if(x.pronta&&photo[i]?.versione!==x.versione){
+     const b=await fetch('/api/storia/'+(i+1),{headers:{'X-Guardiano':key}});if(!b.ok)continue;
+     const oldOne=photo[i];photo[i]={src:URL.createObjectURL(await b.blob()),versione:x.versione};
+     if(oldOne)URL.revokeObjectURL(oldOne.src);
      // Una scena rifatta non sposta il carosello.
-     if(segue&&!x.versione)qui=i;
+     if(following&&!x.versione)here=i;
     }
    }
   }
-  mostra?.();
+  show?.();
  });
- function ferma(){suona=false;clearTimeout(orologio)}
+ function stopNow(){playing=false;clearTimeout(timer)}
  // Ogni scena resta il tempo deciso dalla regia. Se la prossima non è pronta, si aspetta.
- function batti(){clearTimeout(orologio);if(!suona)return;orologio=setTimeout(function avanti(){
-  let n=qui+1;while(n<s.scene.length&&s.scene[n].cancellata)n++;
-  if(n>=s.scene.length){ferma();return mostra?.()}
-  if(!pronta(n)){if(scrive()){orologio=setTimeout(avanti,500);return}ferma();return mostra?.()}
-  qui=n;segue=n===ultima();mostra?.();batti();
- },(s.scene[qui]?.secondi||5)*1000)}
- const ultima=()=>foto.findLastIndex(Boolean);
- function vai(n){if(!s||n<0||n>=s.scene.length)return;qui=n;segue=n>=ultima();mostra?.();batti()}
- function scarica(src,nome){el('a',{href:src,download:nome}).click()}
- const nome=()=>(s.titolo||'storia').normalize('NFD').replace(/[^\w ]/g,'').trim().replace(/\s+/g,'-').toLowerCase().slice(0,60)||'storia';
+ function tick(){clearTimeout(timer);if(!playing)return;timer=setTimeout(function advance(){
+  let n=here+1;while(n<s.scene.length&&s.scene[n].cancellata)n++;
+  if(n>=s.scene.length){stopNow();return show?.()}
+  if(!isReady(n)){if(isWriting()){timer=setTimeout(advance,500);return}stopNow();return show?.()}
+  here=n;following=n===lastOne();show?.();tick();
+ },(s.scene[here]?.secondi||5)*1000)}
+ const lastOne=()=>photo.findLastIndex(Boolean);
+ function goTo(n){if(!s||n<0||n>=s.scene.length)return;here=n;following=n>=lastOne();show?.();tick()}
+ function download(src,label){el('a',{href:src,download:label}).click()}
+ const label=()=>(s.titolo||'storia').normalize('NFD').replace(/[^\w ]/g,'').trim().replace(/\s+/g,'-').toLowerCase().slice(0,60)||'storia';
  // Un solo file, che si apre con qualsiasi browser.
- async function salva(){
+ async function save(){
   const p=document.implementation.createHTMLDocument(s.titolo),b=p.body,st=p.createElement('style');
   st.textContent='body{margin:0 auto;max-width:1024px;padding:16px;background:#111;color:#eee;font:18px/1.5 system-ui}h1{text-align:center}figure{margin:0 0 40px}img{width:100%;border-radius:6px}figcaption{text-align:center;padding:8px}';
   const m=p.createElement('meta');m.setAttribute('charset','utf-8');p.head.prepend(m);p.head.append(st);p.documentElement.lang='it';
   b.append(Object.assign(p.createElement('h1'),{textContent:s.titolo}));
   for(const [i,x] of s.scene.entries()){
-   if(!foto[i])continue;
-   const dati=await (await fetch(foto[i].src)).blob(),src=await new Promise((z,no)=>{const r=new FileReader();r.onload=()=>z(r.result);r.onerror=no;r.readAsDataURL(dati)});
+   if(!photo[i])continue;
+   const data=await (await fetch(photo[i].src)).blob(),src=await new Promise((z,no)=>{const r=new FileReader();r.onload=()=>z(r.result);r.onerror=no;r.readAsDataURL(data)});
    const f=p.createElement('figure');f.append(Object.assign(p.createElement('img'),{src,alt:x.testo}),Object.assign(p.createElement('figcaption'),{textContent:x.testo}));b.append(f);
   }
-  const u=URL.createObjectURL(new Blob(['<!doctype html>\n',p.documentElement.outerHTML],{type:'text/html'}));scarica(u,nome()+'.html');setTimeout(()=>URL.revokeObjectURL(u),60000);
+  const u=URL.createObjectURL(new Blob(['<!doctype html>\n',p.documentElement.outerHTML],{type:'text/html'}));download(u,label()+'.html');setTimeout(()=>URL.revokeObjectURL(u),60000);
  }
- function apriStoria(){
-  aggiornaPopup=null;
+ function openStory(){
+  refreshPopup=null;
   const b=(t,f,c='')=>el('button',{type:'button',textContent:t,onclick:f,className:c});
-  const t=el('textarea',{className:'scritto',value:idea,maxLength:6000,placeholder:'Che cosa deve raccontare la storia: chi, dove, che cosa succede'}),n=el('input',{type:'number',min:3,max:20,step:1,value:quante,style:'width:72px'}),stima=el('p',{className:'sotto'}),esito=el('p',{className:'sotto',role:'status'});
+  const t=el('textarea',{className:'scritto',value:idea,maxLength:6000,placeholder:'Che cosa deve raccontare la storia: chi, dove, che cosa succede'}),n=el('input',{type:'number',min:3,max:20,step:1,value:howMany,style:'width:72px'}),estimate=el('p',{className:'sotto'}),outcome=el('p',{className:'sotto',role:'status'});
   t.setAttribute('aria-label','Storia');
-  const errore=x=>{esito.className='sotto errore';scrivi(esito,x.message)};
-  const chiama=async(via,d)=>{try{await chiedi(via,d);disegnaStoria()}catch(x){errore(x)}};
-  const crea=b('Crea storia',()=>{if(!n.reportValidity())return;chiama('/api/storia',{testo:t.value,immagini:+n.value})},'usa'),stop=b('Ferma',()=>api('/api/ferma',{}).catch(()=>{})),riprendi=b('Riprendi',()=>chiama('/api/prosegui',{}));
+  const error=x=>{outcome.className='sotto errore';setText(outcome,x.message)};
+  const callApi=async(via,d)=>{try{await ask(via,d);renderStory()}catch(x){error(x)}};
+  const createButton=b('Crea storia',()=>{if(!n.reportValidity())return;callApi('/api/storia',{testo:t.value,immagini:+n.value})},'usa'),stop=b('Ferma',()=>api('/api/ferma',{}).catch(()=>{})),resumeButton=b('Riprendi',()=>callApi('/api/prosegui',{}));
   const img=el('img',{alt:'',draggable:false,tabIndex:0,title:'Ingrandisci',onclick:()=>zoom(),onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();zoom()}}});img.setAttribute('role','button');
-  const vuota=el('div',{className:'vuota'}),frase=el('p',{className:'frase'}),prima=b('‹',()=>vai(qui-1),'gira prima'),dopo=b('›',()=>vai(qui+1),'gira dopo');
-  prima.setAttribute('aria-label','Immagine precedente');dopo.setAttribute('aria-label','Immagine successiva');
-  const palco=el('div',{className:'palco',tabIndex:-1},el('div',{className:'scena'},img,vuota,prima,dopo,b('Esci',()=>schermo(false),'esci')),frase);
+  const emptyBox=el('div',{className:'vuota'}),sentence=el('p',{className:'frase'}),previous=b('‹',()=>goTo(here-1),'gira prima'),nextButton=b('›',()=>goTo(here+1),'gira dopo');
+  previous.setAttribute('aria-label','Immagine precedente');nextButton.setAttribute('aria-label','Immagine successiva');
+  const stage=el('div',{className:'palco',tabIndex:-1},el('div',{className:'scena'},img,emptyBox,previous,nextButton,b('Esci',()=>setFullscreen(false),'esci')),sentence);
   // Riempie comunque la finestra, anche se il browser non concede lo schermo intero.
-  const schermo=si=>{palco.classList.toggle('pieno',si);if(si){palco.focus();palco.requestFullscreen?.().catch(()=>{})}else if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
-  palco.onfullscreenchange=()=>{if(!document.fullscreenElement)schermo(false)};
-  const cambia=el('input',{type:'text',className:'cambia',maxLength:2000,placeholder:'Che cosa cambiare. Vuoto: la ridisegna da capo',onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();rifai.click()}}});
-  cambia.setAttribute('aria-label','Che cosa cambiare');
-  const rifai=b('Rifai scena',async()=>{try{await chiedi('/api/scena',{numero:qui+1,correzione:cambia.value});cambia.value='';disegnaStoria()}catch(x){errore(x)}}),rifare=el('div',{className:'riga'},cambia,rifai);
+  const setFullscreen=si=>{stage.classList.toggle('pieno',si);if(si){stage.focus();stage.requestFullscreen?.().catch(()=>{})}else if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
+  stage.onfullscreenchange=()=>{if(!document.fullscreenElement)setFullscreen(false)};
+  const change=el('input',{type:'text',className:'cambia',maxLength:2000,placeholder:'Che cosa cambiare. Vuoto: la ridisegna da capo',onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();redoButton.click()}}});
+  change.setAttribute('aria-label','Che cosa cambiare');
+  const redoButton=b('Rifai scena',async()=>{try{await ask('/api/scena',{numero:here+1,correzione:change.value});change.value='';renderStory()}catch(x){error(x)}}),redoRow=el('div',{className:'riga'},change,redoButton);
   // Lo zoom resta sull'immagine scelta, anche se intanto ne arrivano altre.
-  const zoom=()=>{const f=foto[qui];if(f){ferma();disegnaStoria();lente.apri(()=>f)}};
-  const conto=el('span',{className:'sotto'}),play=b('Riproduci',()=>{if(suona)ferma();else{suona=true;if(qui>=s.scene.length-1)qui=Math.max(0,foto.findIndex(Boolean));batti()}disegnaStoria()}),pieno=b('Schermo intero',()=>schermo(true));
-  const una=b('Scarica immagine',()=>scarica(foto[qui].src,`${nome()}-${String(qui+1).padStart(2,'0')}.png`)),tutta=b('Scarica storia',()=>salva().catch(errore));
-  const comandi=el('div',{className:'riga'},conto,play,pieno,el('div',{className:'fine'},una,tutta)),titolo=el('h3',{style:'margin:18px 0 0'});
-  const tasti=e=>{if(!s||e.target.matches('textarea,input,select')||$('lente').open)return;if(e.key==='ArrowLeft')vai(qui-1);else if(e.key==='ArrowRight')vai(qui+1);else if(e.key===' '&&!e.target.matches('button'))play.click();else if(e.key==='Escape'&&palco.classList.contains('pieno'))schermo(false);else return;e.preventDefault()};
-  $('corpo').onkeydown=tasti;
-  function conta(){quante=+n.value||6;scrivi(stima,`Circa ${durata(45+quante*(tempo||65))} per crearla${tempo?'':', stima da precisare dopo la prima'}. La storia durerà circa ${durata(quante*6)}.`)}
-  function disegnaStoria(){
-   if(!palco.isConnected&&mostra!==disegnaStoria)return;
-   const x=s?.scene[qui],tot=s?.scene.length||0,fatte=s?s.scene.filter(y=>y.pronta||y.cancellata).length:0;
-   conta();t.disabled=n.disabled=scrive();
-   crea.hidden=scrive();crea.disabled=lavora();stop.hidden=!scrive();riprendi.hidden=!s||fatte===tot||lavora();
-   palco.hidden=comandi.hidden=titolo.hidden=rifare.hidden=!s;document.querySelector('#corpo .spiega').hidden=!!s;
+  const zoom=()=>{const f=photo[here];if(f){stopNow();renderStory();lens.apri(()=>f)}};
+  const counter=el('span',{className:'sotto'}),play=b('Riproduci',()=>{if(playing)stopNow();else{playing=true;if(here>=s.scene.length-1)here=Math.max(0,photo.findIndex(Boolean));tick()}renderStory()}),fullButton=b('Schermo intero',()=>setFullscreen(true));
+  const oneImage=b('Scarica immagine',()=>download(photo[here].src,`${label()}-${String(here+1).padStart(2,'0')}.png`)),wholeStory=b('Scarica storia',()=>save().catch(error));
+  const controlsBar=el('div',{className:'riga'},counter,play,fullButton,el('div',{className:'fine'},oneImage,wholeStory)),title=el('h3',{style:'margin:18px 0 0'});
+  const onKeys=e=>{if(!s||e.target.matches('textarea,input,select')||$('lente').open)return;if(e.key==='ArrowLeft')goTo(here-1);else if(e.key==='ArrowRight')goTo(here+1);else if(e.key===' '&&!e.target.matches('button'))play.click();else if(e.key==='Escape'&&stage.classList.contains('pieno'))setFullscreen(false);else return;e.preventDefault()};
+  $('corpo').onkeydown=onKeys;
+  function updateEstimate(){howMany=+n.value||6;setText(estimate,`Circa ${duration(45+howMany*(secondsPerImage||65))} per crearla${secondsPerImage?'':', stima da precisare dopo la prima'}. La storia durerà circa ${duration(howMany*6)}.`)}
+  function renderStory(){
+   if(!stage.isConnected&&show!==renderStory)return;
+   const x=s?.scene[here],tot=s?.scene.length||0,doneCount=s?s.scene.filter(y=>y.pronta||y.cancellata).length:0;
+   updateEstimate();t.disabled=n.disabled=isWriting();
+   createButton.hidden=isWriting();createButton.disabled=isWorking();stop.hidden=!isWriting();resumeButton.hidden=!s||doneCount===tot||isWorking();
+   stage.hidden=controlsBar.hidden=title.hidden=redoRow.hidden=!s;document.querySelector('#corpo .spiega').hidden=!!s;
    if(s){
-    rifai.disabled=lavora()||!(x.pronta||x.cancellata);
-    scrivi(titolo,s.titolo);scrivi(frase,x.testo);const f=foto[qui];img.hidden=!f;vuota.hidden=!!f;if(f&&img.src!==f.src)img.src=f.src;img.alt=x.testo;
-    scrivi(vuota,x.cancellata?'Cancellata per liberare memoria.':scrive()?'In lavorazione.':'Non ancora creata.');
-    prima.disabled=qui<=0;dopo.disabled=qui>=tot-1;scrivi(conto,`${qui+1} di ${tot}, storia di ${durata(s.scene.reduce((a,y)=>a+y.secondi,0))}`);
-    play.textContent=suona?'Pausa':'Riproduci';play.disabled=ultima()<0;una.disabled=!f;tutta.disabled=ultima()<0;
+    redoButton.disabled=isWorking()||!(x.pronta||x.cancellata);
+    setText(title,s.titolo);setText(sentence,x.testo);const f=photo[here];img.hidden=!f;emptyBox.hidden=!!f;if(f&&img.src!==f.src)img.src=f.src;img.alt=x.testo;
+    setText(emptyBox,x.cancellata?'Cancellata per liberare memoria.':isWriting()?'In lavorazione.':'Non ancora creata.');
+    previous.disabled=here<=0;nextButton.disabled=here>=tot-1;setText(counter,`${here+1} di ${tot}, storia di ${duration(s.scene.reduce((a,y)=>a+y.secondi,0))}`);
+    play.textContent=playing?'Pausa':'Riproduci';play.disabled=lastOne()<0;oneImage.disabled=!f;wholeStory.disabled=lastOne()<0;
    }
-   if(!mia())return;
-   const mancano=s&&scrive()&&/^immagine/.test(seguiti.nota)?(tot-fatte)*(tempo||65):0;
-   esito.className='sotto'+(seguiti.errore?' errore':'');
-   scrivi(esito,seguiti.errore?(/annullat|^fermato\.?$/i.test(seguiti.errore)?'Fermata.':seguiti.errore)+(s&&fatte<tot?' Con Riprendi crei le immagini che mancano.':''):scrive()?`In lavorazione${seguiti.nota?': '+seguiti.nota:''}.${mancano?` Mancano circa ${durata(mancano)}.`:''} Puoi già guardare le immagini pronte.`:s&&fatte<tot?'Con Riprendi crei le immagini che mancano.':'Storia completa. Scaricala per tenerla: sparisce se ne crei un\'altra, chiudi o ricarichi la pagina.'+(s?.solo_testo?' Il modello delle immagini non accetta riferimenti: i personaggi possono cambiare un po\' da una scena all\'altra.':''));
+   if(!isMine())return;
+   const remaining=s&&isWriting()&&/^immagine/.test(followed.nota)?(tot-doneCount)*(secondsPerImage||65):0;
+   outcome.className='sotto'+(followed.errore?' errore':'');
+   setText(outcome,followed.errore?(/annullat|^fermato\.?$/i.test(followed.errore)?'Fermata.':followed.errore)+(s&&doneCount<tot?' Con Riprendi crei le immagini che mancano.':''):isWriting()?`In lavorazione${followed.nota?': '+followed.nota:''}.${remaining?` Mancano circa ${duration(remaining)}.`:''} Puoi già guardare le immagini pronte.`:s&&doneCount<tot?'Con Riprendi crei le immagini che mancano.':'Storia completa. Scaricala per tenerla: sparisce se ne crei un\'altra, chiudi o ricarichi la pagina.'+(s?.solo_testo?' Il modello delle immagini non accetta riferimenti: i personaggi possono cambiare un po\' da una scena all\'altra.':''));
   }
-  t.oninput=()=>idea=t.value;n.oninput=conta;mostra=disegnaStoria;
-  apri('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},riprendi,stop,crea)),stima,esito,titolo,comandi,palco,rifare,istruzioni('storia','Istruzioni per la sceneggiatura'));
-  $('popup').classList.add('largo');disegnaStoria();t.focus();if(!lavora())leggi().catch(()=>{});
+  t.oninput=()=>idea=t.value;n.oninput=updateEstimate;show=renderStory;
+  openPopup('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},resumeButton,stop,createButton)),estimate,outcome,title,controlsBar,stage,redoRow,instructionsPanel('storia','Istruzioni per la sceneggiatura'));
+  $('popup').classList.add('largo');renderStory();t.focus();if(!isWorking())readValue().catch(()=>{});
  }
- return {leggi,apri:apriStoria,chiudi(){ferma();mostra?.()}};
+ return {leggi:readValue,apri:openStory,chiudi(){stopNow();show?.()}};
 })();
-function menuStart(){
- if(!stato.windows||stato.collegamento)return null;
- const n=el('p',{className:'sotto',role:'status'}),b=el('button',{type:'button',textContent:'Aggiungi',onclick:async()=>{b.disabled=true;try{await api('/api/collegamento',{});b.hidden=true;scrivi(n,'Fatto: cerca Guardiano nel menu Start.')}catch(x){b.disabled=false;n.className='sotto errore';scrivi(n,x.message)}}});
+function startMenuPanel(){
+ if(!state.windows||state.collegamento)return null;
+ const n=el('p',{className:'sotto',role:'status'}),b=el('button',{type:'button',textContent:'Aggiungi',onclick:async()=>{b.disabled=true;try{await api('/api/collegamento',{});b.hidden=true;setText(n,'Fatto: cerca Guardiano nel menu Start.')}catch(x){b.disabled=false;n.className='sotto errore';setText(n,x.message)}}});
  return el('div',{className:'parametro'},el('label',{textContent:'Guardiano nel menu Start'}),el('div',{className:'scatola'},el('span',{style:'flex:1',textContent:'Per aprirlo anche senza Claude'}),b),n);
 }
 
 // Chiusa la pagina, si spegne anche il programma che la serve.
-addEventListener('pagehide',()=>fetch('/api/chiusa',{method:'POST',keepalive:true,headers:{'X-Guardiano':chiave}}));
+addEventListener('pagehide',()=>fetch('/api/chiusa',{method:'POST',keepalive:true,headers:{'X-Guardiano':key}}));
 
-const NOMI={equilibrio:['Equilibrio','--verde','Ogni compito va a chi è più adatto'],locale:['Preferisce il locale','--blu',''],cloud:['Preferisce il cloud','--ambra',''],aspetta:['In attesa','--rosso','']};
-const MODI={automatico:'Automatico: ogni compito va a chi è più adatto. Se il piano Claude è oltre soglia passa al locale, se il PC è sotto sforzo passa al cloud.',locale:'Preferisci locale: il modello locale ha la priorità. Claude interviene se è occupato, se il PC è sotto sforzo o se il compito non è adatto.',cloud:'Solo cloud: i modelli locali restano spenti. Le immagini aspettano in coda.'};
-const USI={auto:['Auto','Sceglie da solo prima di ogni compito: Leggero mentre giochi, Massimo se il piano Claude è oltre soglia, altrimenti Bilanciato.'],leggero:['Leggero','Usa il modello leggero, solo per testi e codice semplice, e lo spegne presto.'],bilanciato:['Bilanciato','Usa il modello principale per i compiti adatti.'],massimo:['Massimo','Come Bilanciato, ma Claude divide il lavoro per affidarne di più al locale e il modello resta pronto più a lungo.'],personalizzato:['Personalizzato','Usa i valori scelti da te nella casella Modelli.']};
-function testoUso(){
+const LABELS={equilibrio:['Equilibrio','--verde','Ogni compito va a chi è più adatto'],locale:['Preferisce il locale','--blu',''],cloud:['Preferisce il cloud','--ambra',''],aspetta:['In attesa','--rosso','']};
+const MODES={automatico:'Automatico: ogni compito va a chi è più adatto. Se il piano Claude è oltre soglia passa al locale, se il PC è sotto sforzo passa al cloud.',locale:'Preferisci locale: il modello locale ha la priorità. Claude interviene se è occupato, se il PC è sotto sforzo o se il compito non è adatto.',cloud:'Solo cloud: i modelli locali restano spenti. Le immagini aspettano in coda.'};
+const USAGE_LEVELS={auto:['Auto','Sceglie da solo prima di ogni compito: Leggero mentre giochi, Massimo se il piano Claude è oltre soglia, altrimenti Bilanciato.'],leggero:['Leggero','Usa il modello leggero, solo per testi e codice semplice, e lo spegne presto.'],bilanciato:['Bilanciato','Usa il modello principale per i compiti adatti.'],massimo:['Massimo','Come Bilanciato, ma Claude divide il lavoro per affidarne di più al locale e il modello resta pronto più a lungo.'],personalizzato:['Personalizzato','Usa i valori scelti da te nella casella Modelli.']};
+function usageText(){
  if(config.preferenza==='cloud')return 'Con Solo cloud i modelli locali restano spenti: il livello non conta.';
- const u=stato.uso,ora=config.uso_pc!==u.attivo&&USI[u.attivo]?`Adesso: ${USI[u.attivo][0]}. `:'';
- return `${ora}${USI[config.uso_pc][1]} Contesto ${u.contesto} token, risposta ${u.max_token}, ${u.spegni_dopo_min?`si spegne dopo ${u.spegni_dopo_min} min`:'resta acceso'}.`;
+ const u=state.uso,nowValue=config.uso_pc!==u.attivo&&USAGE_LEVELS[u.attivo]?`Adesso: ${USAGE_LEVELS[u.attivo][0]}. `:'';
+ return `${nowValue}${USAGE_LEVELS[config.uso_pc][1]} Contesto ${u.contesto} token, risposta ${u.max_token}, ${u.spegni_dopo_min?`si spegne dopo ${u.spegni_dopo_min} min`:'resta acceso'}.`;
 }
-function avviso(nome,colore,testo){$('esito').style.setProperty('--c',`var(${colore})`);const d=$('esito').firstElementChild;scrivi(d.children[0],nome);scrivi(d.children[1],testo)}
-function disegna(){
- const [nome,colore,testo]=NOMI[stato.decisione.scelta];
- avviso(nome,colore,[...stato.decisione.motivi,testo].filter(Boolean).join('. ')+'.');
- scrivi($('compiti'),stato.coda.length?`In coda: ${stato.coda.length}`:'Ultimi compiti');
- $('chat').hidden=!stato.azioni.chat;$('crea').hidden=!stato.azioni.immagine;$('storia').hidden=!(stato.azioni.chat&&stato.azioni.immagine);
- $('ferma').hidden=!stato.modello.in_uso;
- scrivi($('modo'),MODI[config.preferenza]);
- scrivi($('uso-testo'),testoUso());
+function warning(label,color,text){$('esito').style.setProperty('--c',`var(${color})`);const d=$('esito').firstElementChild;setText(d.children[0],label);setText(d.children[1],text)}
+function render(){
+ const [label,color,text]=LABELS[state.decisione.scelta];
+ warning(label,color,[...state.decisione.motivi,text].filter(Boolean).join('. ')+'.');
+ setText($('compiti'),state.coda.length?`In coda: ${state.coda.length}`:'Ultimi compiti');
+ $('chat').hidden=!state.azioni.chat;$('crea').hidden=!state.azioni.immagine;$('storia').hidden=!(state.azioni.chat&&state.azioni.immagine);
+ $('ferma').hidden=!state.modello.in_uso;
+ setText($('modo'),MODES[config.preferenza]);
+ setText($('uso-testo'),usageText());
  for(const b of $('uso').children){b.setAttribute('aria-pressed',b.value===config.uso_pc);b.disabled=config.preferenza==='cloud'}
- const nuova=stato.versione_nuova||(piuNuova(stato.versione_pubblicata,stato.versione)&&stato.versione_pubblicata);
- scrivi($('versione'),`Versione ${stato.versione}`+(nuova?`, ${stato.versione_nuova?'pronta':'disponibile'} la ${nuova}`:''));
- $('versione').classList.toggle('nuova',!!nuova);$('versione').hidden=false;
+ const newItem=state.versione_nuova||(isNewer(state.versione_pubblicata,state.versione)&&state.versione_pubblicata);
+ setText($('versione'),`Versione ${state.versione}`+(newItem?`, ${state.versione_nuova?'pronta':'disponibile'} la ${newItem}`:''));
+ $('versione').classList.toggle('nuova',!!newItem);$('versione').hidden=false;
  for(const b of $('preferenza').children)b.setAttribute('aria-pressed',b.value===config.preferenza);
- for(const c of CASELLE){
-  const l=c.leggi(),oltre=l.oltre||(l.v!=null&&l.limite>0&&(l.sotto?l.v<l.limite:l.v>=l.limite));
-  c.nodo.classList.toggle('oltre',!!oltre);
-  const [,b,liv,nota]=c.nodo.children;
+ for(const c of TILES){
+  const l=c.leggi(),over=l.oltre||(l.v!=null&&l.limite>0&&(l.sotto?l.v<l.limite:l.v>=l.limite));
+  c.nodo.classList.toggle('oltre',!!over);
+  const [,b,liv,note]=c.nodo.children;
   b.classList.toggle('parole',!!l.p);
-  scrivi(b,l.p||(l.v==null?'n.d.':num(l.v)+l.u));
+  setText(b,l.p||(l.v==null?'n.d.':num(l.v)+l.u));
   liv.hidden=l.v==null;
   if(l.v!=null){const x=v=>Math.min(100,v/l.max*100)+'%';liv.children[0].style.width=x(l.v);liv.children[1].hidden=!l.limite;liv.children[1].style.left=x(l.limite)}
-  scrivi(nota,(oltre&&l.v!=null?'Oltre il limite: ':'')+l.nota);
+  setText(note,(over&&l.v!=null?'Oltre il limite: ':'')+l.nota);
  }
 }
-async function aggiorna(){
- try{stato=await api('/api/stato');await leggiToken();disegna();aggiornaPopup?.()}
- catch(x){avviso('Plancia scollegata','--rosso',x instanceof TypeError?'Il Guardiano è spento. Riapri la plancia.':x.message)}
- setTimeout(aggiorna,3000);
+async function refresh(){
+ try{state=await api('/api/stato');await readTokens();render();refreshPopup?.()}
+ catch(x){warning('Plancia scollegata','--rosso',x instanceof TypeError?'Il Guardiano è spento. Riapri la plancia.':x.message)}
+ setTimeout(refresh,3000);
 }
-async function scegli(n,v){try{await salva(n,v);stato=await api('/api/stato');disegna()}catch(x){avviso('Non salvato','--rosso',x.message)}}
-for(const [v,t] of [['automatico','Automatico'],['locale','Preferisci locale'],['cloud','Solo cloud']])$('preferenza').append(el('button',{type:'button',value:v,textContent:t,onclick:()=>scegli('preferenza',v)}));
-for(const [v,[t]] of Object.entries(USI))$('uso').append(el('button',{type:'button',value:v,textContent:t,onclick:()=>scegli('uso_pc',v)}));
-$('ferma').onclick=()=>scegli('preferenza','cloud');
+async function choose(n,v){try{await save(n,v);state=await api('/api/stato');render()}catch(x){warning('Non salvato','--rosso',x.message)}}
+for(const [v,t] of [['automatico','Automatico'],['locale','Preferisci locale'],['cloud','Solo cloud']])$('preferenza').append(el('button',{type:'button',value:v,textContent:t,onclick:()=>choose('preferenza',v)}));
+for(const [v,[t]] of Object.entries(USAGE_LEVELS))$('uso').append(el('button',{type:'button',value:v,textContent:t,onclick:()=>choose('uso_pc',v)}));
+$('ferma').onclick=()=>choose('preferenza','cloud');
 $('ferma').title='Ferma il compito e passa a Solo cloud';
-$('token').onclick=()=>token&&apriToken();
-$('chat').onclick=()=>stato&&apriChat();
-$('crea').onclick=()=>stato&&apriCrea();
-$('versione').onclick=()=>stato&&apriVersione();
-$('compiti').onclick=()=>stato&&apriCompiti();
-$('chiudi').onclick=()=>$('popup').close();$('popup').addEventListener('close',()=>racconto.chiudi());$('storia').onclick=()=>racconto.apri();
+$('token').onclick=()=>token&&openTokens();
+$('chat').onclick=()=>state&&openChat();
+$('crea').onclick=()=>state&&openCreate();
+$('versione').onclick=()=>state&&openVersion();
+$('compiti').onclick=()=>state&&openTasks();
+$('chiudi').onclick=()=>$('popup').close();$('popup').addEventListener('close',()=>storyteller.chiudi());$('storia').onclick=()=>storyteller.apri();
 $('popup').onclick=e=>{if(e.target===$('popup')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}};
 (async()=>{try{
- const r=await api('/api/config');config=r.config;consigli=r.consigli;tetti=r.tetti;
- for(const c of CASELLE){c.nodo=el('button',{type:'button',className:'casella',onclick:()=>stato&&apriCasella(c)},el('span',{className:'nome',textContent:c.nome}),el('b',{textContent:'…'}),el('span',{className:'livello',hidden:true},el('i'),el('u')),el('span',{className:'nota'}));c.nodo.setAttribute('aria-haspopup','dialog');$('griglia').append(c.nodo)}
- await aggiorna();
-}catch(x){avviso('Accesso negato','--rosso',x.message)}})();
+ const r=await api('/api/config');config=r.config;adviceMap=r.consigli;caps=r.tetti;
+ for(const c of TILES){c.nodo=el('button',{type:'button',className:'casella',onclick:()=>state&&openTile(c)},el('span',{className:'nome',textContent:c.nome}),el('b',{textContent:'…'}),el('span',{className:'livello',hidden:true},el('i'),el('u')),el('span',{className:'nota'}));c.nodo.setAttribute('aria-haspopup','dialog');$('griglia').append(c.nodo)}
+ await refresh();
+}catch(x){warning('Accesso negato','--rosso',x.message)}})();
 </script>
 </body>
 </html>

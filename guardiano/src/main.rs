@@ -1,35 +1,35 @@
-mod aggiornamenti;
-mod coda;
-mod collegamento;
+mod updates;
+mod queue;
+mod shortcut;
 mod config;
-mod consigli;
-mod conteggio;
-mod decisione;
-mod diretto;
-mod elenco;
+mod recommendations;
+mod counting;
+mod decision;
+mod direct;
+mod catalog;
 mod firewall;
 mod hardware;
-mod icona;
-mod immagini;
-mod isolato;
-mod istruzioni;
-mod limiti;
+mod tray_icon;
+mod images;
+mod sandbox;
+mod instructions;
+mod limits;
 mod mcp;
-mod modello;
-mod motore;
-mod percorsi;
-mod plancia;
-mod registro;
-mod ripetizioni;
-mod ruoli;
-mod storia;
-mod taratura;
-mod uso;
-mod versione;
+mod model;
+mod engine;
+mod paths;
+mod dashboard;
+mod log_store;
+mod repetitions;
+mod roles;
+mod story;
+mod tuning;
+mod usage_level;
+mod version;
 
 use std::io::Read;
 
-const AIUTO: &str = "Uso: guardiano [apri | icona | plancia | collegamento | firewall | mcp | barra | ruoli | taratura]
+const HELP: &str = "Uso: guardiano [apri | icona | plancia | collegamento | firewall | mcp | barra | ruoli | taratura]
   icona    mostra l'icona vicino all'orologio e apre la plancia (predefinito)
   plancia  apre la pagina di controllo
   apri     come plancia, ma lascia libera questa finestra
@@ -45,22 +45,22 @@ const AIUTO: &str = "Uso: guardiano [apri | icona | plancia | collegamento | fir
            prova il modello e ricava i limiti da consigliare";
 
 /// Claude Code invia i dati della sessione e mostra la riga stampata qui.
-fn barra() {
+fn status_bar() {
     let mut t = String::new();
     let _ = std::io::stdin().read_to_string(&mut t);
-    let mut l = limiti::leggi();
+    let mut l = limits::read_current();
     if let Ok(v) = serde_json::from_str(&t)
-        && l.da_barra(&v, limiti::adesso())
+        && l.absorb_status_bar(&v, limits::unix_now())
     {
-        let _ = limiti::cambia(|nuovi| {
-            nuovi.da_barra(&v, limiti::adesso());
+        let _ = limits::change(|new_ones| {
+            new_ones.absorb_status_bar(&v, limits::unix_now());
         });
     }
-    let p = |f: &Option<limiti::Finestra>| f.as_ref().map_or("n.d.".into(), |f| format!("{:.0}%", f.percento));
-    println!("Piano: 5 ore {} · settimana {}", p(&l.cinque_ore), p(&l.settimana));
+    let p = |f: &Option<limits::Window>| f.as_ref().map_or("n.d.".into(), |f| format!("{:.0}%", f.percent));
+    println!("Piano: 5 ore {} · settimana {}", p(&l.five_hours), p(&l.week));
 }
 
-fn riferisci(r: Result<(), String>) {
+fn report_result(r: Result<(), String>) {
     if let Err(e) = r {
         eprintln!("{e}");
         std::process::exit(1);
@@ -69,35 +69,35 @@ fn riferisci(r: Result<(), String>) {
 
 fn main() {
     match std::env::args().nth(1).as_deref() {
-        Some("mcp") => mcp::avvia(),
-        Some("barra") => barra(),
-        Some("ruoli") => ruoli::applica(),
+        Some("mcp") => mcp::run(),
+        Some("barra") => status_bar(),
+        Some("ruoli") => roles::apply(),
         Some("taratura") => {
-            let r = taratura::avvia(std::env::args().nth(2).as_deref().unwrap_or(""));
-            riferisci(r.map(|r| {
-                println!("Tetto di RAM {} GB, contesto fino a {} token, {:.0} token/s.", r.ram_gb, r.contesto_massimo, r.token_s);
+            let r = tuning::run(std::env::args().nth(2).as_deref().unwrap_or(""));
+            report_result(r.map(|r| {
+                println!("Tetto di RAM {} GB, contesto fino a {} token, {:.0} token/s.", r.ram_gb, r.max_context, r.tokens_per_s);
             }));
         }
         Some("firewall") if std::env::args().nth(2).as_deref() == Some("mostra") => {
-            riferisci(firewall::mostra().map(|c| println!("{c}")));
+            report_result(firewall::show().map(|c| println!("{c}")));
         }
         Some("firewall") => {
-            let v = firewall::esegui(std::env::args().nth(2).as_deref().unwrap_or("verifica"));
-            let testo = |n: &str| v[n].as_str().unwrap_or("").to_string();
-            println!("Regola del firewall: {}. {}", testo("stato"), testo("testo"));
-            riferisci(if v["errore"].is_null() { Ok(()) } else { Err(testo("errore")) });
+            let v = firewall::execute(std::env::args().nth(2).as_deref().unwrap_or("verifica"));
+            let text = |n: &str| v[n].as_str().unwrap_or("").to_string();
+            println!("Regola del firewall: {}. {}", text("stato"), text("testo"));
+            report_result(if v["errore"].is_null() { Ok(()) } else { Err(text("errore")) });
         }
-        Some("apri") => riferisci(plancia::apri_a_parte().map(drop)),
-        Some("collegamento") => riferisci(collegamento::crea(false)),
-        Some("plancia") => riferisci(plancia::avvia()),
-        Some("icona") => riferisci(icona::avvia(std::env::args().any(|a| a == "--con-claude"))),
+        Some("apri") => report_result(dashboard::open_detached().map(drop)),
+        Some("collegamento") => report_result(shortcut::create_new_item(false)),
+        Some("plancia") => report_result(dashboard::run()),
+        Some("icona") => report_result(tray_icon::run(std::env::args().any(|a| a == "--con-claude"))),
         // Doppio clic: i due programmi restano aperti senza finestra nera.
         None => {
             if cfg!(windows) {
-                riferisci(plancia::a_parte(&["icona"]));
+                report_result(dashboard::detached(&["icona"]));
             }
-            riferisci(plancia::apri_a_parte().map(drop));
+            report_result(dashboard::open_detached().map(drop));
         }
-        _ => println!("{AIUTO}"),
+        _ => println!("{HELP}"),
     }
 }
