@@ -1,6 +1,10 @@
 # Sviluppare team-ai
 
-Plugin di Claude Code: skill e agenti in `plugins/team-ai/`, il Guardiano (Rust) in `guardiano/`, prove in `prove/`. Testi, nomi e commenti in italiano semplice. Come usarlo e cosa fa: `plugins/team-ai/README.md`.
+Plugin di Claude Code: skill e agenti in `plugins/team-ai/`, il Guardiano (Rust) in `guardiano/`, prove in `prove/`. Testi e commenti in italiano semplice; nomi di moduli, tipi, funzioni e variabili in inglese. Come usarlo e cosa fa: `plugins/team-ai/README.md`.
+
+## Compilare
+
+`.\compila.ps1` compila solo il programma, senza prove.
 
 ## Prove
 
@@ -39,7 +43,7 @@ Il plugin installato serve a delegare il lavoro; quello che stai scrivendo si pr
 - Tutto ascolta solo su `127.0.0.1`. Il Guardiano non si collega a internet, non scarica nulla e non legge credenziali.
 - Nessun nome di modello nel codice: nomi, tipi e limiti vengono dall'elenco dell'utente.
 - "Uncensored" è solo un'etichetta: un compito rifiutato da Claude non passa al modello locale.
-- La configurazione delle versioni precedenti deve restare leggibile.
+- La configurazione delle versioni precedenti deve restare leggibile. Le chiavi dei JSON, i comandi, gli strumenti e gli indirizzi `/api` restano in italiano: nel codice Rust il nome inglese porta `#[serde(rename = "...")]`.
 
 ## Pubblicare
 

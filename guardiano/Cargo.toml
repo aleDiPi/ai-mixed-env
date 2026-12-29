@@ -1,6 +1,6 @@
 [package]
 name = "guardiano"
-version = "0.6.4"
+version = "0.6.5"
 edition = "2024"
 description = "Collega Claude a un modello locale, controlla loop, hardware e limiti del piano"
 license = "MIT"

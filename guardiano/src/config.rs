@@ -1,6 +1,6 @@
 //! Parametri scelti dall'utente. Si cambiano dalla plancia o a mano nel file.
-use crate::elenco::{self, Modello};
-use crate::uso::Uso;
+use crate::catalog::{self, Model};
+use crate::usage_level::Usage;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -8,32 +8,37 @@ use std::{env, fs, io};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Preferenza {
-    Automatico,
-    Locale,
+pub enum Preference {
+    #[serde(rename = "automatico")]
+    Automatic,
+    #[serde(rename = "locale")]
+    Local,
     Cloud,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum SeEntrambi {
+pub enum IfBoth {
     Cloud,
-    Aspetta,
+    #[serde(rename = "aspetta")]
+    Wait,
 }
 
 /// Che cosa usare mentre l'utente gioca o usa programmi grafici.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum QuandoGrafica {
-    Leggero,
+pub enum WhenGraphics {
+    #[serde(rename = "leggero")]
+    Light,
     Cloud,
 }
 
 /// Modello di Claude per un ruolo del team. Con Automatico sceglie il Regista.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum ModelloClaude {
-    Automatico,
+pub enum ClaudeModel {
+    #[serde(rename = "automatico")]
+    Automatic,
     Haiku,
     Sonnet,
     Opus,
@@ -43,302 +48,341 @@ pub enum ModelloClaude {
 /// Chi unisce a `main` le pull request pronte.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum UnionePr {
-    Automatica,
-    Chiedi,
+pub enum PrMerge {
+    #[serde(rename = "automatica")]
+    Automatically,
+    #[serde(rename = "chiedi")]
+    Ask,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     // Modello locale
-    pub indirizzo: String,
-    pub modello: String,
-    pub contesto: u32,
+    #[serde(rename = "indirizzo")]
+    pub address: String,
+    #[serde(rename = "modello")]
+    pub model: String,
+    #[serde(rename = "contesto")]
+    pub context: u32,
     pub max_token: u32,
-    pub temperatura: f64,
-    pub secondi_massimi: u64,
-    pub secondi_senza_risposta: u64,
+    #[serde(rename = "temperatura")]
+    pub temperature: f64,
+    #[serde(rename = "secondi_massimi")]
+    pub max_seconds: u64,
+    #[serde(rename = "secondi_senza_risposta")]
+    pub seconds_without_reply: u64,
     // Avvio dei modelli: se i percorsi sono vuoti si usa il server già acceso
     pub llama_server: String,
-    pub programma_immagini: String,
-    pub modelli: Vec<Modello>,
+    #[serde(rename = "programma_immagini")]
+    pub image_program: String,
+    #[serde(rename = "modelli")]
+    pub models: Vec<Model>,
     /// I file dei modelli scelti dall'elenco. Vuoto: nessuno.
-    pub modello_normale: String,
-    pub modello_leggero: String,
-    pub modello_immagini: String,
-    pub spegni_dopo_min: u32,
+    #[serde(rename = "modello_normale")]
+    pub normal_model: String,
+    #[serde(rename = "modello_leggero")]
+    pub light_model: String,
+    #[serde(rename = "modello_immagini")]
+    pub image_model: String,
+    #[serde(rename = "spegni_dopo_min")]
+    pub turn_off_after_min: u32,
     // Giochi e programmi grafici
-    pub quando_grafica: QuandoGrafica,
-    pub attesa_cambio_min: u32,
-    pub schermo_intero: bool,
+    #[serde(rename = "quando_grafica")]
+    pub when_graphics: WhenGraphics,
+    #[serde(rename = "attesa_cambio_min")]
+    pub switch_wait_min: u32,
+    #[serde(rename = "schermo_intero")]
+    pub fullscreen: bool,
     // Modello per ruolo
-    pub ruolo_regista: ModelloClaude,
-    pub ruolo_sviluppatore: ModelloClaude,
-    pub ruolo_revisore: ModelloClaude,
+    #[serde(rename = "ruolo_regista")]
+    pub director_role: ClaudeModel,
+    #[serde(rename = "ruolo_sviluppatore")]
+    pub developer_role: ClaudeModel,
+    #[serde(rename = "ruolo_revisore")]
+    pub reviewer_role: ClaudeModel,
     /// "automatico" o il file di un modello di testo.
-    pub ruolo_locale: String,
+    #[serde(rename = "ruolo_locale")]
+    pub local_role: String,
     // Loop
-    pub loop_ripetizioni: u32,
-    pub loop_novita_minima: u32,
+    #[serde(rename = "loop_ripetizioni")]
+    pub loop_repetitions: u32,
+    #[serde(rename = "loop_novita_minima")]
+    pub loop_min_novelty: u32,
     // Cartelle: se gli elenchi sono vuoti scrive nella sottocartella del progetto e legge tutto il progetto
-    pub sottocartella: String,
-    pub cartelle_scrittura: Vec<String>,
-    pub cartelle_lettura: Vec<String>,
+    #[serde(rename = "sottocartella")]
+    pub subfolder: String,
+    #[serde(rename = "cartelle_scrittura")]
+    pub write_folders: Vec<String>,
+    #[serde(rename = "cartelle_lettura")]
+    pub read_folders: Vec<String>,
     // Scelta tra cloud e locale
-    pub preferenza: Preferenza,
-    pub uso_pc: Uso,
-    pub se_entrambi: SeEntrambi,
-    pub unione_pr: UnionePr,
+    #[serde(rename = "preferenza")]
+    pub preference: Preference,
+    #[serde(rename = "uso_pc")]
+    pub pc_usage: Usage,
+    #[serde(rename = "se_entrambi")]
+    pub if_both: IfBoth,
+    #[serde(rename = "unione_pr")]
+    pub pr_merge: PrMerge,
     // Hardware: 0 disattiva il controllo
     pub gpu_temp_max: u32,
     pub gpu_hotspot_max: u32,
-    pub margine_ripresa: u32,
-    pub gpu_carico_max: u32,
-    pub vram_altri_max_mb: u32,
-    pub cpu_carico_max: u32,
-    pub ram_libera_min_gb: f64,
+    #[serde(rename = "margine_ripresa")]
+    pub resume_margin: u32,
+    #[serde(rename = "gpu_carico_max")]
+    pub gpu_load_max: u32,
+    #[serde(rename = "vram_altri_max_mb")]
+    pub others_vram_max_mb: u32,
+    #[serde(rename = "cpu_carico_max")]
+    pub cpu_load_max: u32,
+    #[serde(rename = "ram_libera_min_gb")]
+    pub min_free_ram_gb: f64,
     // Limiti del piano Claude, in percentuale: 0 disattiva il controllo
-    pub token_5_ore_max: u32,
-    pub token_settimana_max: u32,
-    pub token_esauriti: u32,
+    #[serde(rename = "token_5_ore_max")]
+    pub tokens_5_hours_max: u32,
+    #[serde(rename = "token_settimana_max")]
+    pub tokens_week_max: u32,
+    #[serde(rename = "token_esauriti")]
+    pub tokens_exhausted: u32,
     /// Ogni quanti minuti chiedere il consumo a Claude Code: 0 non lo chiede.
-    pub piano_ogni_min: u32,
+    #[serde(rename = "piano_ogni_min")]
+    pub plan_every_min: u32,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Config {
-            indirizzo: "http://127.0.0.1:8091".into(),
-            modello: String::new(),
-            contesto: 8192,
+            address: "http://127.0.0.1:8091".into(),
+            model: String::new(),
+            context: 8192,
             max_token: 2000,
-            temperatura: 0.2,
-            secondi_massimi: 300,
-            secondi_senza_risposta: 90,
+            temperature: 0.2,
+            max_seconds: 300,
+            seconds_without_reply: 90,
             llama_server: String::new(),
-            modelli: vec![],
-            modello_normale: String::new(),
-            modello_leggero: String::new(),
-            spegni_dopo_min: 10,
-            programma_immagini: String::new(),
-            modello_immagini: String::new(),
-            quando_grafica: QuandoGrafica::Leggero,
-            attesa_cambio_min: 3,
-            schermo_intero: true,
-            ruolo_regista: ModelloClaude::Automatico,
-            ruolo_sviluppatore: ModelloClaude::Automatico,
-            ruolo_revisore: ModelloClaude::Automatico,
-            ruolo_locale: elenco::AUTOMATICO.into(),
-            loop_ripetizioni: 6,
-            loop_novita_minima: 30,
-            sottocartella: "bozze".into(),
-            cartelle_scrittura: vec![],
-            cartelle_lettura: vec![],
-            preferenza: Preferenza::Automatico,
+            models: vec![],
+            normal_model: String::new(),
+            light_model: String::new(),
+            turn_off_after_min: 10,
+            image_program: String::new(),
+            image_model: String::new(),
+            when_graphics: WhenGraphics::Light,
+            switch_wait_min: 3,
+            fullscreen: true,
+            director_role: ClaudeModel::Automatic,
+            developer_role: ClaudeModel::Automatic,
+            reviewer_role: ClaudeModel::Automatic,
+            local_role: catalog::AUTOMATIC.into(),
+            loop_repetitions: 6,
+            loop_min_novelty: 30,
+            subfolder: "bozze".into(),
+            write_folders: vec![],
+            read_folders: vec![],
+            preference: Preference::Automatic,
             // Chi aggiorna conserva i valori che ha scelto.
-            uso_pc: Uso::Personalizzato,
-            se_entrambi: SeEntrambi::Aspetta,
-            unione_pr: UnionePr::Automatica,
+            pc_usage: Usage::Custom,
+            if_both: IfBoth::Wait,
+            pr_merge: PrMerge::Automatically,
             gpu_temp_max: 85,
             gpu_hotspot_max: 100,
-            margine_ripresa: 8,
-            gpu_carico_max: 60,
-            vram_altri_max_mb: 3000,
-            cpu_carico_max: 90,
-            ram_libera_min_gb: 3.0,
-            token_5_ore_max: 80,
-            token_settimana_max: 85,
-            token_esauriti: 98,
-            piano_ogni_min: 10,
+            resume_margin: 8,
+            gpu_load_max: 60,
+            others_vram_max_mb: 3000,
+            cpu_load_max: 90,
+            min_free_ram_gb: 3.0,
+            tokens_5_hours_max: 80,
+            tokens_week_max: 85,
+            tokens_exhausted: 98,
+            plan_every_min: 10,
         }
     }
 }
 
 impl Config {
-    pub fn verifica(&self) -> Result<(), String> {
-        indirizzo_locale(&self.indirizzo)?;
-        let tra = |nome: &str, v: f64, min: f64, max: f64| {
+    pub fn verify(&self) -> Result<(), String> {
+        local_address(&self.address)?;
+        let between = |name: &str, v: f64, min: f64, max: f64| {
             if v >= min && v <= max {
                 Ok(())
             } else {
-                Err(format!("{nome} deve stare tra {min} e {max}."))
+                Err(format!("{name} deve stare tra {min} e {max}."))
             }
         };
-        tra("contesto", self.contesto.into(), 512.0, 1_000_000.0)?;
-        tra("max_token", self.max_token.into(), 1.0, self.contesto.into())?;
-        tra("temperatura", self.temperatura, 0.0, 1.5)?;
-        tra("secondi_massimi", self.secondi_massimi as f64, 5.0, 3600.0)?;
-        tra("secondi_senza_risposta", self.secondi_senza_risposta as f64, 1.0, 600.0)?;
-        tra("loop_ripetizioni", self.loop_ripetizioni.into(), 3.0, 50.0)?;
-        tra("loop_novita_minima", self.loop_novita_minima.into(), 0.0, 80.0)?;
-        tra("gpu_temp_max", self.gpu_temp_max.into(), 0.0, 100.0)?;
-        tra("gpu_hotspot_max", self.gpu_hotspot_max.into(), 0.0, 110.0)?;
-        tra("margine_ripresa", self.margine_ripresa.into(), 0.0, 40.0)?;
-        self.verifica_modelli()?;
-        tra("spegni_dopo_min", self.spegni_dopo_min.into(), 0.0, 1440.0)?;
-        tra("attesa_cambio_min", self.attesa_cambio_min.into(), 0.0, 120.0)?;
-        tra("vram_altri_max_mb", self.vram_altri_max_mb.into(), 0.0, 1_000_000.0)?;
-        tra("ram_libera_min_gb", self.ram_libera_min_gb, 0.0, 4096.0)?;
+        between("contesto", self.context.into(), 512.0, 1_000_000.0)?;
+        between("max_token", self.max_token.into(), 1.0, self.context.into())?;
+        between("temperatura", self.temperature, 0.0, 1.5)?;
+        between("secondi_massimi", self.max_seconds as f64, 5.0, 3600.0)?;
+        between("secondi_senza_risposta", self.seconds_without_reply as f64, 1.0, 600.0)?;
+        between("loop_ripetizioni", self.loop_repetitions.into(), 3.0, 50.0)?;
+        between("loop_novita_minima", self.loop_min_novelty.into(), 0.0, 80.0)?;
+        between("gpu_temp_max", self.gpu_temp_max.into(), 0.0, 100.0)?;
+        between("gpu_hotspot_max", self.gpu_hotspot_max.into(), 0.0, 110.0)?;
+        between("margine_ripresa", self.resume_margin.into(), 0.0, 40.0)?;
+        self.verify_models()?;
+        between("spegni_dopo_min", self.turn_off_after_min.into(), 0.0, 1440.0)?;
+        between("attesa_cambio_min", self.switch_wait_min.into(), 0.0, 120.0)?;
+        between("vram_altri_max_mb", self.others_vram_max_mb.into(), 0.0, 1_000_000.0)?;
+        between("ram_libera_min_gb", self.min_free_ram_gb, 0.0, 4096.0)?;
         for (n, v) in [
-            ("gpu_carico_max", self.gpu_carico_max),
-            ("cpu_carico_max", self.cpu_carico_max),
-            ("token_5_ore_max", self.token_5_ore_max),
-            ("token_settimana_max", self.token_settimana_max),
-            ("token_esauriti", self.token_esauriti),
+            ("gpu_carico_max", self.gpu_load_max),
+            ("cpu_carico_max", self.cpu_load_max),
+            ("token_5_ore_max", self.tokens_5_hours_max),
+            ("token_settimana_max", self.tokens_week_max),
+            ("token_esauriti", self.tokens_exhausted),
         ] {
-            tra(n, v.into(), 0.0, 100.0)?;
+            between(n, v.into(), 0.0, 100.0)?;
         }
-        if self.sottocartella.trim().is_empty() || self.sottocartella.contains(['/', '\\']) {
+        if self.subfolder.trim().is_empty() || self.subfolder.contains(['/', '\\']) {
             return Err("La sottocartella è un solo nome, per esempio bozze.".into());
         }
-        crate::percorsi::nome_consentito(&self.sottocartella)
+        crate::paths::allowed_name(&self.subfolder)
     }
 
-    pub fn per_scrivere(&self) -> Vec<String> {
-        scelte_o_bozze(&self.cartelle_scrittura, &self.sottocartella)
+    pub fn for_writing(&self) -> Vec<String> {
+        choices_or_drafts(&self.write_folders, &self.subfolder)
     }
 
-    pub fn per_leggere(&self) -> Vec<String> {
-        let mut cartelle = scelte_o_bozze(&self.cartelle_lettura, &self.sottocartella);
-        if self.cartelle_lettura.is_empty() {
-            cartelle.extend(progetto_leggibile().map(|p| crate::percorsi::mostra(&p)));
+    pub fn for_reading(&self) -> Vec<String> {
+        let mut folders = choices_or_drafts(&self.read_folders, &self.subfolder);
+        if self.read_folders.is_empty() {
+            folders.extend(readable_project().map(|p| crate::paths::show(&p)));
         }
-        cartelle
+        folders
     }
 }
 
 /// Il progetto aperto, se è davvero un progetto: non la cartella del Guardiano
 /// e non una cartella che contiene quella dell'utente.
-fn progetto_leggibile() -> Option<PathBuf> {
-    let p = progetto().canonicalize().ok()?;
-    let utente = env::home_dir().and_then(|u| u.canonicalize().ok());
-    let del_guardiano = cartella().canonicalize().is_ok_and(|g| p.starts_with(g));
-    (!del_guardiano && !utente.is_some_and(|u| u.starts_with(&p))).then_some(p)
+fn readable_project() -> Option<PathBuf> {
+    let p = project().canonicalize().ok()?;
+    let user = env::home_dir().and_then(|u| u.canonicalize().ok());
+    let of_guardiano = folder().canonicalize().is_ok_and(|g| p.starts_with(g));
+    (!of_guardiano && !user.is_some_and(|u| u.starts_with(&p))).then_some(p)
 }
 
-fn scelte_o_bozze(scelte: &[String], sottocartella: &str) -> Vec<String> {
-    if scelte.is_empty() {
-        vec![crate::percorsi::mostra(&progetto().join(sottocartella))]
+fn choices_or_drafts(choices: &[String], subfolder: &str) -> Vec<String> {
+    if choices.is_empty() {
+        vec![crate::paths::show(&project().join(subfolder))]
     } else {
-        scelte.to_vec()
+        choices.to_vec()
     }
 }
 
 /// Il progetto aperto in Claude Code. Se non c'è, o se è la cartella utente,
 /// quella di Windows o un disco intero, si usa la cartella del Guardiano.
-pub fn progetto() -> PathBuf {
-    let reale = |p: PathBuf| p.canonicalize().ok();
-    let utente = env::home_dir().and_then(reale);
-    let windows = env::var_os("SystemRoot").map(PathBuf::from).and_then(reale);
+pub fn project() -> PathBuf {
+    let real = |p: PathBuf| p.canonicalize().ok();
+    let user = env::home_dir().and_then(real);
+    let windows = env::var_os("SystemRoot").map(PathBuf::from).and_then(real);
     env::var_os("CLAUDE_PROJECT_DIR")
         .map(PathBuf::from)
         .or_else(|| env::current_dir().ok())
-        .and_then(reale)
-        .filter(|p| p.parent().is_some() && Some(p) != utente.as_ref())
+        .and_then(real)
+        .filter(|p| p.parent().is_some() && Some(p) != user.as_ref())
         .filter(|p| !windows.is_some_and(|w| p.starts_with(w)))
-        .unwrap_or_else(cartella)
+        .unwrap_or_else(folder)
 }
 
 /// Crea la cartella delle bozze, esclusa da git. Rifiuta un collegamento:
 /// un progetto scaricato potrebbe contenerne uno che porta altrove.
-pub fn prepara_bozze(c: &Config) -> Result<(), String> {
-    if !c.cartelle_scrittura.is_empty() && !c.cartelle_lettura.is_empty() {
+pub fn prepare_drafts(c: &Config) -> Result<(), String> {
+    if !c.write_folders.is_empty() && !c.read_folders.is_empty() {
         return Ok(());
     }
-    let d = progetto().join(&c.sottocartella);
+    let d = project().join(&c.subfolder);
     if d.symlink_metadata().is_err() {
         fs::create_dir_all(&d).map_err(|e| format!("Non riesco a creare {}: {e}", d.display()))?;
         let _ = fs::write(d.join(".gitignore"), "*\n");
     }
-    let vera = d.canonicalize().map_err(|e| e.to_string())?;
-    let padre = progetto().canonicalize().map_err(|e| e.to_string())?;
-    if vera.parent() != Some(&padre) {
+    let real_path = d.canonicalize().map_err(|e| e.to_string())?;
+    let parent_dir = project().canonicalize().map_err(|e| e.to_string())?;
+    if real_path.parent() != Some(&parent_dir) {
         return Err(format!("{} è un collegamento a un'altra cartella: non la uso.", d.display()));
     }
     Ok(())
 }
 
 /// Accetta solo indirizzi di questo PC e restituisce host e porta.
-pub fn indirizzo_locale(url: &str) -> Result<(String, u16), String> {
-    let errore = || format!("L'indirizzo deve essere su questo PC, per esempio http://127.0.0.1:8091, non {url}");
-    let resto = url.strip_prefix("http://").ok_or_else(errore)?;
-    let resto = resto.strip_suffix('/').unwrap_or(resto);
-    let (host, porta) = resto.rsplit_once(':').ok_or_else(errore)?;
-    let porta = porta.parse().map_err(|_| errore())?;
+pub fn local_address(url: &str) -> Result<(String, u16), String> {
+    let error = || format!("L'indirizzo deve essere su questo PC, per esempio http://127.0.0.1:8091, non {url}");
+    let rest = url.strip_prefix("http://").ok_or_else(error)?;
+    let rest = rest.strip_suffix('/').unwrap_or(rest);
+    let (host, port_number) = rest.rsplit_once(':').ok_or_else(error)?;
+    let port_number = port_number.parse().map_err(|_| error())?;
     match host {
-        "127.0.0.1" | "localhost" => Ok(("127.0.0.1".into(), porta)),
-        "[::1]" => Ok(("::1".into(), porta)),
-        _ => Err(errore()),
+        "127.0.0.1" | "localhost" => Ok(("127.0.0.1".into(), port_number)),
+        "[::1]" => Ok(("::1".into(), port_number)),
+        _ => Err(error()),
     }
 }
 
 /// Cartella con configurazione, limiti e registro.
-pub fn cartella() -> PathBuf {
+pub fn folder() -> PathBuf {
     if let Some(d) = env::var_os("GUARDIANO_CARTELLA") {
         return d.into();
     }
     env::home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".guardiano")
 }
 
-pub fn file_config() -> PathBuf {
-    cartella().join("config.json")
+pub fn config_file() -> PathBuf {
+    folder().join("config.json")
 }
 
 /// Senza file valgono i valori predefiniti.
-pub fn leggi() -> Result<Config, String> {
-    let testo = match fs::read_to_string(file_config()) {
+pub fn read_current() -> Result<Config, String> {
+    let text = match fs::read_to_string(config_file()) {
         Ok(t) => t,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Config::default()),
         Err(e) => return Err(format!("Non riesco a leggere la configurazione: {e}")),
     };
-    let errore = |e| format!("Configurazione non valida: {e}");
-    let mut v: Value = serde_json::from_str(testo.trim_start_matches('\u{feff}')).map_err(errore)?;
+    let error = |e| format!("Configurazione non valida: {e}");
+    let mut v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(error)?;
     // Il file cambia solo alla prima modifica dalla plancia: fino ad allora lo leggono anche
     // le sessioni di Claude ancora aperte con la versione precedente.
-    if elenco::da_convertire(&v) {
-        elenco::converti(&mut v);
+    if catalog::needs_conversion(&v) {
+        catalog::convert(&mut v);
     }
-    let c: Config = serde_json::from_value(v).map_err(errore)?;
-    c.verifica()?;
+    let c: Config = serde_json::from_value(v).map_err(error)?;
+    c.verify()?;
     Ok(c)
 }
 
-pub fn scrivi(c: &Config) -> Result<(), String> {
-    c.verifica()?;
-    for d in c.cartelle_scrittura.iter().chain(&c.cartelle_lettura) {
-        crate::percorsi::radice_valida(d)?;
+pub fn write_current(c: &Config) -> Result<(), String> {
+    c.verify()?;
+    for d in c.write_folders.iter().chain(&c.read_folders) {
+        crate::paths::valid_root(d)?;
     }
-    crate::motore::verifica_percorsi(c, &leggi().unwrap_or_default())?;
-    let vecchia = fs::read_to_string(file_config()).unwrap_or_default();
-    if serde_json::from_str(vecchia.trim_start_matches('\u{feff}')).is_ok_and(|v| elenco::da_convertire(&v)) {
-        let copia = cartella().join("config-prima-dell-elenco.json");
-        scrivi_intero(&copia, &vecchia).map_err(|e| format!("Non riesco a conservare la configurazione precedente: {e}"))?;
+    crate::engine::verify_paths(c, &read_current().unwrap_or_default())?;
+    let old_text = fs::read_to_string(config_file()).unwrap_or_default();
+    if serde_json::from_str(old_text.trim_start_matches('\u{feff}')).is_ok_and(|v| catalog::needs_conversion(&v)) {
+        let backup = folder().join("config-prima-dell-elenco.json");
+        write_whole(&backup, &old_text).map_err(|e| format!("Non riesco a conservare la configurazione precedente: {e}"))?;
     }
-    let testo = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
-    scrivi_intero(&file_config(), &testo).map_err(|e| format!("Non riesco a salvare la configurazione: {e}"))
+    let text = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
+    write_whole(&config_file(), &text).map_err(|e| format!("Non riesco a salvare la configurazione: {e}"))
 }
 
 /// Scrive in un file provvisorio e poi lo rinomina, così nessuno legge un file a metà.
-pub fn scrivi_intero(file: &Path, testo: &str) -> io::Result<()> {
+pub fn write_whole(file: &Path, text: &str) -> io::Result<()> {
     if let Some(d) = file.parent() {
         fs::create_dir_all(d)?;
     }
-    let prov = file.with_extension(format!("{}.tmp", std::process::id()));
-    fs::write(&prov, testo)?;
-    fs::rename(&prov, file).inspect_err(|_| {
-        let _ = fs::remove_file(&prov);
+    let temp_file = file.with_extension(format!("{}.tmp", std::process::id()));
+    fs::write(&temp_file, text)?;
+    fs::rename(&temp_file, file).inspect_err(|_| {
+        let _ = fs::remove_file(&temp_file);
     })
 }
 
 #[cfg(test)]
-mod prove {
+mod tests {
     use super::*;
 
     #[test]
-    fn solo_indirizzi_di_questo_pc() {
-        assert!(indirizzo_locale("http://127.0.0.1:8080").is_ok());
-        assert!(indirizzo_locale("http://localhost:1/").is_ok());
+    fn only_addresses_of_this_pc() {
+        assert!(local_address("http://127.0.0.1:8080").is_ok());
+        assert!(local_address("http://localhost:1/").is_ok());
         for u in [
             "http://example.com:80",
             "http://0.0.0.0:80",
@@ -347,15 +391,15 @@ mod prove {
             "https://127.0.0.1:80",
             "http://192.168.1.2:80",
         ] {
-            assert!(indirizzo_locale(u).is_err(), "{u}");
+            assert!(local_address(u).is_err(), "{u}");
         }
     }
 
     #[test]
-    fn valori_assurdi_rifiutati() {
-        assert!(Config::default().verifica().is_ok());
-        assert!(Config { max_token: 9000, ..Config::default() }.verifica().is_err());
-        assert!(Config { gpu_hotspot_max: 200, ..Config::default() }.verifica().is_err());
-        assert!(Config { temperatura: f64::NAN, ..Config::default() }.verifica().is_err());
+    fn absurd_values_rejected() {
+        assert!(Config::default().verify().is_ok());
+        assert!(Config { max_token: 9000, ..Config::default() }.verify().is_err());
+        assert!(Config { gpu_hotspot_max: 200, ..Config::default() }.verify().is_err());
+        assert!(Config { temperature: f64::NAN, ..Config::default() }.verify().is_err());
     }
 }

@@ -4,21 +4,21 @@ use std::time::Duration;
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    let dopo = |n: &str| a.iter().position(|x| x == n).map(|i| a[i + 1].clone()).unwrap_or_default();
-    let testo = std::fs::read_to_string(dopo("--prompt-file")).unwrap();
+    let after = |n: &str| a.iter().position(|x| x == n).map(|i| a[i + 1].clone()).unwrap_or_default();
+    let text = std::fs::read_to_string(after("--prompt-file")).unwrap();
     println!("[I] loading");
-    if testo.contains("rotta") || testo.contains("NORIF") && !dopo("--ref-image").is_empty() {
+    if text.contains("rotta") || text.contains("NORIF") && !after("--ref-image").is_empty() {
         eprintln!("[E] errore: descrizione rotta");
         std::process::exit(1);
     }
-    let passi: u32 = dopo("--steps").parse().unwrap();
-    for i in 1..=passi {
+    let steps: u32 = after("--steps").parse().unwrap();
+    for i in 1..=steps {
         std::thread::sleep(Duration::from_millis(400));
-        print!("\r  |===>   | {i}/{passi} -   3.92s/it - ETA 00:58\x1b[K");
+        print!("\r  |===>   | {i}/{steps} -   3.92s/it - ETA 00:58\x1b[K");
         std::io::stdout().flush().unwrap();
     }
-    let prima = std::fs::read_to_string(dopo("--ref-image")).map(|t| format!(" [prima: {t}]")).unwrap_or_default();
-    let visione = if a.iter().any(|x| x == "--llm_vision") { " con visione" } else { "" };
-    let pezzi = if dopo("--segmented-compute") == "on" { " a pezzi" } else { "" };
-    std::fs::write(dopo("-o"), format!("{testo} {}x{} seme {}{}{prima}{visione}{pezzi}", dopo("-W"), dopo("-H"), dopo("-s"), dopo("--sigmas"))).unwrap();
+    let before = std::fs::read_to_string(after("--ref-image")).map(|t| format!(" [prima: {t}]")).unwrap_or_default();
+    let vision = if a.iter().any(|x| x == "--llm_vision") { " con visione" } else { "" };
+    let chunks = if after("--segmented-compute") == "on" { " a pezzi" } else { "" };
+    std::fs::write(after("-o"), format!("{text} {}x{} seme {}{}{before}{vision}{chunks}", after("-W"), after("-H"), after("-s"), after("--sigmas"))).unwrap();
 }
