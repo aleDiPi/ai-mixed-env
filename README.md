@@ -1,6 +1,6 @@
 # Team AI
 
-Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.6.3.
+Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppatori (Sonnet) in copie separate del progetto, un modello locale servito da llama.cpp e un revisore. Bozza 0.6.4.
 
 ## Che cosa funziona dove
 
@@ -80,6 +80,8 @@ In alto nella plancia compaiono i pulsanti per i modelli che hai:
 - **Chat:** scegli il modello e scrivi. La conversazione resta solo nella pagina e sparisce quando la chiudi.
 - **Crea immagine:** scrivi la descrizione e scegli formato e risoluzione, fino a 1536x1536 o 2048x1152. Oltre la misura normale servono diversi minuti. Se scrivi in italiano, **Traduci in inglese** passa il testo al modello locale, che si carica già mentre scrivi: controlla la traduzione prima di creare, oppure torna all'originale. Le immagini non usano token: in **Token usati** trovi quante ne hai create e il tempo impiegato. L'immagine resta in memoria: premi **Scarica** per salvarla. Con un clic la ingrandisci, anche mentre il modello la sta modificando. Sparisce quando ne crei un'altra e quando chiudi o ricarichi la pagina. Con **Modifica questa immagine** parti da quella che vedi e scrivi solo che cosa cambiare, se il modello lo sa fare. Quelle create prima della versione 0.5.4 restano in `.guardiano/immagini`, nella tua cartella utente.
 - **Crea storia:** scrivi un'idea, anche in italiano, e quante immagini vuoi, da 3 a 20. Il modello di testo la arricchisce, la divide in scene con i tempi di un fumetto e le descrive in inglese. Poi le immagini vengono create una alla volta, ognuna guardando una delle precedenti perché i personaggi restino gli stessi. Serve circa un minuto a immagine con una scheda da 16 GB. Il carosello le mostra appena sono pronte: puoi tornare indietro, ingrandirle, riprodurre la storia e vederla a schermo intero. **Ferma** interrompe, **Riprendi** crea quelle che mancano. **Rifai scena** ridisegna solo la scena che stai guardando, oppure la corregge se scrivi che cosa cambiare; le altre restano uguali. Testo e immagini restano in memoria: se la RAM scarseggia spariscono le più vecchie, e tutto sparisce quando chiudi o ricarichi la pagina. Con **Scarica storia** ottieni un solo file, che si apre con il browser. `sd-cli` lavora con file, quindi durante la creazione ne esistono alcuni provvisori, cancellati subito dopo.
+
+In fondo a **Crea storia** e a **Crea immagine** trovi le istruzioni date al modello che scrive la sceneggiatura e a quello che traduce. Puoi cambiarle, salvarle e ripristinarle. A ogni nuova versione del Guardiano tornano quelle predefinite, quindi copia altrove quelle che vuoi tenere. Due regole della sceneggiatura restano sempre in fondo. Chat e immagini non hanno istruzioni: il tuo testo arriva al modello così com'è.
 
 Valgono gli stessi limiti dei compiti di Claude. Se il modello è occupato aspetti la fine del compito in corso, poi passi davanti alla coda. Con **Solo cloud** i modelli locali restano spenti anche per te. Il diario registra solo ora, durata ed esito.
 
