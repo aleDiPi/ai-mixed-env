@@ -62,7 +62,7 @@ await test('bozze che porta altrove rifiutata',async()=>{const b=path.join(P,'bo
 await test('nome breve di Windows',async()=>{if(process.platform!=='win32')return;cfg();fs.mkdirSync(f('.nascosta'));assert.ok((await c.t('genera_su_file',{compito:'x',file:f('NASCOS~1/a')})).e);});
 await test('hardware: non parte e si ferma a metà',async()=>{cfg({ram_libera_min_gb:4000});assert.match((await c.t('rispondi',{compito:'x'})).x,/PREFERISCI CLOUD.*RAM/);cfg({secondi_senza_risposta:60});modo='muto';const k=chiusi,r=c.t('rispondi',{compito:'x'});await new Promise(z=>setTimeout(z,1200));cfg({ram_libera_min_gb:4000});assert.match((await r).x,/FERMATO \(hardware\)/);await new Promise(z=>setTimeout(z,200));assert.ok(chiusi>k);});
 await test('Solo cloud ferma il compito in corso',async()=>{cfg({secondi_senza_risposta:60});const r=c.t('rispondi',{compito:'x'});await new Promise(z=>setTimeout(z,1200));cfg({preferenza:'cloud'});assert.match((await r).x,/FERMATO \(utente\)/);assert.match((await c.t('rispondi',{compito:'x'})).x,/PREFERISCI CLOUD/);});
-const barra=(p)=>new Promise(z=>{const b=spawn(BIN,['barra'],{env:ENV});let o='';b.stdout.on('data',d=>o+=d);b.on('close',()=>z(o));b.stdin.end(JSON.stringify({rate_limits:{five_hour:{used_percentage:p,resets_at:Math.floor(Date.now()/1000)+3600}}}));});
+const barra=(p,finestra='five_hour')=>new Promise(z=>{const b=spawn(BIN,['barra'],{env:ENV});let o='';b.stdout.on('data',d=>o+=d);b.on('close',()=>z(o));b.stdin.end(JSON.stringify({rate_limits:{[finestra]:{used_percentage:p,resets_at:Math.floor(Date.now()/1000)+3600}}}));});
 await test('piano quasi finito: preferisce il locale',async()=>{modo='codice';cfg();assert.match(await barra(91.4),/91%/);assert.match((await c.t('stato')).x,/PREFERISCI LOCALE.*91%/);assert.ok(!(await c.t('rispondi',{compito:'x'})).e);cfg({ram_libera_min_gb:4000});assert.match((await c.t('stato')).x,/ASPETTA/);assert.match(await barra(10),/10%/);cfg();assert.match((await c.t('stato')).x,/EQUILIBRIO/);});
 await test('percentuali del piano da Claude Code, senza chiederle due volte',async()=>{
  const g=path.join(T,'piano');fs.mkdirSync(g);const CL=path.join(path.dirname(BIN),'examples','claude'+(process.platform==='win32'?'.exe':''));
@@ -86,6 +86,9 @@ await test('aggiornamenti: solo se accesi in Claude Code, o quando li chiede l\'
  a=await prova(true,false);assert.ok(a.automatici&&a.chiesto>0);assert.equal(a.errore,null);
  a=await prova(true,false,'');assert.match(a.errore,/non trovato/);});
 corrente='plancia';
+await test('percentuali del piano scritte insieme da più programmi: non se ne perde nessuna',async()=>{const F=path.join(G,'limiti.json');
+ for(let k=0;k<5;k++){fs.rmSync(F,{force:true});await Promise.all([1,2,3,4].flatMap(p=>[barra(p),barra(p,'seven_day')]));const l=JSON.parse(fs.readFileSync(F,'utf8'));assert.ok(l.cinque_ore&&l.settimana,'giro '+k);}
+ fs.rmSync(F);});
 await test('plancia: protetta e funzionante',async()=>{await barra(10);modo='loop';await c.t('rispondi',{compito:'x'});modo='codice';const p=spawn(BIN,['plancia'],{env:ENV});const url=await new Promise(z=>p.stdout.on('data',d=>{const m=/http:\S+/.exec(d);if(m)z(new URL(m[0]));}));const k=url.hash.slice(1),o=url.origin;
  const q=(via,op={})=>fetch(o+via,{...op,headers:{'X-Guardiano':k,...op.headers}});
  assert.ok((await (await fetch(o)).text()).includes('Guardiano'));assert.equal((await fetch(o+'/api/config')).status,403);assert.equal((await q('/api/config',{headers:{'X-Guardiano':'x'}})).status,403);

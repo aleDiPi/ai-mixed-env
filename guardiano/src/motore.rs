@@ -393,8 +393,13 @@ pub fn sorveglia() {
 
 /// Alla chiusura dell'ultima sessione di Claude.
 pub fn chiudi() {
-    if let Ok(Some(_turno)) = modello::aspetta_turno() {
-        ferma(&mut leggi());
+    // Chi controlla il PC può tenere il turno per più di un istante: rinunciando, il modello
+    // resterebbe nella memoria video senza nessuno che lo spenga.
+    for _ in 0..100 {
+        if let Ok(Some(_turno)) = modello::prendi_turno() {
+            return ferma(&mut leggi());
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
 }
 

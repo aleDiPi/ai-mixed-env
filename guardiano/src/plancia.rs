@@ -2,7 +2,7 @@
 //! Ogni avvio crea una chiave nuova, presente solo nel link aperto nel browser:
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
-use crate::limiti::{self, Finestra, Limiti};
+use crate::limiti::{self, Finestra};
 use crate::{aggiornamenti, coda, collegamento, consigli, conteggio, decisione, diretto, elenco, firewall, hardware, icona, immagini, modello, motore, registro, storia, taratura, uso, versione};
 use serde_json::{Value, json};
 use std::io::Read;
@@ -154,11 +154,10 @@ fn api(metodo: &Method, via: &str, corpo: &str) -> Result<Value, String> {
                 }
                 Ok(Some(Finestra { percento, azzeramento: ora + (ore * 3600.0) as u64, letto: ora, fonte: "a mano".into() }))
             };
-            let vecchi = limiti::leggi();
-            limiti::scrivi(&Limiti {
-                cinque_ore: f("cinque_ore", 5.0)?.or(vecchi.cinque_ore),
-                settimana: f("settimana", 168.0)?.or(vecchi.settimana),
-                ..vecchi
+            let (cinque_ore, settimana) = (f("cinque_ore", 5.0)?, f("settimana", 168.0)?);
+            limiti::cambia(|l| {
+                l.cinque_ore = cinque_ore.or(l.cinque_ore.take());
+                l.settimana = settimana.or(l.settimana.take());
             })?;
             Ok(json!({"ok": true}))
         }
