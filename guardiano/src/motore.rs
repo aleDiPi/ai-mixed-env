@@ -249,6 +249,10 @@ fn livello_adatto(voluto: Livello, ultima_grafica: u64, ora: u64, attesa_min: u3
 
 /// A turno preso: un generatore di immagini aperto da un altro programma riempirebbe la scheda video.
 pub fn nessun_generatore() -> Result<(), String> {
+    // Le prove girano insieme e ognuna ha il suo finto sd-cli.
+    if std::env::var_os("GUARDIANO_IGNORA_GENERATORI").is_some() {
+        return Ok(());
+    }
     let mut s = System::new().map_err(|e| e.to_string())?;
     s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
     let aperto = s.processes().values().any(|p| {
@@ -389,8 +393,13 @@ pub fn sorveglia() {
 
 /// Alla chiusura dell'ultima sessione di Claude.
 pub fn chiudi() {
-    if let Ok(Some(_turno)) = modello::aspetta_turno() {
-        ferma(&mut leggi());
+    // Chi controlla il PC può tenere il turno per più di un istante: rinunciando, il modello
+    // resterebbe nella memoria video senza nessuno che lo spenga.
+    for _ in 0..100 {
+        if let Ok(Some(_turno)) = modello::prendi_turno() {
+            return ferma(&mut leggi());
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
 }
 

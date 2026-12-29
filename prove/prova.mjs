@@ -1,4 +1,14 @@
 import http from 'node:http'; import { execFileSync, spawn, spawnSync } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import assert from 'node:assert/strict';
+// Le prove sono divise in gruppi indipendenti, ognuno con la sua cartella, le sue porte e i suoi processi. Senza indicarne uno partono
+// insieme; "pc" resta per ultimo e da solo, perché guarda i processi di tutto il computer. Uno solo: node prova.mjs <programma> storia
+const GRUPPI=['base','plancia','coda','motore','immagini','modelli','storia','pc'],gruppo=process.argv[3];
+if(!gruppo){
+ const inizio=Date.now(),esegui=nome=>new Promise(z=>{const da=Date.now(),p=spawn(process.execPath,[process.argv[1],process.argv[2],nome]);let testo='';for(const s of [p.stdout,p.stderr])s.on('data',d=>testo+=d);
+  p.on('close',codice=>{const [,fatte,saltate]=/(\d+) prove superate(?:, (\d+) da fare)?/.exec(testo)||[];const bene=codice===0&&fatte!==undefined;console.log(`--- ${nome}: ${bene?'superato':'FALLITO'} in ${Math.round((Date.now()-da)/1000)} s\n${testo.trim()}`);z({nome,bene,fatte:+(fatte||0),saltate:+(saltate||0)});});});
+ const esiti=[...await Promise.all(GRUPPI.filter(x=>x!=='pc').map(esegui)),await esegui('pc')],somma=k=>esiti.reduce((a,x)=>a+x[k],0),male=esiti.filter(x=>!x.bene).map(x=>x.nome);
+ console.log(`${male.length?`FALLITI: ${male.join(', ')}. `:''}In tutto ${somma('fatte')} prove superate${somma('saltate')?`, ${somma('saltate')} da fare su GitHub`:''}, ${Math.round((Date.now()-inizio)/1000)} s`);process.exit(male.length?1:0);
+}
+if(!GRUPPI.includes(gruppo)){console.error('Gruppo sconosciuto. Ci sono: '+GRUPPI.join(', '));process.exit(1);}
 const BIN=path.resolve(process.argv[2]); const T=fs.mkdtempSync(path.join(os.tmpdir(),'ml ')); const ok=path.join(T,'bozze con spazi'), fuori=path.join(T,'fuori'); fs.mkdirSync(ok); fs.mkdirSync(fuori); fs.symlinkSync(fuori,path.join(ok,'link'),'junction'); fs.writeFileSync(path.join(fuori,'segreto.txt'),'x'); fs.writeFileSync(path.join(ok,'in.txt'),'CONTENUTO-INPUT'); fs.writeFileSync(path.join(ok,'grande.txt'),'a b '.repeat(10000));
 let modo='codice', ultimo, chiusi=0, inviati=0;
 const srv=http.createServer((q,r)=>{ if(q.url==='/v1/models')return r.end('{"data":[{"id":"finto"}]}'); if(q.url==='/props')return r.end('{"default_generation_settings":{"n_ctx":4096}}');
@@ -15,14 +25,14 @@ const srv=http.createServer((q,r)=>{ if(q.url==='/v1/models')return r.end('{"dat
   const par='In questo paragrafo '+Array.from({length:120},(_,i)=>'parola'+(i*7919%997)).join(' ')+'. ';
   while(!fin&&inviati<20000){inviati++; if(modo==='loop')s('Aspetta, ricontrollo. '); if(modo==='pensa')s('Hmm, vediamo. ','reasoning_content'); if(modo==='lungo')s(par.split(' ')[inviati%122]+' '); if(inviati%50===0)await new Promise(z=>setImmediate(z));} if(!fin)r.end();
  });}); await new Promise(z=>srv.listen(0,'127.0.0.1',z));
-const G=path.join(T,'guardiano'), P=path.join(T,'progetto'); fs.mkdirSync(G); fs.mkdirSync(P); const ENV={...process.env,GUARDIANO_CARTELLA:G,GUARDIANO_SENZA_BROWSER:'1',GUARDIANO_SENZA_ICONA:'1',GUARDIANO_CLAUDE:'',CLAUDE_PROJECT_DIR:P,CLAUDE_CONFIG_DIR:path.join(T,'claude')}; const cfgF=path.join(G,'config.json'); const cfg=(x={})=>fs.writeFileSync(cfgF,JSON.stringify({indirizzo:`http://127.0.0.1:${srv.address().port}`,cartelle_scrittura:[ok],cartelle_lettura:[ok],secondi_senza_risposta:2,cpu_carico_max:0,ram_libera_min_gb:0,...x}));
-function cliente(){const p=spawn(BIN,['mcp'],{env:ENV});let n=0,buf='';const at=new Map();p.stdout.on('data',d=>{buf+=d;const l=buf.split('\n');buf=l.pop();for(const x of l){const j=JSON.parse(x);at.get(j.id)?.(j);}});p.stderr.on('data',d=>console.log('ERR',''+d));
+const G=path.join(T,'guardiano'), P=path.join(T,'progetto'); fs.mkdirSync(G); fs.mkdirSync(P); const ENV={...process.env,GUARDIANO_CARTELLA:G,GUARDIANO_SENZA_BROWSER:'1',GUARDIANO_SENZA_ICONA:'1',GUARDIANO_IGNORA_GENERATORI:'1',GUARDIANO_CLAUDE:'',CLAUDE_PROJECT_DIR:P,CLAUDE_CONFIG_DIR:path.join(T,'claude')}; const cfgF=path.join(G,'config.json'); const cfg=(x={})=>fs.writeFileSync(cfgF,JSON.stringify({indirizzo:`http://127.0.0.1:${srv.address().port}`,cartelle_scrittura:[ok],cartelle_lettura:[ok],secondi_senza_risposta:2,cpu_carico_max:0,ram_libera_min_gb:0,gpu_carico_max:0,vram_altri_max_mb:0,schermo_intero:false,...x}));
+function cliente(env=ENV){const p=spawn(BIN,['mcp'],{env});let n=0,buf='';const at=new Map();p.stdout.on('data',d=>{buf+=d;const l=buf.split('\n');buf=l.pop();for(const x of l){const j=JSON.parse(x);at.get(j.id)?.(j);}});p.stderr.on('data',d=>console.log('ERR',''+d));
  const q=(method,params)=>new Promise(z=>{const id=++n;at.set(id,z);p.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n');});
  return {p,q,t:async(name,a={})=>{const r=(await q('tools/call',{name,arguments:a})).result;return {e:r.isError,x:r.content[0].text};}};}
-let c=cliente(); let n=0; const test=async(nome,f)=>{await f();n++;console.log('ok',nome);};
+let c=cliente(); let n=0,corrente='base'; const test=async(nome,f)=>{if(corrente!==gruppo)return;await f();n++;console.log('ok',nome);};
 // Le prove che dipendono dalla macchina o che la cambiano girano solo su GitHub: altrove risultano saltate, mai superate né fallite.
-let saltate=0; const soloGithub=async(nome,motivo,f)=>{if(process.env.GITHUB_ACTIONS)return test(nome,f);saltate++;console.log('saltata, solo su GitHub:',nome+'.',motivo);};
-await test('senza configurazione',async()=>{await c.q('initialize',{protocolVersion:'2025-06-18'});assert.equal((await c.q('tools/list')).result.tools.length,7);const x=(await c.t('stato')).x;assert.match(x,/NON DISPONIBILE/);assert.doesNotMatch(x,/AGGIORNAMENTO/);assert.match(x,/bozze/);assert.match(x,/unione automatica/);assert.ok(!fs.existsSync(path.join(P,'bozze')));});
+let saltate=0; const soloGithub=async(nome,motivo,f)=>{if(corrente!==gruppo)return;if(process.env.GITHUB_ACTIONS)return test(nome,f);saltate++;console.log('saltata, solo su GitHub:',nome+'.',motivo);};
+await test('senza configurazione',async()=>{await c.q('initialize',{protocolVersion:'2025-06-18'});assert.equal((await c.q('tools/list')).result.tools.length,7);const x=(await c.t('stato')).x;/* Alla porta predefinita può rispondere il modello dell'utente. */if(!await fetch('http://127.0.0.1:8091/v1/models').catch(()=>null))assert.match(x,/NON DISPONIBILE/);assert.doesNotMatch(x,/AGGIORNAMENTO/);assert.match(x,/bozze/);assert.match(x,/unione automatica/);assert.ok(!fs.existsSync(path.join(P,'bozze')));});
 cfg(); const f=x=>path.join(ok,x);
 await test('stato e avviso contesto',async()=>{assert.equal((await c.q('tools/list')).result.tools.length,7);const r=await c.t('stato');assert.match(r.x,/finto/);assert.match(r.x,/ATTENZIONE/);});
 await test('salva solo il codice',async()=>{const r=await c.t('genera_su_file',{compito:'x',file:f('sub/a.py'),file_contesto:[f('in.txt')]});assert.ok(!r.e,r.x);assert.equal(fs.readFileSync(f('sub/a.py'),'utf8'),'def f():\n    return "però"\n');assert.match(ultimo.messages[0].content,/CONTENUTO-INPUT/);assert.equal(ultimo.max_tokens,2000);assert.equal(ultimo.chat_template_kwargs.enable_thinking,false);assert.ok(!r.x.includes('def f'));});
@@ -52,7 +62,7 @@ await test('bozze che porta altrove rifiutata',async()=>{const b=path.join(P,'bo
 await test('nome breve di Windows',async()=>{if(process.platform!=='win32')return;cfg();fs.mkdirSync(f('.nascosta'));assert.ok((await c.t('genera_su_file',{compito:'x',file:f('NASCOS~1/a')})).e);});
 await test('hardware: non parte e si ferma a metà',async()=>{cfg({ram_libera_min_gb:4000});assert.match((await c.t('rispondi',{compito:'x'})).x,/PREFERISCI CLOUD.*RAM/);cfg({secondi_senza_risposta:60});modo='muto';const k=chiusi,r=c.t('rispondi',{compito:'x'});await new Promise(z=>setTimeout(z,1200));cfg({ram_libera_min_gb:4000});assert.match((await r).x,/FERMATO \(hardware\)/);await new Promise(z=>setTimeout(z,200));assert.ok(chiusi>k);});
 await test('Solo cloud ferma il compito in corso',async()=>{cfg({secondi_senza_risposta:60});const r=c.t('rispondi',{compito:'x'});await new Promise(z=>setTimeout(z,1200));cfg({preferenza:'cloud'});assert.match((await r).x,/FERMATO \(utente\)/);assert.match((await c.t('rispondi',{compito:'x'})).x,/PREFERISCI CLOUD/);});
-const barra=(p)=>new Promise(z=>{const b=spawn(BIN,['barra'],{env:ENV});let o='';b.stdout.on('data',d=>o+=d);b.on('close',()=>z(o));b.stdin.end(JSON.stringify({rate_limits:{five_hour:{used_percentage:p,resets_at:Math.floor(Date.now()/1000)+3600}}}));});
+const barra=(p,finestra='five_hour')=>new Promise(z=>{const b=spawn(BIN,['barra'],{env:ENV});let o='';b.stdout.on('data',d=>o+=d);b.on('close',()=>z(o));b.stdin.end(JSON.stringify({rate_limits:{[finestra]:{used_percentage:p,resets_at:Math.floor(Date.now()/1000)+3600}}}));});
 await test('piano quasi finito: preferisce il locale',async()=>{modo='codice';cfg();assert.match(await barra(91.4),/91%/);assert.match((await c.t('stato')).x,/PREFERISCI LOCALE.*91%/);assert.ok(!(await c.t('rispondi',{compito:'x'})).e);cfg({ram_libera_min_gb:4000});assert.match((await c.t('stato')).x,/ASPETTA/);assert.match(await barra(10),/10%/);cfg();assert.match((await c.t('stato')).x,/EQUILIBRIO/);});
 await test('percentuali del piano da Claude Code, senza chiederle due volte',async()=>{
  const g=path.join(T,'piano');fs.mkdirSync(g);const CL=path.join(path.dirname(BIN),'examples','claude'+(process.platform==='win32'?'.exe':''));
@@ -75,7 +85,11 @@ await test('aggiornamenti: solo se accesi in Claude Code, o quando li chiede l\'
  a=await prova(false,true);assert.ok(a.chiesto>0);assert.equal(a.errore,null);
  a=await prova(true,false);assert.ok(a.automatici&&a.chiesto>0);assert.equal(a.errore,null);
  a=await prova(true,false,'');assert.match(a.errore,/non trovato/);});
-await test('plancia: protetta e funzionante',async()=>{const p=spawn(BIN,['plancia'],{env:ENV});const url=await new Promise(z=>p.stdout.on('data',d=>{const m=/http:\S+/.exec(d);if(m)z(new URL(m[0]));}));const k=url.hash.slice(1),o=url.origin;
+corrente='plancia';
+await test('percentuali del piano scritte insieme da più programmi: non se ne perde nessuna',async()=>{const F=path.join(G,'limiti.json');
+ for(let k=0;k<5;k++){fs.rmSync(F,{force:true});await Promise.all([1,2,3,4].flatMap(p=>[barra(p),barra(p,'seven_day')]));const l=JSON.parse(fs.readFileSync(F,'utf8'));assert.ok(l.cinque_ore&&l.settimana,'giro '+k);}
+ fs.rmSync(F);});
+await test('plancia: protetta e funzionante',async()=>{await barra(10);modo='loop';await c.t('rispondi',{compito:'x'});modo='codice';const p=spawn(BIN,['plancia'],{env:ENV});const url=await new Promise(z=>p.stdout.on('data',d=>{const m=/http:\S+/.exec(d);if(m)z(new URL(m[0]));}));const k=url.hash.slice(1),o=url.origin;
  const q=(via,op={})=>fetch(o+via,{...op,headers:{'X-Guardiano':k,...op.headers}});
  assert.ok((await (await fetch(o)).text()).includes('Guardiano'));assert.equal((await fetch(o+'/api/config')).status,403);assert.equal((await q('/api/config',{headers:{'X-Guardiano':'x'}})).status,403);
  const altro=await new Promise(z=>http.get({host:'127.0.0.1',port:url.port,path:'/',headers:{Host:'evil.com'}},r=>{r.resume();z(r.statusCode);}));assert.equal(altro,403);
@@ -84,6 +98,7 @@ await test('plancia: protetta e funzionante',async()=>{const p=spawn(BIN,['planc
  for(const x of [{indirizzo:'http://evil.com:80'},{cartelle_scrittura:[path.parse(ok).root]},{cartelle_scrittura:['relativa']},{sottocartella:'../x'},{sottocartella:'.git'},{unione_pr:'boh'},{uso_pc:'boh'},{contesto:-1},{inventato:1}])assert.equal((await salva(x)).status,400,JSON.stringify(x));
  assert.equal((await q('/api/limiti',{method:'POST',body:'{"settimana":{"percento":50,"ore":10}}'})).status,200);const s=await (await q('/api/stato')).json();assert.equal(s.limiti.settimana.percento,50);assert.equal(s.limiti.cinque_ore.percento,10);assert.ok(s.hardware.ram_totale_gb>0);assert.match(s.versione,/^\d+\.\d+\.\d+$/);assert.equal(s.uso.attivo,'personalizzato');assert.equal(s.uso.contesto,config.contesto);assert.equal(s.versione_nuova,null);assert.equal(s.versione_pubblicata,null);assert.ok(s.registro.length>0);assert.ok(!JSON.stringify(s.registro).includes('Aspetta'));const uscita=new Promise(z=>p.on('exit',z)),t0=Date.now();assert.equal((await q('/api/chiusa',{method:'POST'})).status,200);await uscita;const t=Date.now()-t0;assert.ok(t>3000&&t<9000,'spenta dopo '+t);});
 const isolata=(x)=>c.t('esegui_isolato',{immagine:'busybox',comando:['true'],...x});
+corrente='coda';
 await test('coda: uno alla volta, priorità, attesa e ripresa',async()=>{
  cfg({secondi_senza_risposta:60});modo='lento';const m=(tipo,file,x={})=>c.t('metti_in_coda',{tipo,compito:'SEGRETO',file:f(file),...x});const Q=path.join(G,'coda.json');
  assert.ok((await m('testo','../fuori/a')).e);assert.ok((await m('video','a')).e);
@@ -100,6 +115,7 @@ await test('coda: uno alla volta, priorità, attesa e ripresa',async()=>{
  await m('testo','q6.txt');await new Promise(z=>setTimeout(z,2500));await new Promise(z=>{c.p.on('exit',z);c.p.stdin.end();});modo='codice';assert.match(JSON.stringify(JSON.parse(fs.readFileSync(Q)).lavori.at(-1)),/attesa.*SEGRETO/);
  c=cliente();for(let k=0;k<40&&!fs.existsSync(f('q6.txt'));k++)await new Promise(z=>setTimeout(z,200));assert.ok(fs.existsSync(f('q6.txt')));
  assert.match((await c.t('coda',{aspetta_secondi:5})).x,/q6\.txt, riuscito/);await c.t('coda',{annulla:1});assert.ok(!fs.readFileSync(Q,'utf8').includes('SEGRETO'));});
+corrente='plancia';
 await test('token usati: ogni risposta una volta, locale a parte, nessun testo salvato',async()=>{
  const S=path.join(T,'claude','projects','p','s1','subagents');fs.mkdirSync(S,{recursive:true});const F=path.join(T,'claude','projects','p','s1.jsonl');
  const x=(id,out,quando=new Date())=>JSON.stringify({type:'assistant',timestamp:quando.toISOString(),message:{id,model:'claude-opus-5-6',content:[{type:'text',text:'SEGRETO'}],usage:{input_tokens:2,output_tokens:out,cache_read_input_tokens:1000,cache_creation_input_tokens:50}}})+'\n';
@@ -118,12 +134,32 @@ if(process.platform==='linux')await soloGithub('codice isolato: niente rete, nie
  assert.match((await isolata({comando:['sleep','60']})).x,/FERMATO: superati 5/);
  assert.match((await isolata({immagine:'inesistente:1'})).x,/NON ESEGUITO.*docker pull/);});
 if(process.platform!=='linux'||!process.env.GITHUB_ACTIONS)await test('codice isolato: senza Docker o senza immagine non esegue',async()=>{assert.match((await isolata({immagine:'inesistente:1'})).x,/NON ESEGUITO/);});
-await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
+// Le prove con un modello avviato dal Guardiano: file finti, configurazione, processo in uso.
+async function conMotore(){
  const LS=path.join(path.dirname(BIN),'examples','llama-server'+(process.platform==='win32'?'.exe':''));
  const [grande,piccolo,rotto,disegni]=['grande','piccolo','rotto','disegni'].map(x=>{const p=path.join(T,x+'.gguf');fs.writeFileSync(p,'');return p;});
  const tmp=http.createServer();await new Promise(z=>tmp.listen(0,'127.0.0.1',z));const porta=tmp.address().port;await new Promise(z=>tmp.close(z));
  const M=(x={})=>cfg({indirizzo:'http://127.0.0.1:'+porta,llama_server:LS,modello_normale:grande,modello_leggero:piccolo,attesa_cambio_min:0,gpu_carico_max:0,vram_altri_max_mb:0,schermo_intero:false,secondi_senza_risposta:60,...x});
  const pid=()=>JSON.parse(fs.readFileSync(path.join(G,'motore.json'))).processo?.pid,vivo=p=>{try{process.kill(p,0);return process.platform!=='linux'||!/\) Z /.test(fs.readFileSync(`/proc/${p}/stat`,'utf8'))}catch{return false}};
+ const SD=path.join(path.dirname(BIN),'examples','sd-cli'+(process.platform==='win32'?'.exe':'')),I={programma_immagini:SD,modello_immagini:disegni,encoder_immagini:piccolo,vae_immagini:grande,passi_immagini:5};
+ const m=(tipo,file,x={})=>c.t('metti_in_coda',{tipo,compito:'una "volpe" è qui',file:f(file),...x});
+ return {LS,SD,I,M,m,pid,vivo,porta,grande,piccolo,rotto};}
+// La plancia aperta, con le richieste che fa la pagina.
+async function conPlancia(){
+ const pl=spawn(BIN,['plancia'],{env:ENV}),u=await new Promise(z=>pl.stdout.on('data',d=>{const m=/http:\S+/.exec(d);if(m)z(new URL(m[0]));}));
+ const q=async(via,dati)=>{const r=await fetch(u.origin+via,{method:dati?'POST':'GET',headers:{'X-Guardiano':u.hash.slice(1)},body:dati&&JSON.stringify(dati)});return r.ok?(r.headers.get('content-type').includes('json')?r.json():r.text()):Promise.reject(new Error(await r.text()));};
+ const esito=async()=>{for(;;){const d=await q('/api/diretto');if(!d.in_corso)return d;await new Promise(z=>setTimeout(z,100));}},chat=async(messaggi,x={})=>{await q('/api/chat',{messaggi:messaggi.map((testo,i)=>({mio:i%2===0,testo})),...x});return esito();};
+ const chiudi=async()=>{const spenta=new Promise(z=>pl.on('exit',z));await q('/api/chiusa',{});await spenta;};
+ return {u,q,esito,chat,chiudi};}
+// Un elenco di modelli salvato dalla plancia, con uno per le immagini.
+async function conElenco({SD},q){
+ const leggiC=async()=>(await q('/api/config')).config,salvaC=x=>q('/api/config',x);const base=await leggiC();
+ const [terzo,disegno]=['terzo.gguf','flux-prova.gguf'].map(x=>{const p=path.join(T,'nuovi',x);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,'');return p;});
+ const nuovo=(file,nome,tipo)=>({file,nome,tipo});const e={...base,programma_immagini:SD,modello_immagini:disegno,modelli:[...base.modelli,nuovo(terzo,'Terzo','testo'),nuovo(disegno,'Disegno','immagini')]};
+ return {leggiC,salvaC,terzo,disegno,nuovo,base,e};}
+corrente='motore';
+await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
+ const {LS,M,pid,vivo,porta,grande,piccolo,rotto}=await conMotore();
  M();assert.match((await c.t('stato')).x,/EQUILIBRIO[^]*a riposo/);assert.equal(fs.existsSync(path.join(G,'motore.json'))&&pid()||null,null);
  let r=await c.t('rispondi',{compito:'x'});assert.match(r.x,/sono grande/);const p1=pid();assert.ok(vivo(p1));
  const log=fs.readFileSync(path.join(G,'motore.log'),'utf8');for(const o of ['--host 127.0.0.1','--cors-origins localhost','--offline','-c 8192'])assert.ok(log.includes(o),o);
@@ -146,10 +182,18 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  // Chiudendo l'ultima sessione il modello si spegne; con un'altra aperta resta.
  M();const d=cliente();assert.match((await d.t('rispondi',{compito:'x'})).x,/sono grande/);const p3=pid();const fine=x=>new Promise(z=>{x.p.on('exit',z);x.p.stdin.end();});await fine(d);assert.ok(vivo(p3));
  await fine(c);assert.ok(!vivo(p3));c=cliente();
+ // Taratura: una alla volta, si interrompe, e un contesto che non parte è solo un limite.
+ const prova=(x,poi)=>new Promise(z=>{const p=spawn(BIN,['taratura',x],{env:ENV});let o='';for(const s of [p.stdout,p.stderr])s.on('data',d=>o+=d);p.on('close',()=>z(o));poi?.();});
+ M({preferenza:'cloud'});assert.match(await prova('piccolo'),/Solo cloud/);M({ram_libera_min_gb:4000});assert.match(await prova('piccolo'),/abbastanza RAM/);
+ M();const ferma=prova('grande',async()=>{await new Promise(z=>setTimeout(z,5000));assert.match((await c.t('rispondi',{compito:'x'})).x,/OCCUPATO/);fs.writeFileSync(path.join(G,'taratura.ferma'),'');});assert.match(await ferma,/annullata/);assert.ok(!fs.existsSync(path.join(G,'modelli-provati.json')));
+ M();r=await prova('piccolo');console.log('  ',r.trim());assert.match(r,/contesto fino a 16384 token, 50 token/);assert.equal(JSON.parse(fs.readFileSync(path.join(G,'motore.json'))).processo,null);
+ assert.equal(JSON.parse(fs.readFileSync(path.join(G,'modelli-provati.json')))[piccolo].contesto_massimo,16384);
+ cfg();});
+corrente='immagini';
+await test('immagini: coda, uso diretto dalla plancia, spegnimento',async()=>{
+ const {I,M,m,pid,vivo,piccolo}=await conMotore();let r;
  // Immagini: Qwen si spegne, l'immagine passa avanti ai testi, poi Qwen riparte da solo.
- const SD=path.join(path.dirname(BIN),'examples','sd-cli'+(process.platform==='win32'?'.exe':'')),I={programma_immagini:SD,modello_immagini:disegni,encoder_immagini:piccolo,vae_immagini:grande,passi_immagini:5};
  M(I);assert.match((await c.t('stato')).x,/Immagini: modello locale pronto/);await c.t('rispondi',{compito:'x'});const p4=pid();assert.ok(vivo(p4));
- const m=(tipo,file,x={})=>c.t('metti_in_coda',{tipo,compito:'una "volpe" è qui',file:f(file),...x});
  assert.match((await m('immagine','v.jpg')).x,/\.png/);assert.match((await m('immagine','v.png',{larghezza:500})).x,/multipli di 16/);
  await m('immagine','v.png',{altezza:512,seme:7});await m('testo','dopo.txt');await m('immagine','v2.png',{compito:'rotta'});
  let visto='';for(let k=0;k<100&&!fs.existsSync(f('dopo.txt'));k++){await new Promise(z=>setTimeout(z,200));const x=(await c.t('coda')).x;if(/v\.png, in corso: passo \d di 5/.test(x)){visto=x;assert.ok(!vivo(p4));}}
@@ -158,9 +202,7 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  // Solo cloud la ferma a metà: resta in coda e riparte quando si può.
  await m('immagine','v3.png');M({...I,passi_immagini:50});await new Promise(z=>setTimeout(z,3000));M({...I,preferenza:'cloud'});await new Promise(z=>setTimeout(z,4000));assert.match((await c.t('coda')).x,/v3\.png, in attesa: /);M(I);for(let k=0;k<60&&!fs.existsSync(f('v3.png'));k++)await new Promise(z=>setTimeout(z,300));assert.ok(fs.existsSync(f('v3.png')));
  // Uso diretto dalla plancia: stesso turno, nessun testo salvato, Qwen spento alla fine.
- const pl=spawn(BIN,['plancia'],{env:ENV}),u=await new Promise(z=>pl.stdout.on('data',d=>{const m=/http:\S+/.exec(d);if(m)z(new URL(m[0]));}));
- const q=async(via,dati)=>{const r=await fetch(u.origin+via,{method:dati?'POST':'GET',headers:{'X-Guardiano':u.hash.slice(1)},body:dati&&JSON.stringify(dati)});return r.ok?(r.headers.get('content-type').includes('json')?r.json():r.text()):Promise.reject(new Error(await r.text()));};
- const esito=async()=>{for(;;){const d=await q('/api/diretto');if(!d.in_corso)return d;await new Promise(z=>setTimeout(z,100));}},chat=async(messaggi,x={})=>{await q('/api/chat',{messaggi:messaggi.map((testo,i)=>({mio:i%2===0,testo})),...x});return esito();};
+ const {u,q,esito,chat,chiudi}=await conPlancia();
  assert.equal((await fetch(u.origin+'/api/immagine')).status,403);
  await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:512,altezza:512,modifica:true}),/Nessuna immagine/);
  let d1=await chat(['PRIVATO QUANTI']);assert.equal(d1.testo,'sono grande, 1 messaggi');assert.equal(d1.errore,null);assert.equal(d1.modello,'grande');
@@ -176,14 +218,19 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  await q('/api/immagine',{descrizione:'y',larghezza:512,altezza:512});await new Promise(z=>setTimeout(z,1200));await q('/api/ferma',{});d1=await esito();assert.match(d1.errore,/annullat/i);assert.match(await q('/api/immagine'),/^PRIVATO lago/);assert.ok(!fs.existsSync(path.join(G,'immagini')));
  for(const x of fs.readdirSync(G).filter(x=>fs.statSync(path.join(G,x)).isFile()))assert.ok(!fs.readFileSync(path.join(G,x),'utf8').includes('PRIVATO'),x);
  M({...I,preferenza:'cloud'});assert.match((await chat(['x'])).errore,/Solo cloud/);M(I);
- M();
+ M(I);
+ // Senza sessioni di Claude: la pagina basta, e chiudendola Qwen si spegne.
+ const via=new Promise(z=>c.p.on('exit',z));c.p.stdin.end();await via;assert.equal((await chat(['x'])).testo,'sono grande');const p5=pid();assert.ok(vivo(p5));
+ if(process.env.CI&&process.platform==='win32'){await q('/api/collegamento',{});assert.equal((await q('/api/stato')).collegamento,true);const l=execFileSync('powershell',['-NoProfile','-Command',"$l=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'Guardiano.lnk'));$l.TargetPath+'|'+$l.Arguments"],{encoding:'utf8'}).trim();assert.equal(l.toLowerCase(),(fs.realpathSync.native(BIN)+'|apri').toLowerCase());}
+ await chiudi();assert.ok(!vivo(p5));c=cliente();});
+corrente='modelli';
+await test('modelli: elenco, scelta, passi, modifica e misure grandi',async()=>{
+ const k=await conMotore(),{SD,M,grande,piccolo}=k;M();const {q,esito,chat,chiudi}=await conPlancia();let r,d1;
  // Elenco dei modelli: la configurazione vecchia vale finché non si salva, poi resta una copia.
- const leggiC=async()=>(await q('/api/config')).config,salvaC=x=>q('/api/config',x);let e=await leggiC();
- assert.deepEqual(e.modelli.map(x=>[x.nome,x.tipo]),[['grande','testo'],['piccolo','testo']]);assert.equal((await q('/api/stato')).azioni.immagine,false);
  const vecchia=fs.readFileSync(cfgF,'utf8'),copia=path.join(G,'config-prima-dell-elenco.json');assert.ok(!vecchia.includes('modelli')&&!fs.existsSync(copia));
- const [terzo,disegno]=['terzo.gguf','flux-prova.gguf'].map(x=>{const p=path.join(T,'nuovi',x);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,'');return p;});
+ const {leggiC,salvaC,terzo,disegno,nuovo,base,e}=await conElenco(k,q);
+ assert.deepEqual(base.modelli.map(x=>[x.nome,x.tipo]),[['grande','testo'],['piccolo','testo']]);assert.equal((await q('/api/stato')).azioni.immagine,false);
  assert.deepEqual((await q('/api/cerca',{percorso:path.join(T,'nuovi')})).trovati.map(x=>[x.nome,x.tipo]),[['flux-prova','immagini'],['terzo','testo']]);
- const nuovo=(file,nome,tipo)=>({file,nome,tipo});e={...e,programma_immagini:SD,modello_immagini:disegno,modelli:[...e.modelli,nuovo(terzo,'Terzo','testo'),nuovo(disegno,'Disegno','immagini')]};
  await assert.rejects(salvaC({...e,modello_normale:disegno}),/non è nell'elenco/);await assert.rejects(salvaC({...e,modelli:[...e.modelli,nuovo(path.join(T,'manca.gguf'),'x','testo')]}),/file esistente/);
  await salvaC(e);assert.equal(fs.readFileSync(copia,'utf8'),vecchia);assert.equal((await leggiC()).contesto,JSON.parse(vecchia).contesto??8192);assert.deepEqual((await q('/api/stato')).azioni,{chat:true,immagine:true});
  assert.match((await c.t('stato')).x,/puoi sceglierne uno con "modello": grande, principale; piccolo, leggero; Terzo\./);
@@ -192,13 +239,21 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  // La sequenza dei passi arriva a sd-cli e non può contenere altre opzioni.
  const conSequenza=s=>({...e,modelli:e.modelli.map(x=>x.file===disegno?{...x,passi:2,sequenza:s}:x)});for(const s of ['--llm','1.0, 0.5','a;b'])await assert.rejects(salvaC(conSequenza(s)),/sequenza/);
  await salvaC(conSequenza('1.0,0.5,0.0'));await q('/api/immagine',{descrizione:'x',larghezza:256,altezza:256});d1=await esito();assert.equal(d1.errore,null);assert.match(await q('/api/immagine'),/1\.0,0\.5,0\.0$/);
- const conta=await q('/api/token',{oggi:0,settimana:0});assert.ok(conta.immagini.oggi.create>=3&&conta.immagini.totale.secondi>0);assert.equal((await q('/api/stato')).registro.find(x=>x.strumento==='immagine').misura,'256x256');
+ const conta=await q('/api/token',{oggi:0,settimana:0});assert.ok(conta.immagini.oggi.create>=2&&conta.immagini.totale.secondi>0);assert.equal((await q('/api/stato')).registro.find(x=>x.strumento==='immagine').misura,'256x256');
  // Una modifica parte dall'ultima immagine, che poi viene sostituita. La visione serve solo in quel caso.
  await salvaC({...e,modelli:e.modelli.map(x=>x.file===disegno?{...x,passi:2,visione:grande}:x)});for(const [descrizione,modifica] of [['prima',false],['dopo',true]]){await q('/api/immagine',{descrizione,larghezza:256,altezza:256,modifica});d1=await esito();assert.equal(d1.errore,null);const x=await q('/api/immagine');if(modifica)assert.match(x,/^dopo 256x256 seme \d+ \[prima: prima 256x256 seme \d+\] con visione$/);else assert.match(x,/^prima 256x256 seme \d+$/);}
  await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:1536,altezza:1536,modifica:true}),/fino a 1024x1024/);
  // Sopra la misura normale il calcolo va diviso in parti.
  await q('/api/immagine',{descrizione:'grande',larghezza:2048,altezza:1152});d1=await esito();assert.equal(d1.errore,null);assert.match(await q('/api/immagine'),/^grande 2048x1152 seme \d+ a pezzi$/);
  assert.ok(!fs.readdirSync(G).some(x=>/^immagine/.test(x)));
+ // Il ruolo fissato dall'utente vince sulla richiesta di Claude. Un file sparito non impedisce di cambiare il resto.
+ await salvaC({...e,ruolo_locale:piccolo});assert.match((await c.t('rispondi',{compito:'x',modello:'terzo'})).x,/sono piccolo/);fs.rmSync(terzo);await salvaC({...e,modelli:e.modelli.map(x=>x.file===grande?{...x,nome:'Grande'}:x)});
+ await salvaC({...e,modelli:e.modelli.filter(x=>x.tipo==='testo'&&x.file!==terzo),modello_immagini:''});assert.equal((await q('/api/stato')).azioni.immagine,false);assert.ok(fs.existsSync(disegno));
+ await chiudi();});
+corrente='storia';
+await test('storia: scene, ripresa, rifacimento e modello già caldo',async()=>{
+ const k=await conMotore(),{M,grande,pid,vivo}=k;M();const {q,esito,chiudi}=await conPlancia(),{salvaC,disegno,e}=await conElenco(k,q);let d1;
+ await salvaC({...e,modelli:e.modelli.map(x=>x.file===disegno?{...x,passi:2,visione:grande}:x)});
  // Una storia: una sceneggiatura, poi una scena alla volta che guarda la precedente. Fermata, riprende da dove era.
  const storia=()=>q('/api/storia'),pronte=async()=>(await storia()).storia.scene.filter(x=>x.pronta).length;
  assert.equal((await storia()).storia,null);for(const via of ['/api/prosegui','/api/scena'])await assert.rejects(q(via,{numero:1}),/Nessuna storia/);
@@ -223,21 +278,12 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  assert.ok(!pid());await q('/api/scalda',{});await q('/api/immagine',{descrizione:'x',larghezza:256,altezza:256});d1=await esito();assert.equal(d1.errore,null);assert.ok(!pid());
  await q('/api/scalda',{});for(let k=0;k<100&&!pid();k++)await new Promise(z=>setTimeout(z,100));const caldo=pid();assert.ok(vivo(caldo));
  await q('/api/traduci',{testo:'una volpe'});d1=await esito();assert.equal(d1.errore,null);assert.equal(d1.testo,'sono piccolo');assert.equal(pid(),caldo);
- // Il ruolo fissato dall'utente vince sulla richiesta di Claude. Un file sparito non impedisce di cambiare il resto.
- await salvaC({...e,ruolo_locale:piccolo});assert.match((await c.t('rispondi',{compito:'x',modello:'terzo'})).x,/sono piccolo/);fs.rmSync(terzo);await salvaC({...e,modelli:e.modelli.map(x=>x.file===grande?{...x,nome:'Grande'}:x)});
- await salvaC({...e,modelli:e.modelli.filter(x=>x.tipo==='testo'&&x.file!==terzo),modello_immagini:''});assert.equal((await q('/api/stato')).azioni.immagine,false);assert.ok(fs.existsSync(disegno));
- M(I);
- // Senza sessioni di Claude: la pagina basta, e chiudendola Qwen si spegne.
- const via=new Promise(z=>c.p.on('exit',z));c.p.stdin.end();await via;assert.equal((await chat(['x'])).testo,'sono grande');const p5=pid();assert.ok(vivo(p5));
- if(process.env.CI&&process.platform==='win32'){await q('/api/collegamento',{});assert.equal((await q('/api/stato')).collegamento,true);const l=execFileSync('powershell',['-NoProfile','-Command',"$l=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'Guardiano.lnk'));$l.TargetPath+'|'+$l.Arguments"],{encoding:'utf8'}).trim();assert.equal(l.toLowerCase(),(fs.realpathSync.native(BIN)+'|apri').toLowerCase());}
- const spenta=new Promise(z=>pl.on('exit',z));await q('/api/chiusa',{});await spenta;assert.ok(!vivo(p5));c=cliente();
- // Taratura: una alla volta, si interrompe, e un contesto che non parte è solo un limite.
- const prova=(x,poi)=>new Promise(z=>{const p=spawn(BIN,['taratura',x],{env:ENV});let o='';for(const s of [p.stdout,p.stderr])s.on('data',d=>o+=d);p.on('close',()=>z(o));poi?.();});
- M({preferenza:'cloud'});assert.match(await prova('piccolo'),/Solo cloud/);M({ram_libera_min_gb:4000});assert.match(await prova('piccolo'),/abbastanza RAM/);
- M();const ferma=prova('grande',async()=>{await new Promise(z=>setTimeout(z,5000));assert.match((await c.t('rispondi',{compito:'x'})).x,/OCCUPATO/);fs.writeFileSync(path.join(G,'taratura.ferma'),'');});assert.match(await ferma,/annullata/);assert.ok(!fs.existsSync(path.join(G,'modelli-provati.json')));
- M();r=await prova('piccolo');console.log('  ',r.trim());assert.match(r,/contesto fino a 16384 token, 50 token/);assert.equal(JSON.parse(fs.readFileSync(path.join(G,'motore.json'))).processo,null);
- assert.equal(JSON.parse(fs.readFileSync(path.join(G,'modelli-provati.json')))[piccolo].contesto_massimo,16384);
- cfg();});
+ await chiudi();});
+corrente='pc';
+await test('si ferma se un altro programma sta creando un\'immagine',async()=>{
+ const {SD,M}=await conMotore(),testo=path.join(T,'altro.txt');fs.writeFileSync(testo,'x');M();
+ const altro=spawn(SD,['--prompt-file',testo,'--steps','100','-o',path.join(T,'altro.png')]),{GUARDIANO_IGNORA_GENERATORI,...env}=ENV,d=cliente(env);await new Promise(z=>setTimeout(z,500));
+ assert.match((await d.t('rispondi',{compito:'x'})).x,/Un altro programma sta creando/);const chiuso=new Promise(z=>altro.on('exit',z));altro.kill();await chiuso;d.p.stdin.end();cfg();});
 if(process.platform==='win32')await soloGithub('firewall: blocca internet, non questo PC, e si accorge se il programma cambia','Modifica le regole del firewall di Windows.',async()=>{
  // Un finto llama-server.exe: Node con quel nome, che a richiesta prova a uscire su internet.
  const codice="require('http').createServer((q,r)=>{const s=require('net').connect(443,'github.com');const f=x=>{s.destroy();r.end(x)};s.setTimeout(5000,()=>f('chiuso'));s.on('connect',()=>f('aperto'));s.on('error',()=>f('chiuso'))}).listen(+process.argv[1],'127.0.0.1',()=>console.log('su'))";
@@ -269,4 +315,5 @@ if(process.platform==='win32')await soloGithub('icona: parte con Claude, apre la
  assert.equal(icone(),1);c.p.stdin.end();await new Promise(z=>setTimeout(z,9000));assert.equal(icone(),0);
  // Avviata a mano, dice se Windows l'ha accettata.
  const i=spawn(BIN,['icona'],{env:ENV});const riga=await new Promise(z=>i.stdout.once('data',d=>z(''+d)));console.log('  ',riga.trim());i.kill();assert.match(riga,/Icona/);});
-console.log(n,'prove superate'+(saltate?`, ${saltate} da fare su GitHub`:'')); c.p.kill(); srv.closeAllConnections(); srv.close(); fs.rmSync(T,{recursive:true});
+console.log(n,'prove superate'+(saltate?`, ${saltate} da fare su GitHub`:'')); // Chiusa con garbo, la sessione spegne anche il suo modello finto.
+if(c.p.exitCode===null)await new Promise(z=>{c.p.on('exit',z);c.p.stdin.end();}); srv.closeAllConnections(); srv.close(); fs.rmSync(T,{recursive:true,force:true,maxRetries:20,retryDelay:200});

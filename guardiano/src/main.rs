@@ -51,7 +51,9 @@ fn barra() {
     if let Ok(v) = serde_json::from_str(&t)
         && l.da_barra(&v, limiti::adesso())
     {
-        let _ = limiti::scrivi(&l);
+        let _ = limiti::cambia(|nuovi| {
+            nuovi.da_barra(&v, limiti::adesso());
+        });
     }
     let p = |f: &Option<limiti::Finestra>| f.as_ref().map_or("n.d.".into(), |f| format!("{:.0}%", f.percento));
     println!("Piano: 5 ore {} · settimana {}", p(&l.cinque_ore), p(&l.settimana));

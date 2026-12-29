@@ -15,6 +15,8 @@ node ../prove/prova.mjs target/release/guardiano
 
 Su Windows l'ultimo percorso finisce con `.exe`. Le prove usano modelli finti e una porta scelta da loro: non serve la scheda grafica. Eseguile sul PC prima di aprire una pull request.
 
+Le prove d'uso sono divise in gruppi che partono insieme. Aggiungendo il nome di un gruppo in fondo al comando, per esempio `storia`, gira solo quello. Una prova nuova va nel gruppo che le somiglia; in `pc` solo se guarda i processi di tutto il computer.
+
 In `prova.mjs` ogni prova dichiara dove gira: `test` ovunque, `soloGithub` solo su GitHub, con il motivo. Usa la seconda se la prova cambia le impostazioni del PC, tocca un Guardiano installato o richiede programmi che possono mancare. Sul PC risulta saltata: non contarla come superata. Aspetta le condizioni con un limite di tempo invece di contare su una pausa fissa.
 
 Non lanciare `cargo fmt`: il codice ha righe più lunghe.

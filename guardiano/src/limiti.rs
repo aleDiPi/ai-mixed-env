@@ -4,6 +4,7 @@
 use crate::{config, conteggio};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -220,15 +221,15 @@ pub fn segui() {
         let recente = |f: &Option<Finestra>| f.as_ref().is_some_and(|f| f.fonte == "Claude Code" && f.letto + ogni > ora);
         let fresco = recente(&l.cinque_ore) && recente(&l.settimana);
         if ogni > 0 && !fresco && l.chiesto + ogni <= ora {
-            let _ = scrivi(&Limiti { chiesto: ora, ..l });
+            let _ = cambia(|l| l.chiesto = ora);
             let r = chiedi();
-            let mut l = leggi();
-            l.errore = match r {
-                Ok(t) if l.da_usage(&t, adesso()) => None,
-                Ok(_) => Some("Claude Code non ha indicato le percentuali: controlla di aver fatto l'accesso con il tuo piano".into()),
-                Err(e) => Some(e),
-            };
-            let _ = scrivi(&l);
+            let _ = cambia(|l| {
+                l.errore = match r {
+                    Ok(t) if l.da_usage(&t, adesso()) => None,
+                    Ok(_) => Some("Claude Code non ha indicato le percentuali: controlla di aver fatto l'accesso con il tuo piano".into()),
+                    Err(e) => Some(e),
+                };
+            });
         }
         std::thread::sleep(Duration::from_secs(20));
     }
@@ -246,9 +247,18 @@ pub fn leggi() -> Limiti {
         .validi(adesso())
 }
 
-pub fn scrivi(l: &Limiti) -> Result<(), String> {
-    let t = serde_json::to_string(l).map_err(|e| e.to_string())?;
-    config::scrivi_intero(&file(), &t).map_err(|e| e.to_string())
+/// Legge, modifica e salva col lucchetto: più programmi aggiornano lo stesso file e
+/// senza si cancellerebbero i dati a vicenda.
+pub fn cambia(f: impl FnOnce(&mut Limiti)) -> Result<Limiti, String> {
+    let d = config::cartella();
+    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    let blocco = File::options().create(true).truncate(false).write(true).open(d.join("limiti.lock")).map_err(|e| e.to_string())?;
+    blocco.lock().map_err(|e| e.to_string())?;
+    let mut l = leggi();
+    f(&mut l);
+    let t = serde_json::to_string(&l).map_err(|e| e.to_string())?;
+    config::scrivi_intero(&file(), &t).map_err(|e| e.to_string())?;
+    Ok(l)
 }
 
 #[cfg(test)]
