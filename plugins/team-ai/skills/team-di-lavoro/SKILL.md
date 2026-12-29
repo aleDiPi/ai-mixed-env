@@ -33,10 +33,26 @@ Prima di assegnare un gruppo di lavori chiama `stato`, se c'è: può spostare la
 
 - Metti in parallelo solo parti che non toccano gli stessi file e non dipendono l'una dall'altra.
 - Prima scrivi le interfacce comuni e fanne un commit. Indica quel commit in ogni incarico: lo sviluppatore parte da lì.
-- Ogni incarico contiene: obiettivo, commit di partenza, file modificabili, interfaccia, comando di verifica.
+- Ogni incarico contiene: obiettivo, commit di partenza, file modificabili, interfaccia, comando di compilazione, test da superare.
 - Ogni sviluppatore lavora sul ramo della propria copia. Il modello locale non usa rami: scrive solo nelle cartelle consentite.
 - Parti con 2 o 3 sviluppatori al massimo. Ognuno consuma token propri.
 - Usa i subagenti quando le parti compongono un unico risultato che integri subito. Proponi sessioni separate quando un lavoro è lungo, ha una propria pull request, riguarda un altro repository o richiede decisioni dell'utente lungo la strada.
+
+## Test prima del codice
+
+1. **Decidi tu i casi da provare**, compresi errori e limiti. Bastano poche righe.
+2. **Fai scrivere i test al modello locale** a partire da quei casi e dall'interfaccia. Se non è disponibile, o i test richiedono di esplorare il progetto, a uno `sviluppatore` diverso da chi scriverà il codice.
+3. **Rileggili prima di usarli.** Un test sbagliato fa scrivere codice sbagliato che sembra giusto. Controlla che provino i tuoi casi e che falliscano senza la funzione.
+4. **Mettili nel commit di partenza**, così chi scrive il codice li esegue da solo. Nessuno li modifica per farli passare.
+
+Per lavori piccoli scrivi tu i test, se è più veloce che spiegarli.
+
+Ogni test dichiara dove può girare, nel nome, con un'etichetta o con il meccanismo già usato dal progetto:
+
+- **ovunque:** non dipende dalla macchina. È la scelta normale.
+- **solo su GitHub:** cambia impostazioni del PC, tocca programmi o dati dell'utente, richiede un altro sistema operativo o un servizio che qui può mancare. Scrivi il motivo accanto.
+
+Sul PC un test solo su GitHub risulta **saltato**, mai superato né fallito, e resta da controllare sulla pull request. Un test che fallisce a volte non va spostato su GitHub per nasconderlo: di solito manca un'attesa con limite di tempo.
 
 ## Rami e pull request
 
@@ -62,7 +78,7 @@ Se il progetto ha già i suoi workflow, proponi la modifica e aspetta la rispost
 ## Integrazione e verifica
 
 1. Leggi le differenze di ogni ramo prima di unirlo. Il resoconto di chi ha scritto il codice non è una prova.
-2. Unisci un ramo alla volta ed esegui i test dopo ogni unione.
-3. Chiama `revisore` se la modifica tocca sicurezza, dati, soldi, interfacce pubbliche o molti file. Per il resto bastano i test.
+2. Unisci un ramo alla volta, compila ed esegui i test dopo ogni unione.
+3. Chiama `revisore` se la modifica tocca sicurezza, dati, soldi, interfacce pubbliche o molti file. Per il resto bastano i test. Chiamalo solo quando il codice compila e i test che girano qui sono superati, e passagli gli esiti.
 4. Dichiara concluso un lavoro solo dopo aver eseguito il comando che lo dimostra, e riportane l'esito.
 5. Dopo due tentativi falliti dello stesso esecutore, passa il lavoro al livello superiore: modello locale, poi Sonnet, poi Opus.

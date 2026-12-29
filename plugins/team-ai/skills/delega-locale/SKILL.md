@@ -78,7 +78,7 @@ In locale gira un solo compito alla volta, di testo o di immagini. L'ordine lo d
 
 ## Come scrivere l'incarico
 
-Per il codice, scrivi prima tu l'interfaccia e i test. Poi compila:
+Per il codice, scrivi prima tu l'interfaccia e decidi i casi da provare. I test puoi scriverli tu o farli scrivere al modello in un compito separato, prima del codice: rileggili, perché da lì in poi decidono che cosa è giusto. Chiedigli di segnare ognuno come "ovunque" o "solo su GitHub", con il motivo. Poi compila:
 
 - **ruolo:** una frase, con linguaggio e versione.
 - **contesto:** interfaccia esatta, tipi usati, test da superare, un esempio di input e output. Tutto completo, mai troncato. Ciò che è già in un file va in `file_contesto`.
@@ -106,7 +106,7 @@ Se la risposta riguarda file lunghi, controlla a campione sui file i punti su cu
 1. **Leggi il codice prima di eseguirlo.** Scarta accessi a rete o file, comandi di sistema e dipendenze che non hai chiesto. Verifica che ogni pacchetto citato esista davvero.
 2. **Eseguilo solo con `esegui_isolato`**, mai con Bash o altri strumenti. Il contenitore non ha rete e vede solo la cartella delle bozze, in sola lettura: metti lì anche i test, e fai scrivere i file temporanei in `/tmp`. Se risponde NON ESEGUITO, chiedi all'utente prima di fare altro.
 3. Sposta tu il file nel progetto solo quando l'hai letto e i test isolati passano. Da quel momento è codice del progetto e ne rispondi tu.
-4. Usa i test che hai scritto tu. Non accettare test riscritti dal modello per farli passare.
-5. Correggi tu gli errori piccoli. Per quelli grandi vale la regola dei due tentativi.
+4. Usa i test che hai scritto o approvato tu. Non accettare test riscritti dal modello per farli passare.
+5. Correggi tu gli errori di una riga. Per gli altri rimanda al modello il suo file con `file_contesto` e le sole righe di errore del compilatore o del test, senza analizzarle tu. Vale la regola dei due tentativi: poi passa a Sonnet.
 
 Nel resoconto all'utente indica che cosa ha scritto il modello locale e come l'hai verificato.

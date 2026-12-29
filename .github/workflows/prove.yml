@@ -29,9 +29,6 @@ jobs:
         if: runner.os == 'Linux'
         run: docker pull -q busybox
       - name: Prove con un modello finto
-        env:
-          PROVA_FIREWALL: ${{ runner.os == 'Windows' && '1' || '' }}
-          PROVA_DOCKER: ${{ runner.os == 'Linux' && '1' || '' }}
         run: node ../prove/prova.mjs "$PWD/target/release/guardiano${{ runner.os == 'Windows' && '.exe' || '' }}"
       - name: Prepara il plugin
         if: runner.os == 'Windows'
