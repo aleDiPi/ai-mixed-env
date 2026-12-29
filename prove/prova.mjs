@@ -199,13 +199,21 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  assert.ok(!fs.readdirSync(G).some(x=>/^immagine/.test(x)));
  // Una storia: una sceneggiatura, poi una scena alla volta che guarda la precedente. Fermata, riprende da dove era.
  const storia=()=>q('/api/storia'),pronte=async()=>(await storia()).storia.scene.filter(x=>x.pronta).length;
- assert.equal((await storia()).storia,null);await assert.rejects(q('/api/prosegui',{}),/Nessuna storia/);
+ assert.equal((await storia()).storia,null);for(const via of ['/api/prosegui','/api/scena'])await assert.rejects(q(via,{numero:1}),/Nessuna storia/);
  for(const [x,errore] of [[{testo:' ',immagini:4},/Scrivi/],[{testo:'x',immagini:2},/da 3 a 20/],[{testo:'x'.repeat(6001),immagini:4},/troppo lungo/]])await assert.rejects(q('/api/storia',x),errore);
  await q('/api/storia',{testo:'PRIVATO Ada va al mare',immagini:4});for(let k=0;k<200&&!((await storia()).storia&&await pronte()>=2);k++)await new Promise(z=>setTimeout(z,100));
- d1=await q('/api/diretto');assert.equal(d1.storia,true);assert.equal(d1.testo,'');assert.match(d1.nota,/immagine [234] di 4/);await q("/api/ferma",{});d1=await esito();assert.match(d1.errore,/annullat|fermato/i);const fatte=await pronte();assert.ok(fatte>=2&&fatte<4);
- await q('/api/prosegui',{});d1=await esito();assert.equal(d1.errore,null);let st=(await storia()).storia;assert.deepEqual([st.titolo,st.solo_testo,st.scene.length,st.scene[3]],['Prova',false,4,{testo:'PRIVATO 4',secondi:4,pronta:true,cancellata:false}]);
+ d1=await q('/api/diretto');assert.equal(d1.storia,true);assert.equal(d1.testo,'');assert.match(d1.nota,/immagine [234] di 4/);await q("/api/ferma",{});d1=await esito();assert.match(d1.errore,/annullat|fermato/i);const fatte=await pronte();assert.ok(fatte>=2&&fatte<4);await assert.rejects(q('/api/scena',{numero:4}),/non è ancora stata creata/);
+ await q('/api/prosegui',{});d1=await esito();assert.equal(d1.errore,null);let st=(await storia()).storia;assert.deepEqual([st.titolo,st.solo_testo,st.scene.length,st.scene[3]],['Prova',false,4,{testo:'PRIVATO 4',secondi:4,pronta:true,cancellata:false,versione:0}]);
  assert.match(await q('/api/storia/1'),/^scena 1\n[^\[]*Ada: cappotto rosso[^\[]*1024x688 seme \d+$/);assert.match(await q('/api/storia/2'),/^scena 2\n[^\[]*reference image[^]*\[prima: scena 1\n/);
  await assert.rejects(q('/api/storia/5'),/non disponibile/);await assert.rejects(q('/api/prosegui',{}),/già completa/);assert.ok((await storia()).secondi_immagine>0);
+ // Rifare una scena: da capo con un altro seme, o correggendo quella che c'è. Le altre non cambiano.
+ for(const [x,errore] of [[{numero:9},/Numero non valido/],[{numero:0},/Numero non valido/],[{numero:1,correzione:'x'.repeat(2001)},/troppo lung/]])await assert.rejects(q('/api/scena',x),errore);
+ const scena=async x=>{await q('/api/scena',x);const d=await esito();assert.equal(d.errore,null);assert.equal(d.storia,true);return q('/api/storia/'+x.numero);},versioni=async()=>(await storia()).storia.scene.map(x=>x.versione);
+ const una=await q('/api/storia/1'),due=await q('/api/storia/2'),rifatta=await scena({numero:2});assert.match(rifatta,/^scena 2\n[^]*\[prima: scena 1\n/);assert.notEqual(rifatta,due);assert.equal(await q('/api/storia/1'),una);assert.deepEqual(await versioni(),[0,1,0,0]);
+ // La prima non ha scene prima di sé: guarda quella dopo. La correzione parte dall'immagine stessa.
+ assert.match(await scena({numero:1}),/^scena 1\n[^]*\[prima: scena 2\n/);assert.match(await scena({numero:3,correzione:'PRIVATO cappello verde'}),/^PRIVATO cappello verde\n[^\[]*1024x688 seme \d+[^\[]*\[prima: scena 3\n/);
+ // Fermata a metà, resta quella di prima.
+ await q('/api/scena',{numero:2,correzione:''});await new Promise(z=>setTimeout(z,300));await q('/api/ferma',{});d1=await esito();assert.match(d1.errore,/annullat|fermato/i);assert.equal(await q('/api/storia/2'),rifatta);assert.deepEqual(await versioni(),[1,1,1,0]);
  // Un modello che non accetta riferimenti racconta lo stesso, con le sole descrizioni.
  await q('/api/storia',{testo:'NORIF',immagini:3});d1=await esito();assert.equal(d1.errore,null);st=(await storia()).storia;assert.ok(st.solo_testo&&st.scene.every(x=>x.pronta));assert.ok(!(await q('/api/storia/3')).includes('[prima'));
  for(const x of fs.readdirSync(G).filter(x=>fs.statSync(path.join(G,x)).isFile()))assert.ok(!/^immagine/.test(x)&&!fs.readFileSync(path.join(G,x),'utf8').includes('PRIVATO'),x);

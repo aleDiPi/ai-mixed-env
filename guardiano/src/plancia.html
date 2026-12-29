@@ -45,6 +45,7 @@ dialog.largo{width:min(800px,calc(100vw - 24px))}
 .riga{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:12px}
 .riga select{min-width:0;max-width:100%;padding:6px 8px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
 .riga .fine{margin-left:auto;display:flex;gap:10px}
+.riga .cambia{flex:1;min-width:0;padding:6px 10px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
 .modello{margin-top:8px;padding:8px 8px 8px 12px;flex-wrap:wrap}
 .modello>span:first-child{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 .modello b{display:block;font-weight:600}
@@ -409,7 +410,7 @@ async function segui(){
 let aggiornaDiretto=null;
 function nomeFoto(){const d=new Date(),n=x=>String(x).padStart(2,'0');return `immagine-${d.getFullYear()}-${n(d.getMonth()+1)}-${n(d.getDate())}-${n(d.getHours())}${n(d.getMinutes())}${n(d.getSeconds())}.png`}
 const lavora=()=>!!seguiti?.in_corso;
-async function chiedi(via,dati){const r=await api(via,dati);numero=r.numero;traduce=via==='/api/traduci';seguiti={in_corso:true,immagine:via==='/api/immagine',storia:via==='/api/storia'||via==='/api/prosegui',traduce,nota:''};segui()}
+async function chiedi(via,dati){const r=await api(via,dati);numero=r.numero;traduce=via==='/api/traduci';seguiti={in_corso:true,immagine:via==='/api/immagine',storia:['/api/storia','/api/prosegui','/api/scena'].includes(via),traduce,nota:''};segui()}
 function testoRicco(t){
  // I blocchi tra ``` diventano riquadri di codice; il resto è testo semplice, mai HTML.
  return t.split(/^```/m).map((p,i)=>{
@@ -540,9 +541,12 @@ const racconto=(()=>{
    if(chi!==letta){letta=chi;foto.forEach((_,i)=>lascia(i));foto=[];qui=0;segue=true;ferma()}
    for(const [i,x] of s.scene.entries()){
     if(x.cancellata)lascia(i);
-    else if(x.pronta&&!foto[i]){
+    else if(x.pronta&&foto[i]?.versione!==x.versione){
      const b=await fetch('/api/storia/'+(i+1),{headers:{'X-Guardiano':chiave}});if(!b.ok)continue;
-     foto[i]={src:URL.createObjectURL(await b.blob())};if(segue)qui=i;
+     const vecchia=foto[i];foto[i]={src:URL.createObjectURL(await b.blob()),versione:x.versione};
+     if(vecchia)URL.revokeObjectURL(vecchia.src);
+     // Una scena rifatta non sposta il carosello.
+     if(segue&&!x.versione)qui=i;
     }
    }
   }
@@ -588,6 +592,9 @@ const racconto=(()=>{
   // Riempie comunque la finestra, anche se il browser non concede lo schermo intero.
   const schermo=si=>{palco.classList.toggle('pieno',si);if(si){palco.focus();palco.requestFullscreen?.().catch(()=>{})}else if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
   palco.onfullscreenchange=()=>{if(!document.fullscreenElement)schermo(false)};
+  const cambia=el('input',{type:'text',className:'cambia',maxLength:2000,placeholder:'Che cosa cambiare. Vuoto: la ridisegna da capo',onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();rifai.click()}}});
+  cambia.setAttribute('aria-label','Che cosa cambiare');
+  const rifai=b('Rifai scena',async()=>{try{await chiedi('/api/scena',{numero:qui+1,correzione:cambia.value});cambia.value='';disegnaStoria()}catch(x){errore(x)}}),rifare=el('div',{className:'riga'},cambia,rifai);
   // Lo zoom resta sull'immagine scelta, anche se intanto ne arrivano altre.
   const zoom=()=>{const f=foto[qui];if(f){ferma();disegnaStoria();lente.apri(()=>f)}};
   const conto=el('span',{className:'sotto'}),play=b('Riproduci',()=>{if(suona)ferma();else{suona=true;if(qui>=s.scene.length-1)qui=Math.max(0,foto.findIndex(Boolean));batti()}disegnaStoria()}),pieno=b('Schermo intero',()=>schermo(true));
@@ -601,8 +608,9 @@ const racconto=(()=>{
    const x=s?.scene[qui],tot=s?.scene.length||0,fatte=s?s.scene.filter(y=>y.pronta||y.cancellata).length:0;
    conta();t.disabled=n.disabled=scrive();
    crea.hidden=scrive();crea.disabled=lavora();stop.hidden=!scrive();riprendi.hidden=!s||fatte===tot||lavora();
-   palco.hidden=comandi.hidden=titolo.hidden=!s;document.querySelector('#corpo .spiega').hidden=!!s;
+   palco.hidden=comandi.hidden=titolo.hidden=rifare.hidden=!s;document.querySelector('#corpo .spiega').hidden=!!s;
    if(s){
+    rifai.disabled=lavora()||!(x.pronta||x.cancellata);
     scrivi(titolo,s.titolo);scrivi(frase,x.testo);const f=foto[qui];img.hidden=!f;vuota.hidden=!!f;if(f&&img.src!==f.src)img.src=f.src;img.alt=x.testo;
     scrivi(vuota,x.cancellata?'Cancellata per liberare memoria.':scrive()?'In lavorazione.':'Non ancora creata.');
     prima.disabled=qui<=0;dopo.disabled=qui>=tot-1;scrivi(conto,`${qui+1} di ${tot}, storia di ${durata(s.scene.reduce((a,y)=>a+y.secondi,0))}`);
@@ -611,10 +619,10 @@ const racconto=(()=>{
    if(!mia())return;
    const mancano=s&&scrive()&&/^immagine/.test(seguiti.nota)?(tot-fatte)*(tempo||65):0;
    esito.className='sotto'+(seguiti.errore?' errore':'');
-   scrivi(esito,seguiti.errore?(/annullat|^fermato\.?$/i.test(seguiti.errore)?'Fermata.':seguiti.errore)+(s&&fatte<tot?' Con Riprendi crei le immagini che mancano.':''):scrive()?`In lavorazione${seguiti.nota?': '+seguiti.nota:''}.${mancano?` Mancano circa ${durata(mancano)}.`:''} Puoi già guardare le immagini pronte.`:'Storia completa. Scaricala per tenerla: sparisce se ne crei un\'altra, chiudi o ricarichi la pagina.'+(s?.solo_testo?' Il modello delle immagini non accetta riferimenti: i personaggi possono cambiare un po\' da una scena all\'altra.':''));
+   scrivi(esito,seguiti.errore?(/annullat|^fermato\.?$/i.test(seguiti.errore)?'Fermata.':seguiti.errore)+(s&&fatte<tot?' Con Riprendi crei le immagini che mancano.':''):scrive()?`In lavorazione${seguiti.nota?': '+seguiti.nota:''}.${mancano?` Mancano circa ${durata(mancano)}.`:''} Puoi già guardare le immagini pronte.`:s&&fatte<tot?'Con Riprendi crei le immagini che mancano.':'Storia completa. Scaricala per tenerla: sparisce se ne crei un\'altra, chiudi o ricarichi la pagina.'+(s?.solo_testo?' Il modello delle immagini non accetta riferimenti: i personaggi possono cambiare un po\' da una scena all\'altra.':''));
   }
   t.oninput=()=>idea=t.value;n.oninput=conta;mostra=disegnaStoria;
-  apri('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},riprendi,stop,crea)),stima,esito,titolo,comandi,palco);
+  apri('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},riprendi,stop,crea)),stima,esito,titolo,comandi,palco,rifare);
   $('popup').classList.add('largo');disegnaStoria();t.focus();if(!lavora())leggi().catch(()=>{});
  }
  return {leggi,apri:apriStoria,chiudi(){ferma();mostra?.()}};
