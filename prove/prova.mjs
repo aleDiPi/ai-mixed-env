@@ -20,6 +20,8 @@ function cliente(){const p=spawn(BIN,['mcp'],{env:ENV});let n=0,buf='';const at=
  const q=(method,params)=>new Promise(z=>{const id=++n;at.set(id,z);p.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n');});
  return {p,q,t:async(name,a={})=>{const r=(await q('tools/call',{name,arguments:a})).result;return {e:r.isError,x:r.content[0].text};}};}
 let c=cliente(); let n=0; const test=async(nome,f)=>{await f();n++;console.log('ok',nome);};
+// Le prove che dipendono dalla macchina o che la cambiano girano solo su GitHub: altrove risultano saltate, mai superate né fallite.
+let saltate=0; const soloGithub=async(nome,motivo,f)=>{if(process.env.GITHUB_ACTIONS)return test(nome,f);saltate++;console.log('saltata, solo su GitHub:',nome+'.',motivo);};
 await test('senza configurazione',async()=>{await c.q('initialize',{protocolVersion:'2025-06-18'});assert.equal((await c.q('tools/list')).result.tools.length,7);const x=(await c.t('stato')).x;assert.match(x,/NON DISPONIBILE/);assert.doesNotMatch(x,/AGGIORNAMENTO/);assert.match(x,/bozze/);assert.match(x,/unione automatica/);assert.ok(!fs.existsSync(path.join(P,'bozze')));});
 cfg(); const f=x=>path.join(ok,x);
 await test('stato e avviso contesto',async()=>{assert.equal((await c.q('tools/list')).result.tools.length,7);const r=await c.t('stato');assert.match(r.x,/finto/);assert.match(r.x,/ATTENZIONE/);});
@@ -108,14 +110,14 @@ await test('token usati: ogni risposta una volta, locale a parte, nessun testo s
  assert.deepEqual(t.cloud.oggi,{entrata:4,uscita:47,cache_letta:2000,cache_scritta:100});assert.equal(t.cloud.settimana.uscita,47);assert.equal(t.cloud.totale.uscita,52);
  assert.deepEqual(t.locale.oggi,{entrata:20,uscita:30,cache_letta:100,cache_scritta:0});assert.ok(!fs.readFileSync(path.join(G,'token-cloud.json'),'utf8').includes('SEGRETO'));});
 await test('codice isolato: cartelle e nomi rifiutati',async()=>{cfg();for(const x of [{cartella:fuori},{cartella:f('link')},{cartella:P},{immagine:'--privileged'},{comando:[]}]){const r=await isolata(x);assert.ok(r.e,r.x);assert.doesNotMatch(r.x,/NON ESEGUITO|FALLITO|RIUSCITO/);}});
-if(process.env.PROVA_DOCKER)await test('codice isolato: niente rete, niente scrittura, solo le bozze',async()=>{cfg({secondi_massimi:5});
+if(process.platform==='linux')await soloGithub('codice isolato: niente rete, niente scrittura, solo le bozze','Serve Docker con l\'immagine busybox.',async()=>{cfg({secondi_massimi:5});
  fs.writeFileSync(f('ciao.sh'),'cat in.txt; ls /sys/class/net');const r=await isolata({comando:['sh','ciao.sh']});assert.match(r.x,/RIUSCITO/);assert.match(r.x,/CONTENUTO-INPUT\s*lo\s/);assert.doesNotMatch(r.x,/eth0/);
  assert.match((await isolata({comando:['wget','-T','3','-O-','http://1.1.1.1']})).x,/FALLITO[^]*unreachable/);
  assert.match((await isolata({comando:['touch','/bozze/nuovo']})).x,/FALLITO[^]*Read-only/);assert.ok(!(await isolata({comando:['touch','/tmp/nuovo']})).e);
  assert.match((await isolata({comando:['cat','/bozze/link/segreto.txt']})).x,/FALLITO/);
  assert.match((await isolata({comando:['sleep','60']})).x,/FERMATO: superati 5/);
  assert.match((await isolata({immagine:'inesistente:1'})).x,/NON ESEGUITO.*docker pull/);});
-else await test('codice isolato: senza Docker o senza immagine non esegue',async()=>{assert.match((await isolata({immagine:'inesistente:1'})).x,/NON ESEGUITO/);});
+if(process.platform!=='linux'||!process.env.GITHUB_ACTIONS)await test('codice isolato: senza Docker o senza immagine non esegue',async()=>{assert.match((await isolata({immagine:'inesistente:1'})).x,/NON ESEGUITO/);});
 await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  const LS=path.join(path.dirname(BIN),'examples','llama-server'+(process.platform==='win32'?'.exe':''));
  const [grande,piccolo,rotto,disegni]=['grande','piccolo','rotto','disegni'].map(x=>{const p=path.join(T,x+'.gguf');fs.writeFileSync(p,'');return p;});
@@ -167,7 +169,7 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  await assert.rejects(q('/api/traduci',{testo:' '}),/Scrivi/);await q('/api/traduci',{testo:'PRIVATO QUANTI'});d1=await esito();assert.equal(d1.errore,null);assert.match(d1.testo,/^sono (grande|piccolo), 2 messaggi$/);
  await assert.rejects(chat([' ']),/Scrivi/);await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:500,altezza:512}),/multipli/);await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:2048,altezza:2048}),/troppo grande/);
  // Un'immagine di Claude in corso: la chat aspetta, poi passa davanti agli altri compiti.
- await m('immagine','w1.png');await new Promise(z=>setTimeout(z,1200));await m('immagine','w2.png');await q('/api/chat',{messaggi:[{mio:true,testo:'PRIVATO'}]});await assert.rejects(chat(['x']),/in corso/);assert.match((await q('/api/diretto')).nota,/tocca a te/);
+ await m('immagine','w1.png');await new Promise(z=>setTimeout(z,1200));await m('immagine','w2.png');await q('/api/chat',{messaggi:[{mio:true,testo:'PRIVATO'}]});await assert.rejects(chat(['x']),/in corso/);let nota='';for(let k=0;k<20&&!nota;k++){nota=(await q('/api/diretto')).nota;await new Promise(z=>setTimeout(z,50));}assert.match(nota,/tocca a te/);
  d1=await esito();assert.equal(d1.testo,'sono grande',d1.errore);assert.ok(fs.existsSync(f('w1.png'))&&!fs.existsSync(f('w2.png')));for(let k=0;k<60&&!fs.existsSync(f('w2.png'));k++)await new Promise(z=>setTimeout(z,300));assert.ok(fs.existsSync(f('w2.png')));
  await q('/api/immagine',{descrizione:'PRIVATO lago',larghezza:512,altezza:512});await new Promise(z=>setTimeout(z,1500));const s1=await q('/api/stato');assert.match(s1.diretto.nota,/passo \d di 5/);assert.equal(s1.modello.in_uso,true);
  d1=await esito();assert.equal(d1.errore,null);assert.match(await q('/api/immagine'),/^PRIVATO lago 512x512/);assert.ok(!fs.existsSync(path.join(G,'immagini'))&&!fs.existsSync(path.join(G,'immagine.png')));
@@ -236,7 +238,7 @@ await test('motore: avvia, cambia livello, riusa, si spegne',async()=>{
  M();r=await prova('piccolo');console.log('  ',r.trim());assert.match(r,/contesto fino a 16384 token, 50 token/);assert.equal(JSON.parse(fs.readFileSync(path.join(G,'motore.json'))).processo,null);
  assert.equal(JSON.parse(fs.readFileSync(path.join(G,'modelli-provati.json')))[piccolo].contesto_massimo,16384);
  cfg();});
-if(process.platform==='win32'&&process.env.PROVA_FIREWALL)await test('firewall: blocca internet, non questo PC, e si accorge se il programma cambia',async()=>{
+if(process.platform==='win32')await soloGithub('firewall: blocca internet, non questo PC, e si accorge se il programma cambia','Modifica le regole del firewall di Windows.',async()=>{
  // Un finto llama-server.exe: Node con quel nome, che a richiesta prova a uscire su internet.
  const codice="require('http').createServer((q,r)=>{const s=require('net').connect(443,'github.com');const f=x=>{s.destroy();r.end(x)};s.setTimeout(5000,()=>f('chiuso'));s.on('connect',()=>f('aperto'));s.on('error',()=>f('chiuso'))}).listen(+process.argv[1],'127.0.0.1',()=>console.log('su'))";
  const porta=18091,D1=path.join(T,"l'IA uno"),D2=path.join(T,'due');for(const d of [D1,D2]){fs.mkdirSync(d);fs.copyFileSync(process.execPath,path.join(d,'llama-server.exe'));}
@@ -252,7 +254,7 @@ if(process.platform==='win32'&&process.env.PROVA_FIREWALL)await test('firewall: 
  assert.match(fw('aggiungi'),/attiva/);assert.equal(await esce(),'chiuso');}
  finally{assert.match(fw('togli'),/assente/);assert.equal(await esce(),'aperto');await giu(x);}
  cfg();});
-if(process.platform==='win32')await test('icona: parte con Claude, apre la plancia con un clic, si spegne da sola',async()=>{cfg();
+if(process.platform==='win32')await soloGithub('icona: parte con Claude, apre la plancia con un clic, si spegne da sola','Clicca l\'icona e chiude la plancia: potrebbero essere quelle del Guardiano installato.',async()=>{cfg();
  const processi=()=>execFileSync('powershell',['-NoProfile','-Command',"Get-CimInstance Win32_Process -Filter \"Name='guardiano.exe'\" | ForEach-Object { \"$($_.ProcessId) $([int]($_.WorkingSetSize/1MB)) MB $($_.CommandLine)\" }"],{encoding:'utf8'}).split('\n').map(x=>x.trim()).filter(Boolean);
  const {GUARDIANO_SENZA_ICONA,...env}=ENV;const m=spawn(BIN,['mcp'],{env});await new Promise(z=>setTimeout(z,4000));
  let p=processi();console.log('  ',p.filter(x=>/ icona/.test(x)));assert.equal(p.filter(x=>/ icona --con-claude/.test(x)).length,1);assert.equal(p.filter(x=>/ plancia/.test(x)).length,0);
@@ -267,4 +269,4 @@ if(process.platform==='win32')await test('icona: parte con Claude, apre la planc
  assert.equal(icone(),1);c.p.stdin.end();await new Promise(z=>setTimeout(z,9000));assert.equal(icone(),0);
  // Avviata a mano, dice se Windows l'ha accettata.
  const i=spawn(BIN,['icona'],{env:ENV});const riga=await new Promise(z=>i.stdout.once('data',d=>z(''+d)));console.log('  ',riga.trim());i.kill();assert.match(riga,/Icona/);});
-console.log(n,'prove superate'); c.p.kill(); srv.closeAllConnections(); srv.close(); fs.rmSync(T,{recursive:true});
+console.log(n,'prove superate'+(saltate?`, ${saltate} da fare su GitHub`:'')); c.p.kill(); srv.closeAllConnections(); srv.close(); fs.rmSync(T,{recursive:true});

@@ -13,7 +13,11 @@ cargo build --release --bins --examples
 node ../prove/prova.mjs target/release/guardiano
 ```
 
-Su Windows l'ultimo percorso finisce con `.exe`. Le prove usano modelli finti e una porta scelta da loro: non serve la scheda grafica. Non lanciare `cargo fmt`: il codice ha righe più lunghe.
+Su Windows l'ultimo percorso finisce con `.exe`. Le prove usano modelli finti e una porta scelta da loro: non serve la scheda grafica. Eseguile sul PC prima di aprire una pull request.
+
+In `prova.mjs` ogni prova dichiara dove gira: `test` ovunque, `soloGithub` solo su GitHub, con il motivo. Usa la seconda se la prova cambia le impostazioni del PC, tocca un Guardiano installato o richiede programmi che possono mancare. Sul PC risulta saltata: non contarla come superata. Aspetta le condizioni con un limite di tempo invece di contare su una pausa fissa.
+
+Non lanciare `cargo fmt`: il codice ha righe più lunghe.
 
 Se Rust manca, non installarlo senza chiedere: le stesse prove partono su GitHub, su Windows e Ubuntu, per ogni pull request verso `main`. Ogni push le fa ripartire, quindi raccogli le modifiche.
 
