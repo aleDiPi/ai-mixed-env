@@ -249,6 +249,10 @@ fn livello_adatto(voluto: Livello, ultima_grafica: u64, ora: u64, attesa_min: u3
 
 /// A turno preso: un generatore di immagini aperto da un altro programma riempirebbe la scheda video.
 pub fn nessun_generatore() -> Result<(), String> {
+    // Le prove girano insieme e ognuna ha il suo finto sd-cli.
+    if std::env::var_os("GUARDIANO_IGNORA_GENERATORI").is_some() {
+        return Ok(());
+    }
     let mut s = System::new().map_err(|e| e.to_string())?;
     s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
     let aperto = s.processes().values().any(|p| {
