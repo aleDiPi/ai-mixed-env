@@ -270,6 +270,11 @@ pub fn precedence() -> bool {
     read_current().next_level(limits::unix_now(), missing).is_some_and(|l| l.category == Category::Image)
 }
 
+/// C'è un lavoro pronto a partire: il modello locale sta per essere occupato.
+pub fn has_work() -> bool {
+    read_current().next_level(limits::unix_now(), missing).is_some()
+}
+
 /// Esegue i lavori di questo progetto quando arriva il loro turno. `pronto` dice perché
 /// il modello locale non può lavorare adesso; `esegui` fa il lavoro, a turno già preso.
 pub fn work(

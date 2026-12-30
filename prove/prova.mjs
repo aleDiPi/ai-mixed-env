@@ -1,7 +1,7 @@
 import http from 'node:http'; import { execFileSync, spawn, spawnSync } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import assert from 'node:assert/strict';
 // Le prove sono divise in gruppi indipendenti, ognuno con la sua cartella, le sue porte e i suoi processi. Senza indicarne uno partono
 // insieme; "pc" resta per ultimo e da solo, perché guarda i processi di tutto il computer. Uno solo: node prova.mjs <programma> storia
-const GROUPS=['base','plancia','coda','motore','immagini','modelli','storia','pc'],group=process.argv[3];
+const GROUPS=['base','plancia','coda','motore','immagini','modelli','confronto','storia','pc'],group=process.argv[3];
 if(!group){
  const startedAt=Date.now(),runGroup=label=>new Promise(z=>{const source=Date.now(),p=spawn(process.execPath,[process.argv[1],process.argv[2],label]);let text='';for(const s of [p.stdout,p.stderr])s.on('data',d=>text+=d);
   p.on('close',code=>{const [,doneCount,skipped]=/(\d+) prove superate(?:, (\d+) da fare)?/.exec(text)||[];const passed=code===0&&doneCount!==undefined;console.log(`--- ${label}: ${passed?'superato':'FALLITO'} in ${Math.round((Date.now()-source)/1000)} s\n${text.trim()}`);z({nome:label,bene:passed,fatte:+(doneCount||0),saltate:+(skipped||0)});});});
@@ -25,7 +25,7 @@ const srv=http.createServer((q,r)=>{ if(q.url==='/v1/models')return r.end('{"dat
   const par='In questo paragrafo '+Array.from({length:120},(_,i)=>'parola'+(i*7919%997)).join(' ')+'. ';
   while(!fin&&sentCount<20000){sentCount++; if(mode==='loop')s('Aspetta, ricontrollo. '); if(mode==='pensa')s('Hmm, vediamo. ','reasoning_content'); if(mode==='lungo')s(par.split(' ')[sentCount%122]+' '); if(sentCount%50===0)await new Promise(z=>setImmediate(z));} if(!fin)r.end();
  });}); await new Promise(z=>srv.listen(0,'127.0.0.1',z));
-const G=path.join(T,'guardiano'), P=path.join(T,'progetto'); fs.mkdirSync(G); fs.mkdirSync(P); const ENV={...process.env,GUARDIANO_CARTELLA:G,GUARDIANO_SENZA_BROWSER:'1',GUARDIANO_SENZA_ICONA:'1',GUARDIANO_IGNORA_GENERATORI:'1',GUARDIANO_CLAUDE:'',CLAUDE_PROJECT_DIR:P,CLAUDE_CONFIG_DIR:path.join(T,'claude')}; const cfgF=path.join(G,'config.json'); const cfg=(x={})=>fs.writeFileSync(cfgF,JSON.stringify({indirizzo:`http://127.0.0.1:${srv.address().port}`,cartelle_scrittura:[ok],cartelle_lettura:[ok],secondi_senza_risposta:2,cpu_carico_max:0,ram_libera_min_gb:0,gpu_carico_max:0,vram_altri_max_mb:0,schermo_intero:false,...x}));
+const G=path.join(T,'guardiano'), P=path.join(T,'progetto'); fs.mkdirSync(G); fs.mkdirSync(P); const ENV={...process.env,GUARDIANO_CARTELLA:G,GUARDIANO_SENZA_BROWSER:'1',GUARDIANO_SENZA_ICONA:'1',GUARDIANO_IGNORA_GENERATORI:'1',GUARDIANO_CLAUDE:'',CLAUDE_PROJECT_DIR:P,CLAUDE_CONFIG_DIR:path.join(T,'claude')}; const cfgF=path.join(G,'config.json'); const cfg=(x={})=>fs.writeFileSync(cfgF,JSON.stringify({indirizzo:`http://127.0.0.1:${srv.address().port}`,cartelle_scrittura:[ok],cartelle_lettura:[ok],secondi_senza_risposta:2,cpu_carico_max:0,gpu_temp_max:0,gpu_hotspot_max:0,ram_libera_min_gb:0,gpu_carico_max:0,vram_altri_max_mb:0,schermo_intero:false,...x}));
 function client(env=ENV){const p=spawn(BIN,['mcp'],{env});let n=0,buf='';const at=new Map();p.stdout.on('data',d=>{buf+=d;const l=buf.split('\n');buf=l.pop();for(const x of l){const j=JSON.parse(x);at.get(j.id)?.(j);}});p.stderr.on('data',d=>console.log('ERR',''+d));
  const q=(method,params)=>new Promise(z=>{const id=++n;at.set(id,z);p.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n');});
  return {p,q,t:async(name,a={})=>{const r=(await q('tools/call',{name,arguments:a})).result;return {e:r.isError,x:r.content[0].text};}};}
@@ -64,6 +64,13 @@ await test('hardware: non parte e si ferma a metà',async()=>{cfg({ram_libera_mi
 await test('Solo cloud ferma il compito in corso',async()=>{cfg({secondi_senza_risposta:60});const r=c.t('rispondi',{compito:'x'});await new Promise(z=>setTimeout(z,1200));cfg({preferenza:'cloud'});assert.match((await r).x,/FERMATO \(utente\)/);assert.match((await c.t('rispondi',{compito:'x'})).x,/PREFERISCI CLOUD/);});
 const statusBar=(p,windowName='five_hour')=>new Promise(z=>{const b=spawn(BIN,['barra'],{env:ENV});let o='';b.stdout.on('data',d=>o+=d);b.on('close',()=>z(o));b.stdin.end(JSON.stringify({rate_limits:{[windowName]:{used_percentage:p,resets_at:Math.floor(Date.now()/1000)+3600}}}));});
 await test('piano quasi finito: preferisce il locale',async()=>{mode='codice';cfg();assert.match(await statusBar(91.4),/91%/);assert.match((await c.t('stato')).x,/PREFERISCI LOCALE.*91%/);assert.ok(!(await c.t('rispondi',{compito:'x'})).e);cfg({ram_libera_min_gb:4000});assert.match((await c.t('stato')).x,/ASPETTA/);assert.match(await statusBar(10),/10%/);cfg();assert.match((await c.t('stato')).x,/EQUILIBRIO/);});
+await test('Preferisci locale: niente Sonnet se il modello locale è libero',async()=>{
+ const hook=x=>new Promise(z=>{const b=spawn(BIN,['ruoli'],{env:ENV});let o='';b.stdout.on('data',d=>o+=d);b.on('close',()=>z(o&&JSON.parse(o).hookSpecificOutput));b.stdin.end(JSON.stringify({tool_name:'Agent',tool_input:{prompt:'x',...x}}));}),dev={subagent_type:'team-ai:sviluppatore'},denied=async x=>(await hook(x)).permissionDecision==='deny';
+ mode='codice';cfg({preferenza:'locale'});assert.match((await c.t('stato')).x,/PREFERISCI LOCALE.*non avviare agenti Sonnet/);assert.ok(await denied(dev));assert.ok(await denied({subagent_type:'general-purpose',model:'sonnet'}));for(const x of [{subagent_type:'team-ai:revisore',model:'sonnet'},{subagent_type:'Explore'}])assert.ok(!await denied(x));
+ // Occupato, spento, PC sotto sforzo o altra modalità: gli sviluppatori servono.
+ mode='lento';const job=c.t('rispondi',{compito:'x'});await new Promise(z=>setTimeout(z,1100));assert.ok(!await denied(dev));await job;assert.ok(await denied(dev));
+ for(const x of [{preferenza:'locale',ram_libera_min_gb:4000},{preferenza:'locale',indirizzo:'http://127.0.0.1:9'},{}]){cfg(x);assert.ok(!await denied(dev));}
+ cfg({ruolo_sviluppatore:'opus'});assert.equal((await hook(dev)).updatedInput.model,'opus');mode='codice';cfg();});
 await test('percentuali del piano da Claude Code, senza chiederle due volte',async()=>{
  const g=path.join(T,'piano');fs.mkdirSync(g);const CL=path.join(path.dirname(BIN),'examples','claude'+(process.platform==='win32'?'.exe':''));
  const openPopup=async claude=>{const p=spawn(BIN,['plancia'],{env:{...ENV,GUARDIANO_CARTELLA:g,GUARDIANO_CLAUDE:claude,CLAUDECODE:'1',ANTHROPIC_API_KEY:'x'}}),u=await new Promise(z=>p.stdout.on('data',d=>{const m=/http:\S+/.exec(d);if(m)z(new URL(m[0]));}));
@@ -250,6 +257,29 @@ await test('modelli: elenco, scelta, passi, modifica e misure grandi',async()=>{
  await saveConfig({...e,ruolo_locale:small});assert.match((await c.t('rispondi',{compito:'x',modello:'terzo'})).x,/sono piccolo/);fs.rmSync(third);await saveConfig({...e,modelli:e.modelli.map(x=>x.file===large?{...x,nome:'Grande'}:x)});
  await saveConfig({...e,modelli:e.modelli.filter(x=>x.tipo==='testo'&&x.file!==third),modello_immagini:''});assert.equal((await q('/api/stato')).azioni.immagine,false);assert.ok(fs.existsSync(drawingFile));
  await closeDashboard();});
+currentGroup='confronto';
+await test('confronto: due modelli, stesso seme, immagini e misure',async()=>{
+ const k=await withEngine();k.M();const {q,esito:outcome,chiudi:closeDashboard}=await withDashboard();const {salvaC:saveConfig,disegno:first,nuovo:newModel,e}=await withCatalog(k,q);let d1;
+ const second=path.join(T,'disegno-secondo.gguf');fs.writeFileSync(second,'');const models=[...e.modelli.map(x=>x.file===first?{...x,passi:2}:x),{...newModel(second,'Secondo','immagini'),passi:4,sequenza:'0.9,0'}];await saveConfig({...e,modelli:models});
+ const base={descrizione:'PRIVATO volpe',larghezza:256,altezza:256,modelli:[first,second]},start=x=>q('/api/confronto',{...base,...x}),current=async()=>(await q('/api/confronto')).confronto;
+ assert.equal(await current(),null);
+ for(const [x,error] of [[{descrizione:' '},/Scrivi/],[{modelli:[first,first]},/diversi/],[{modelli:[first,'boh']},/sconosciuto/],[{modelli:[first,k.grande]},/sconosciuto/],[{modelli:[first]},/non validi/],[{larghezza:100},/multipli di 16/]])await assert.rejects(start(x),error);
+ assert.equal(await current(),null);await start();await assert.rejects(start(),/Aspetta/);await new Promise(z=>setTimeout(z,300));d1=await q('/api/diretto');assert.deepEqual([d1.confronto,d1.immagine,d1.storia,d1.testo],[true,false,false,'']);assert.match(d1.nota,/modello 1 di 2|Preparazione/);
+ d1=await outcome();assert.equal(d1.errore,null);let r=await current();assert.deepEqual(r.modelli.map(x=>[x.nome,x.pronta,x.errore,x.in_corso]),[['Disegno',true,null,false],['Secondo',true,null,false]]);
+ // Stessa richiesta e stesso seme, ognuno con le proprie impostazioni.
+ const pictures=[await q('/api/confronto/1'),await q('/api/confronto/2')];assert.equal(pictures[0],`PRIVATO volpe 256x256 seme ${r.seme}`);assert.equal(pictures[1],pictures[0]+'0.9,0');await assert.rejects(q('/api/confronto/3'),/non disponibile/);
+ const [a,b]=r.modelli.map(x=>x.misure);assert.deepEqual([a.passi,b.passi],[2,4]);assert.ok(b.secondi>a.secondi&&a.secondi>.7&&a.secondi<10,JSON.stringify(a));
+ for(const m of [a,b]){assert.ok(m.secondi_passo>.2&&m.secondi_passo<1,JSON.stringify(m));assert.ok(m.secondi_preparazione>=0&&m.secondi_finitura>=0);assert.ok(Math.abs(m.secondi_preparazione+m.secondi_passo*m.passi+m.secondi_finitura-m.secondi)<.2,JSON.stringify(m));assert.ok(m.ram_max_gb>0&&m.ram_max_gb<1);assert.equal(m.ram_tetto_gb,4);assert.equal(m.a_pezzi,false);}
+ // Un modello che non riesce non toglie l'altra immagine.
+ const broken=path.join(T,'disegno-rotto.gguf');fs.writeFileSync(broken,'');await saveConfig({...e,modelli:[...models,{...newModel(broken,'Rotto','immagini'),passi:2,sequenza:'0.1,0'}]});
+ await start({modelli:[broken,first],descrizione:'solo-rotto'});d1=await outcome();assert.equal(d1.errore,null);r=await current();assert.deepEqual(r.modelli.map(x=>x.pronta),[false,true]);assert.match(r.modelli[0].errore,/Generazione non riuscita/);assert.equal(r.modelli[0].misure,null);assert.equal(r.numero,2);await assert.rejects(q('/api/confronto/1'),/non disponibile/);
+ // Se non può partire, il confronto precedente resta.
+ const now=(await q('/api/config')).config;await q('/api/config',{...now,preferenza:'cloud'});await start();d1=await outcome();assert.match(d1.errore,/Solo cloud/);assert.equal((await current()).numero,2);assert.match(await q('/api/confronto/2'),/^solo-rotto/);await q('/api/config',now);
+ await start({descrizione:'rotta'});d1=await outcome();assert.match(d1.errore,/Nessuno dei due/);
+ // Ferma interrompe anche il secondo.
+ await start({modelli:[second,first]});await new Promise(z=>setTimeout(z,900));await q('/api/ferma',{});d1=await outcome();assert.match(d1.errore,/annullat|fermato/i);r=await current();assert.deepEqual(r.modelli.map(x=>[x.pronta,x.in_corso]),[[false,false],[false,false]]);
+ for(const x of fs.readdirSync(G).filter(x=>fs.statSync(path.join(G,x)).isFile()))assert.ok(!/^immagine/.test(x)&&!fs.readFileSync(path.join(G,x),'utf8').includes('PRIVATO'),x);
+ await closeDashboard();});
 currentGroup='storia';
 await test('storia: scene, ripresa, rifacimento e modello già caldo',async()=>{
  const k=await withEngine(),{M,grande:large,pid,vivo:isAlive}=k;M();let {q,esito:outcome,chiudi:closeDashboard}=await withDashboard(),d1;const {salvaC:saveConfig,disegno:drawingFile,e}=await withCatalog(k,q);
@@ -267,10 +297,15 @@ await test('storia: scene, ripresa, rifacimento e modello già caldo',async()=>{
  const story=()=>q('/api/storia'),readyOnes=async()=>(await story()).storia.scene.filter(x=>x.pronta).length;
  assert.equal((await story()).storia,null);for(const via of ['/api/prosegui','/api/scena'])await assert.rejects(q(via,{numero:1}),/Nessuna storia/);
  for(const [x,error] of [[{testo:' ',immagini:4},/Scrivi/],[{testo:'x',immagini:2},/da 3 a 20/],[{testo:'x'.repeat(6001),immagini:4},/troppo lungo/]])await assert.rejects(q('/api/storia',x),error);
- await q('/api/storia',{testo:'PRIVATO Ada va al mare',immagini:4});for(let k=0;k<200&&!((await story()).storia&&await readyOnes()>=2);k++)await new Promise(z=>setTimeout(z,100));
+ await q('/api/storia',{testo:'PRIVATO Ada va al mare',immagini:4});d1=await outcome();assert.equal(d1.errore,null);
+ // Dopo il testo si ferma: l'utente lo corregge, poi chiede le immagini.
+ await new Promise(z=>setTimeout(z,700));let written=(await story()).storia;assert.equal(await readyOnes(),0);assert.ok(!(await q('/api/diretto')).in_corso);assert.deepEqual([written.arte,written.personaggi],['acquerello',[{nome:'Ada',aspetto:'cappotto rosso'}]]);
+ const revision=(x={})=>({numero:written.numero,titolo:'Nuovo',arte:'inchiostro',personaggi:['cappotto verde'],scene:written.scene.map((y,i)=>({frase:y.testo,immagine:i===3?'scena 4 corretta':y.immagine,secondi:i===3?7:y.secondi})),...x}),revise=x=>q('/api/sceneggiatura',x);
+ for(const [x,error] of [[{numero:99},/cambiata/],[{scene:[]},/cambiata/],[{titolo:'x'.repeat(201)},/troppo lungo/],[{scene:written.scene.map(()=>({frase:'',immagine:' ',secondi:4}))},/Scena 1/]])await assert.rejects(revise(revision(x)),error);
+ await revise(revision());await q('/api/prosegui',{});await assert.rejects(revise(revision()),/Aspetta/);for(let k=0;k<200&&!((await story()).storia&&await readyOnes()>=2);k++)await new Promise(z=>setTimeout(z,100));
  d1=await q('/api/diretto');assert.equal(d1.storia,true);assert.equal(d1.testo,'');assert.match(d1.nota,/immagine [234] di 4/);await q("/api/ferma",{});d1=await outcome();assert.match(d1.errore,/annullat|fermato/i);const doneCount=await readyOnes();assert.ok(doneCount>=2&&doneCount<4);await assert.rejects(q('/api/scena',{numero:4}),/non è ancora stata creata/);
- await q('/api/prosegui',{});d1=await outcome();assert.equal(d1.errore,null);let st=(await story()).storia;assert.deepEqual([st.titolo,st.solo_testo,st.scene.length,st.scene[3]],['Prova',false,4,{testo:'PRIVATO 4',secondi:4,pronta:true,cancellata:false,versione:0}]);
- assert.match(await q('/api/storia/1'),/^scena 1\n[^\[]*Ada: cappotto rosso[^\[]*1024x688 seme \d+$/);assert.match(await q('/api/storia/2'),/^scena 2\n[^\[]*reference image[^]*\[prima: scena 1\n/);
+ await q('/api/prosegui',{});d1=await outcome();assert.equal(d1.errore,null);let st=(await story()).storia;assert.deepEqual([st.titolo,st.solo_testo,st.scene.length,st.scene[3]],['Nuovo',false,4,{testo:'PRIVATO 4',secondi:7,pronta:true,cancellata:false,versione:0,immagine:'scena 4 corretta'}]);assert.match(await q('/api/storia/4'),/^scena 4 corretta\n/);
+ assert.match(await q('/api/storia/1'),/^scena 1\n[^\[]*Ada: cappotto verde[^\[]*Art style: inchiostro[^\[]*1024x688 seme \d+$/);assert.match(await q('/api/storia/2'),/^scena 2\n[^\[]*reference image[^]*\[prima: scena 1\n/);
  await assert.rejects(q('/api/storia/5'),/non disponibile/);await assert.rejects(q('/api/prosegui',{}),/già completa/);assert.ok((await story()).secondi_immagine>0);
  // Rifare una scena: da capo con un altro seme, o correggendo quella che c'è. Le altre non cambiano.
  for(const [x,error] of [[{numero:9},/Numero non valido/],[{numero:0},/Numero non valido/],[{numero:1,correzione:'x'.repeat(2001)},/troppo lung/]])await assert.rejects(q('/api/scena',x),error);
@@ -281,7 +316,13 @@ await test('storia: scene, ripresa, rifacimento e modello già caldo',async()=>{
  // Fermata a metà, resta quella di prima.
  await q('/api/scena',{numero:2,correzione:''});await new Promise(z=>setTimeout(z,300));await q('/api/ferma',{});d1=await outcome();assert.match(d1.errore,/annullat|fermato/i);assert.equal(await q('/api/storia/2'),redone);assert.deepEqual(await versions(),[1,1,1,0]);
  // Un modello che non accetta riferimenti racconta lo stesso, con le sole descrizioni.
- await q('/api/storia',{testo:'NORIF',immagini:3});d1=await outcome();assert.equal(d1.errore,null);st=(await story()).storia;assert.ok(st.solo_testo&&st.scene.every(x=>x.pronta));assert.ok(!(await q('/api/storia/3')).includes('[prima'));
+ await q('/api/storia',{testo:'NORIF',immagini:3});await outcome();await q('/api/prosegui',{});d1=await outcome();assert.equal(d1.errore,null);st=(await story()).storia;assert.ok(st.solo_testo&&st.scene.every(x=>x.pronta));assert.ok(!(await q('/api/storia/3')).includes('[prima'));
+ // I modelli si scelgono per ogni storia. Chi riprende o rifà una scena può cambiare quello dei disegni, altrimenti resta.
+ const second=path.join(T,'disegno-due.gguf');fs.writeFileSync(second,'');let cat=(await q('/api/config')).config;await q('/api/config',{...cat,modelli:[...cat.modelli,{file:second,nome:'Due',tipo:'immagini',passi:2,sequenza:'0.9,0'}]});
+ for(const [x,error] of [[{modello_testo:'boh'},/sconosciuto/],[{modello_testo:second},/sconosciuto/],[{modello_immagini:large},/sconosciuto/]])await assert.rejects(q('/api/storia',{testo:'x',immagini:3,...x}),error);
+ const drawn=async n=>/seme \d+0\.9,0/.test((await q('/api/storia/'+n)).split(' [prima')[0]),lightName=cat.modelli.find(x=>x.file===cat.modello_leggero).nome;
+ await q('/api/storia',{testo:'x',immagini:3,modello_testo:cat.modello_leggero,modello_immagini:second});d1=await outcome();assert.equal(d1.errore,null);assert.equal(d1.modello,lightName);await q('/api/prosegui',{});d1=await outcome();assert.equal(d1.errore,null);assert.equal((await story()).storia.modello_immagini,second);for(const n of [1,2,3])assert.ok(await drawn(n));
+ await scene({numero:2});assert.ok(await drawn(2));await scene({numero:2,modello_immagini:drawingFile});assert.ok(!await drawn(2)&&await drawn(1));await assert.rejects(q('/api/scena',{numero:2,modello_immagini:'boh'}),/sconosciuto/);
  for(const x of fs.readdirSync(G).filter(x=>fs.statSync(path.join(G,x)).isFile()))assert.ok(!/^immagine/.test(x)&&!fs.readFileSync(path.join(G,x),'utf8').includes('PRIVATO'),x);
  // Mentre si scrive si carica il modello leggero, ma un'immagine lo interrompe. Poi traduce il modello già acceso.
  assert.ok(!pid());await q('/api/scalda',{});await q('/api/immagine',{descrizione:'x',larghezza:256,altezza:256});d1=await outcome();assert.equal(d1.errore,null);assert.ok(!pid());

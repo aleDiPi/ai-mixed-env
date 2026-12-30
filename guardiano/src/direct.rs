@@ -19,6 +19,8 @@ struct Job {
     image: bool,
     #[serde(rename = "storia")]
     story: bool,
+    #[serde(rename = "confronto")]
+    comparison: bool,
     #[serde(rename = "in_corso")]
     in_progress: bool,
     /// Che cosa sta aspettando o facendo.
@@ -37,6 +39,7 @@ static JOB: Mutex<Job> = Mutex::new(Job {
     number: 0,
     image: false,
     story: false,
+    comparison: false,
     in_progress: false,
     note: String::new(),
     text: String::new(),
@@ -57,13 +60,17 @@ pub fn note(t: &str) {
     with_job(|l| l.note = t.into());
 }
 
+pub fn working() -> bool {
+    with_job(|l| l.in_progress)
+}
+
 pub fn state() -> Value {
     let mut l = with_job(|l| l.clone());
     let step = images::progress();
     if l.in_progress && !step.is_empty() {
         if l.image {
             l.note = step;
-        } else if l.story {
+        } else if l.story || l.comparison {
             l.note += &format!(", {step}");
         }
     }
@@ -144,7 +151,7 @@ pub fn begin(category: &str, f: impl FnOnce(&Config) -> Result<(), String> + Sen
         if l.in_progress {
             return Err("Aspetta che finisca la richiesta in corso.".to_string());
         }
-        *l = Job { number: l.number + 1, image: category == "immagine", story: category == "storia", in_progress: true, ..Job::default() };
+        *l = Job { number: l.number + 1, image: category == "immagine", story: category == "storia", comparison: category == "confronto", in_progress: true, ..Job::default() };
         STOP.store(false, Ordering::Relaxed);
         Ok(l.number)
     })?;

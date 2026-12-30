@@ -62,7 +62,7 @@ fn tools() -> Value {
 fn advice(d: &Decision) -> String {
     let c = match d.choice {
         Choice::Balance => "EQUILIBRIO: usa le regole normali",
-        Choice::Local => "PREFERISCI LOCALE: parti dal modello locale e passa a Claude solo ciò che non può gestire",
+        Choice::Local => "PREFERISCI LOCALE: affida al modello locale tutto ciò che si può dividere in parti di un solo file. Finché è libero non avviare agenti Sonnet: ciò che non può gestire fallo tu",
         Choice::Cloud => "PREFERISCI CLOUD: non usare il modello locale",
         Choice::Wait => "ASPETTA: rimanda i compiti non urgenti e avvisa l'utente",
     };
@@ -187,7 +187,7 @@ fn delegate(name: &str, arguments: Value, cancel: &AtomicBool, advance: impl FnM
     };
     let turn = if queue::precedence() { None } else { model::wait_for_turn()? };
     let Some(_turn) = turn else {
-        return Err("OCCUPATO: il modello locale sta già lavorando. Affida a Sonnet le parti indipendenti; usa metti_in_coda se possono aspettare o se il piano Claude è oltre soglia.".into());
+        return Err("OCCUPATO: il modello locale sta già lavorando. Usa metti_in_coda se il compito può aspettare, se l'utente preferisce il locale o se il piano Claude è oltre soglia; altrimenti affida a Sonnet le parti indipendenti.".into());
     };
     let d = suitable(&c)?;
     generate(name, &c, &a, file, &d, cancel, advance)
@@ -246,7 +246,7 @@ fn generate(
         let advice = match f.category {
             "hardware" => "Passa il compito a Sonnet e lascia riposare il PC.",
             "utente" => "L'utente vuole fermare il modello locale: passa il compito a Sonnet.",
-            _ => "Non chiedere di continuare: riparti con un compito più piccolo, oppure passalo a Sonnet dopo due tentativi.",
+            _ => "Non chiedere di continuare: riparti con un compito più piccolo. Dopo due tentativi fallo tu, o passalo a Sonnet se l'utente non preferisce il locale.",
         };
         return Err(format!(
             "FERMATO ({}): {}. {recap}. Non è stato salvato nulla.\n{advice}\nUltimi caratteri:\n{}",
