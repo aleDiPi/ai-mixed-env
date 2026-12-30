@@ -7,7 +7,8 @@ fn main() {
     let after = |n: &str| a.iter().position(|x| x == n).map(|i| a[i + 1].clone()).unwrap_or_default();
     let text = std::fs::read_to_string(after("--prompt-file")).unwrap();
     println!("[I] loading");
-    if text.contains("rotta") || text.contains("NORIF") && !after("--ref-image").is_empty() {
+    let is_broken = text.contains("solo-rotto") && after("--sigmas") == "0.1,0";
+    if is_broken || text.contains("rotta") || text.contains("NORIF") && !after("--ref-image").is_empty() {
         eprintln!("[E] errore: descrizione rotta");
         std::process::exit(1);
     }

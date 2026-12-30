@@ -3,7 +3,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limits::{self, Window};
-use crate::{updates, queue, shortcut, recommendations, counting, decision, direct, catalog, firewall, hardware, tray_icon, instructions, images, model, engine, log_store, story, tuning, usage_level, version};
+use crate::{compare, updates, queue, shortcut, recommendations, counting, decision, direct, catalog, firewall, hardware, tray_icon, instructions, images, model, engine, log_store, story, tuning, usage_level, version};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -110,6 +110,8 @@ fn handle(mut r: Request, port_number: u16) {
             direct::last_one().map(|b| (200, "image/png", b))
         } else if let Some(n) = via.strip_prefix("/api/storia/") {
             story::image(n).map(|b| (200, "image/png", b))
+        } else if let Some(n) = via.strip_prefix("/api/confronto/") {
+            compare::image(n).map(|b| (200, "image/png", b))
         } else {
             api(r.method(), &via, &body).map(|v| (200, "application/json", v.to_string().into_bytes()))
         };
@@ -195,6 +197,8 @@ fn api(http_method: &Method, via: &str, body: &str) -> Result<Value, String> {
         (Method::Post, "/api/traduci") => direct::translate(read_current()?),
         (Method::Post, "/api/chat") => direct::chat(read_current()?),
         (Method::Post, "/api/immagine") => direct::image(read_current()?),
+        (Method::Get, "/api/confronto") => Ok(compare::state()),
+        (Method::Post, "/api/confronto") => compare::create_new_item(read_current()?),
         (Method::Get, "/api/storia") => Ok(story::state()),
         (Method::Post, "/api/storia") => story::create_new_item(read_current()?),
         (Method::Post, "/api/sceneggiatura") => story::revise(read_current()?),

@@ -2,6 +2,7 @@
 //! senza porte di rete. Non convive con il modello di testo nella memoria video, quindi prima lo spegne.
 use crate::config::{self, Config, Preference};
 use crate::catalog::{Model, Category};
+use crate::measures::{Measures, Meter};
 use crate::{decision, hardware, model, model_files, engine, paths, log_store};
 use serde::Deserialize;
 use std::fs;
@@ -95,6 +96,24 @@ pub fn ready(c: &Config) -> Result<(), String> {
 }
 
 static STEP: Mutex<String> = Mutex::new(String::new());
+/// Quando è finito ogni passo dell'immagine in corso, e quanti sono in tutto.
+static TIMELINE: Mutex<(u32, Vec<(u32, Instant)>)> = Mutex::new((0, vec![]));
+
+fn with_timeline<T>(f: impl FnOnce(&mut (u32, Vec<(u32, Instant)>)) -> T) -> T {
+    f(&mut TIMELINE.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// Conta solo la prima barra: dopo ne possono arrivare altre, per esempio quella del vae a riquadri.
+fn mark_step(n: u32, m: u32) {
+    with_timeline(|t| {
+        if t.1.is_empty() {
+            t.0 = m;
+        }
+        if n > 0 && t.0 == m && t.1.last().is_none_or(|x| x.0 < n) {
+            t.1.push((n, Instant::now()));
+        }
+    });
+}
 
 /// Per la plancia, durante la generazione.
 pub fn progress() -> String {
@@ -123,6 +142,7 @@ fn listen(mut from_pos: impl Read + Send + 'static) -> std::thread::JoinHandle<S
             }
             queue += &String::from_utf8_lossy(&b[..n]);
             if let Some((n, m)) = step(&queue) {
+                mark_step(n, m);
                 mark_now(format!("passo {n} di {m}"));
             }
             // Bastano le ultime righe.
@@ -144,7 +164,7 @@ pub fn generate(c: &Config, a: &TaskRequest, cancel: &AtomicBool) -> Result<Stri
     }
     let seed = seed(a);
     let seconds = noted(a, || {
-        let payload = create_new_item(c, a, seed, cancel)?;
+        let payload = create_new_item(c, a, seed, cancel)?.0;
         // Ricontrolla: durante la generazione le cartelle possono essere cambiate.
         let final_path = paths::verify(&a.file, &c.for_writing(), "la scrittura")?;
         if let Some(p) = final_path.parent() {
@@ -163,8 +183,13 @@ pub fn generate(c: &Config, a: &TaskRequest, cancel: &AtomicBool) -> Result<Stri
 
 /// A turno già preso. L'immagine resta in memoria: chi la chiede decide se salvarla.
 pub fn in_memory(c: &Config, a: &TaskRequest, cancel: &AtomicBool) -> Result<Vec<u8>, String> {
+    measured(c, a, cancel).map(|(payload, _)| payload)
+}
+
+/// Come `in_memory`, con le misure prese durante il lavoro.
+pub fn measured(c: &Config, a: &TaskRequest, cancel: &AtomicBool) -> Result<(Vec<u8>, Measures), String> {
     a.verify()?;
-    noted(a, || create_new_item(c, a, seed(a), cancel)).map(|(payload, _)| payload)
+    noted(a, || create_new_item(c, a, seed(a), cancel)).map(|(r, _)| r)
 }
 
 /// Segna nel diario esito e durata, che restituisce in secondi.
@@ -177,15 +202,17 @@ fn noted<T>(a: &TaskRequest, f: impl FnOnce() -> Result<T, String>) -> Result<(T
 }
 
 fn seed(a: &TaskRequest) -> u32 {
-    a.seed.unwrap_or_else(|| {
-        let mut b = [0; 4];
-        let _ = getrandom::fill(&mut b);
-        u32::from_le_bytes(b)
-    }) & 0x7fff_ffff
+    a.seed.map_or_else(random_seed, |s| s & 0x7fff_ffff)
+}
+
+pub fn random_seed() -> u32 {
+    let mut b = [0; 4];
+    let _ = getrandom::fill(&mut b);
+    u32::from_le_bytes(b) & 0x7fff_ffff
 }
 
 /// sd-cli legge e scrive solo file: quelli provvisori spariscono subito dopo.
-fn create_new_item(c: &Config, a: &TaskRequest, seed: u32, cancel: &AtomicBool) -> Result<Vec<u8>, String> {
+fn create_new_item(c: &Config, a: &TaskRequest, seed: u32, cancel: &AtomicBool) -> Result<(Vec<u8>, Measures), String> {
     let default_value = c.for_images().ok_or("Nessun modello per le immagini installato.")?;
     let model = if a.model.is_empty() { default_value } else { c.choose(&a.model, Category::Images)? };
     engine::turn_off();
@@ -197,11 +224,13 @@ fn create_new_item(c: &Config, a: &TaskRequest, seed: u32, cancel: &AtomicBool) 
     for (f, payload) in file.starting_images.iter().zip(&a.starting_images) {
         fs::write(f, payload).map_err(|e| e.to_string())?;
     }
+    with_timeline(|t| *t = (0, vec![]));
     mark_now("caricamento del modello".into());
     let outcome = execute(c, model, a, seed, &file, cancel);
     mark_now(String::new());
-    outcome?;
-    fs::read(&file.output_text).map_err(|e| format!("Immagine non leggibile: {e}"))
+    let measures = outcome?;
+    let payload = fs::read(&file.output_text).map_err(|e| format!("Immagine non leggibile: {e}"))?;
+    Ok((payload, measures))
 }
 
 /// Spariscono comunque vada, anche se la generazione non riesce.
@@ -251,7 +280,7 @@ fn execute(
     seed: u32,
     file: &TempFiles,
     cancel: &AtomicBool,
-) -> Result<(), String> {
+) -> Result<Measures, String> {
     let mut command = Command::new(&c.image_program);
     // Senza file a parte il modello contiene già tutto.
     let full = m.encoder.is_empty() && m.vae.is_empty();
@@ -274,7 +303,8 @@ fn execute(
     let usable = l.total_vram_mb.zip(l.used_vram_mb).and_then(|(t, u)| vram_to_use(t, u));
     let is_large = a.pixel() > NORMAL_PIXELS;
     let weight = fs::metadata(&m.file).map_or(0, |f| f.len());
-    if is_large || usable.as_deref().is_some_and(|gb| is_tight(weight, a.pixel(), gb)) {
+    let segmented = is_large || usable.as_deref().is_some_and(|gb| is_tight(weight, a.pixel(), gb));
+    if segmented {
         // A pezzi e dentro la memoria video libera: se finisce nella RAM diventa lentissimo.
         command.args(["--segmented-compute", "on"]);
         if let Some(gb) = &usable {
@@ -298,6 +328,7 @@ fn execute(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = engine::start_with_cap(&mut command, m.ram_gb)?;
+    let mut meter = Meter::start(child.id(), &l);
     let outputs = (child.stdout.take().map(listen), child.stderr.take().map(listen));
     let (started, mut check) = (Instant::now(), Instant::now());
     let outcome = loop {
@@ -323,12 +354,15 @@ fn execute(
                 break Err(format!("FERMATO (hardware): {}.", p.join("; ")));
             }
         }
+        meter.tick(hardware::read_current);
         std::thread::sleep(Duration::from_millis(100));
     };
     if outcome.is_err() {
         let _ = child.kill();
         let _ = child.wait();
     }
+    let (total_steps, timeline) = with_timeline(|t| t.clone());
+    let measures = meter.finish(&timeline);
     let texts: Vec<String> = [outputs.0, outputs.1].into_iter().flatten().filter_map(|u| u.join().ok()).collect();
     if !outcome? || !file.output_text.is_file() {
         let text = texts.join("\n");
@@ -340,7 +374,14 @@ fn execute(
         };
         return Err(format!("Generazione non riuscita.{help}\n{}", rows[rows.len().saturating_sub(5)..].join("\n")));
     }
-    Ok(())
+    let bytes: u64 = [&m.file, &m.encoder, &m.vae].iter().filter_map(|f| fs::metadata(f).ok()).map(|f| f.len()).sum();
+    Ok(Measures {
+        steps: if total_steps > 0 { total_steps } else { m.steps },
+        ram_cap_gb: m.ram_gb,
+        disk_gb: bytes as f64 / f64::from(1 << 30),
+        segmented,
+        ..measures
+    })
 }
 
 #[cfg(test)]

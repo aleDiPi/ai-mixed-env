@@ -416,7 +416,7 @@ fn ask(c: &Config, task: String, reference: Option<Vec<u8>>) -> Result<Vec<u8>, 
     images::in_memory(c, &r, &STOP)
 }
 
-fn wait_for_pc(c: &Config) -> Result<(), String> {
+pub fn wait_for_pc(c: &Config) -> Result<(), String> {
     let started = Instant::now();
     loop {
         // Le soglie possono cambiare mentre la storia va avanti.

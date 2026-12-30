@@ -1,7 +1,7 @@
 import http from 'node:http'; import { execFileSync, spawn, spawnSync } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import assert from 'node:assert/strict';
 // Le prove sono divise in gruppi indipendenti, ognuno con la sua cartella, le sue porte e i suoi processi. Senza indicarne uno partono
 // insieme; "pc" resta per ultimo e da solo, perché guarda i processi di tutto il computer. Uno solo: node prova.mjs <programma> storia
-const GROUPS=['base','plancia','coda','motore','immagini','modelli','storia','pc'],group=process.argv[3];
+const GROUPS=['base','plancia','coda','motore','immagini','modelli','confronto','storia','pc'],group=process.argv[3];
 if(!group){
  const startedAt=Date.now(),runGroup=label=>new Promise(z=>{const source=Date.now(),p=spawn(process.execPath,[process.argv[1],process.argv[2],label]);let text='';for(const s of [p.stdout,p.stderr])s.on('data',d=>text+=d);
   p.on('close',code=>{const [,doneCount,skipped]=/(\d+) prove superate(?:, (\d+) da fare)?/.exec(text)||[];const passed=code===0&&doneCount!==undefined;console.log(`--- ${label}: ${passed?'superato':'FALLITO'} in ${Math.round((Date.now()-source)/1000)} s\n${text.trim()}`);z({nome:label,bene:passed,fatte:+(doneCount||0),saltate:+(skipped||0)});});});
@@ -256,6 +256,29 @@ await test('modelli: elenco, scelta, passi, modifica e misure grandi',async()=>{
  // Il ruolo fissato dall'utente vince sulla richiesta di Claude. Un file sparito non impedisce di cambiare il resto.
  await saveConfig({...e,ruolo_locale:small});assert.match((await c.t('rispondi',{compito:'x',modello:'terzo'})).x,/sono piccolo/);fs.rmSync(third);await saveConfig({...e,modelli:e.modelli.map(x=>x.file===large?{...x,nome:'Grande'}:x)});
  await saveConfig({...e,modelli:e.modelli.filter(x=>x.tipo==='testo'&&x.file!==third),modello_immagini:''});assert.equal((await q('/api/stato')).azioni.immagine,false);assert.ok(fs.existsSync(drawingFile));
+ await closeDashboard();});
+currentGroup='confronto';
+await test('confronto: due modelli, stesso seme, immagini e misure',async()=>{
+ const k=await withEngine();k.M();const {q,esito:outcome,chiudi:closeDashboard}=await withDashboard();const {salvaC:saveConfig,disegno:first,nuovo:newModel,e}=await withCatalog(k,q);let d1;
+ const second=path.join(T,'disegno-secondo.gguf');fs.writeFileSync(second,'');const models=[...e.modelli.map(x=>x.file===first?{...x,passi:2}:x),{...newModel(second,'Secondo','immagini'),passi:4,sequenza:'0.9,0'}];await saveConfig({...e,modelli:models});
+ const base={descrizione:'PRIVATO volpe',larghezza:256,altezza:256,modelli:[first,second]},start=x=>q('/api/confronto',{...base,...x}),current=async()=>(await q('/api/confronto')).confronto;
+ assert.equal(await current(),null);
+ for(const [x,error] of [[{descrizione:' '},/Scrivi/],[{modelli:[first,first]},/diversi/],[{modelli:[first,'boh']},/sconosciuto/],[{modelli:[first,k.grande]},/sconosciuto/],[{modelli:[first]},/non validi/],[{larghezza:100},/multipli di 16/]])await assert.rejects(start(x),error);
+ assert.equal(await current(),null);await start();await assert.rejects(start(),/Aspetta/);await new Promise(z=>setTimeout(z,300));d1=await q('/api/diretto');assert.deepEqual([d1.confronto,d1.immagine,d1.storia,d1.testo],[true,false,false,'']);assert.match(d1.nota,/modello 1 di 2|Preparazione/);
+ d1=await outcome();assert.equal(d1.errore,null);let r=await current();assert.deepEqual(r.modelli.map(x=>[x.nome,x.pronta,x.errore,x.in_corso]),[['Disegno',true,null,false],['Secondo',true,null,false]]);
+ // Stessa richiesta e stesso seme, ognuno con le proprie impostazioni.
+ const pictures=[await q('/api/confronto/1'),await q('/api/confronto/2')];assert.equal(pictures[0],`PRIVATO volpe 256x256 seme ${r.seme}`);assert.equal(pictures[1],pictures[0]+'0.9,0');await assert.rejects(q('/api/confronto/3'),/non disponibile/);
+ const [a,b]=r.modelli.map(x=>x.misure);assert.deepEqual([a.passi,b.passi],[2,4]);assert.ok(b.secondi>a.secondi&&a.secondi>.7&&a.secondi<10,JSON.stringify(a));
+ for(const m of [a,b]){assert.ok(m.secondi_passo>.2&&m.secondi_passo<1,JSON.stringify(m));assert.ok(m.secondi_preparazione>=0&&m.secondi_finitura>=0);assert.ok(Math.abs(m.secondi_preparazione+m.secondi_passo*m.passi+m.secondi_finitura-m.secondi)<.2,JSON.stringify(m));assert.ok(m.ram_max_gb>0&&m.ram_max_gb<1);assert.equal(m.ram_tetto_gb,4);assert.equal(m.a_pezzi,false);}
+ // Un modello che non riesce non toglie l'altra immagine.
+ const broken=path.join(T,'disegno-rotto.gguf');fs.writeFileSync(broken,'');await saveConfig({...e,modelli:[...models,{...newModel(broken,'Rotto','immagini'),passi:2,sequenza:'0.1,0'}]});
+ await start({modelli:[broken,first],descrizione:'solo-rotto'});d1=await outcome();assert.equal(d1.errore,null);r=await current();assert.deepEqual(r.modelli.map(x=>x.pronta),[false,true]);assert.match(r.modelli[0].errore,/Generazione non riuscita/);assert.equal(r.modelli[0].misure,null);assert.equal(r.numero,2);await assert.rejects(q('/api/confronto/1'),/non disponibile/);
+ // Se non può partire, il confronto precedente resta.
+ const now=(await q('/api/config')).config;await q('/api/config',{...now,preferenza:'cloud'});await start();d1=await outcome();assert.match(d1.errore,/Solo cloud/);assert.equal((await current()).numero,2);assert.match(await q('/api/confronto/2'),/^solo-rotto/);await q('/api/config',now);
+ await start({descrizione:'rotta'});d1=await outcome();assert.match(d1.errore,/Nessuno dei due/);
+ // Ferma interrompe anche il secondo.
+ await start({modelli:[second,first]});await new Promise(z=>setTimeout(z,900));await q('/api/ferma',{});d1=await outcome();assert.match(d1.errore,/annullat|fermato/i);r=await current();assert.deepEqual(r.modelli.map(x=>[x.pronta,x.in_corso]),[[false,false],[false,false]]);
+ for(const x of fs.readdirSync(G).filter(x=>fs.statSync(path.join(G,x)).isFile()))assert.ok(!/^immagine/.test(x)&&!fs.readFileSync(path.join(G,x),'utf8').includes('PRIVATO'),x);
  await closeDashboard();});
 currentGroup='storia';
 await test('storia: scene, ripresa, rifacimento e modello già caldo',async()=>{
