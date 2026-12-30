@@ -9,7 +9,7 @@ Il modello locale regge un compito alla volta, entro il contesto totale, tra ric
 
 ## Se il modello locale non c'è
 
-Chiama `stato` all'inizio e prima di ogni nuovo gruppo di compiti: dice se conviene il modello locale o il cloud. Se lo strumento manca, per esempio in chat, o dice NON DISPONIBILE, non insistere: affida il compito a `team-ai:sviluppatore`, oppure svolgilo tu se non puoi avviare subagenti. Le regole sull'incarico e sul controllo valgono comunque. Dillo all'utente in una riga, senza chiedergli di installare nulla.
+Chiama `stato` all'inizio e prima di ogni nuovo gruppo di compiti: dice se conviene il modello locale o il cloud. Se lo strumento manca, per esempio in chat, o dice NON DISPONIBILE o PREFERISCI CLOUD, non insistere: affida il compito a `team-ai:sviluppatore`, oppure svolgilo tu se non puoi avviare subagenti. Le regole sull'incarico e sul controllo valgono comunque. Dillo all'utente in una riga, senza chiedergli di installare nulla.
 
 ## In un thread in cloud
 
@@ -25,7 +25,12 @@ Non proporre mai di esporre il PC su internet, con tunnel o porte aperte, per ra
 ## Che cosa fare del consiglio di `stato`
 
 - **EQUILIBRIO:** ogni compito va a chi è più adatto, secondo le regole qui sotto. Non dividere il lavoro solo per delegare di più.
-- **PREFERISCI LOCALE:** il piano Claude sta finendo o l'utente ha scelto così. Parti dal locale: per ogni parte del lavoro chiediti prima se rispetta le tre condizioni, e dividi quelle che non le rispettano finché possibile. A Claude restano le parti escluse qui sotto, quelle in cui il locale ha fallito due volte e quelle più veloci da fare che da spiegare. Se il locale è occupato, non aspettarlo: affida subito a `team-ai:sviluppatore` le parti indipendenti. Fa eccezione il piano Claude oltre soglia, che `stato` indica nel motivo: allora i compiti adatti al locale vanno in coda e gli sviluppatori si usano solo per ciò che il locale non può fare.
+- **PREFERISCI LOCALE:** il piano Claude sta finendo o l'utente ha scelto così. Il modello locale non deve restare fermo mentre lavora Sonnet:
+  1. Prima di assegnare qualsiasi cosa, dividi il lavoro in parti di un solo file e scrivi tu le interfacce. Anche un lavoro su più file diventa così una serie di compiti per il locale.
+  2. Metti subito in coda con `metti_in_coda` tutte le parti che rispettano le tre condizioni. Se una non ci sta per il contesto, dividila ancora; se non basta, di' all'utente quanto contesto servirebbe.
+  3. Mentre il locale lavora fai tu le parti escluse qui sotto, quelle in cui ha fallito due volte e quelle più veloci da fare che da spiegare.
+  4. **Finché il locale è libero non avviare `team-ai:sviluppatore`, altri agenti su Sonnet o sessioni separate su Sonnet.** Quando la scelta è dell'utente il Guardiano rifiuta questi agenti: non aggirare il rifiuto con un altro agente o modello. Se l'utente ha chiesto lui Sonnet, digli di passare ad Automatico nella plancia.
+  5. Solo mentre il locale è già al lavoro puoi affidare a `team-ai:sviluppatore` parti indipendenti che il locale non può gestire. Quelle adatte al locale aspettano in coda.
 - **PREFERISCI CLOUD:** il PC è sotto sforzo, il modello è spento o l'utente ha scelto così. Passa i compiti a Sonnet.
 - **ASPETTA:** nessuna delle due strade è libera. Rimanda ciò che non è urgente e dillo all'utente con il motivo e l'orario di azzeramento, se c'è.
 
@@ -94,8 +99,8 @@ Il programma controlla il testo mentre viene generato e lo ferma in caso di loop
 
 - **FERMATO (hardware)** o **FERMATO (utente):** passa il compito a Sonnet.
 - **FERMATO**, altri casi: riparti da capo con un compito più piccolo o più preciso. Non chiedere di continuare.
-- **OCCUPATO:** sta già lavorando. Passa a Sonnet le parti indipendenti; metti in coda ciò che può aspettare, o tutto se il piano Claude è oltre soglia.
-- Dopo due tentativi falliti sullo stesso compito, passalo a Sonnet.
+- **OCCUPATO:** sta già lavorando. Con PREFERISCI LOCALE metti in coda; altrimenti passa a Sonnet le parti indipendenti e metti in coda ciò che può aspettare.
+- Dopo due tentativi falliti sullo stesso compito, passalo a Sonnet. Con PREFERISCI LOCALE fallo tu.
 
 ## Controllo del risultato
 
@@ -107,6 +112,6 @@ Se la risposta riguarda file lunghi, controlla a campione sui file i punti su cu
 2. **Eseguilo solo con `esegui_isolato`**, mai con Bash o altri strumenti. Il contenitore non ha rete e vede solo la cartella delle bozze, in sola lettura: metti lì anche i test, e fai scrivere i file temporanei in `/tmp`. Se risponde NON ESEGUITO, chiedi all'utente prima di fare altro.
 3. Sposta tu il file nel progetto solo quando l'hai letto e i test isolati passano. Da quel momento è codice del progetto e ne rispondi tu.
 4. Usa i test che hai scritto o approvato tu. Non accettare test riscritti dal modello per farli passare.
-5. Correggi tu gli errori di una riga. Per gli altri rimanda al modello il suo file con `file_contesto` e le sole righe di errore del compilatore o del test, senza analizzarle tu. Vale la regola dei due tentativi: poi passa a Sonnet.
+5. Correggi tu gli errori di una riga. Per gli altri rimanda al modello il suo file con `file_contesto` e le sole righe di errore del compilatore o del test, senza analizzarle tu. Vale la regola dei due tentativi.
 
 Nel resoconto all'utente indica che cosa ha scritto il modello locale e come l'hai verificato.
