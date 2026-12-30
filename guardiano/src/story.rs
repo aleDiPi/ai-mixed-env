@@ -1,5 +1,7 @@
 //! Una storia raccontata per immagini, senza Claude: il modello di testo scrive la sceneggiatura,
-//! quello delle immagini disegna una scena alla volta guardando la precedente. Resta tutto in memoria.
+//! l'utente la legge e la corregge, poi quello delle immagini disegna una scena alla volta guardando
+//! la precedente. Resta tutto in memoria.
+use crate::catalog::Category;
 use crate::config::{self, Config, Preference};
 use crate::direct::{self, STOP, RELEASE};
 use crate::{hardware, images, instructions, model, log_store};
@@ -86,6 +88,22 @@ struct Story {
     /// Il modello delle immagini non accetta riferimenti: bastano le descrizioni.
     #[serde(skip)]
     text_only: bool,
+    /// Chi disegna le scene. Vuoto: quello scelto per le immagini nella plancia.
+    #[serde(skip)]
+    image_model: String,
+    /// Cambia a ogni storia nuova, non quando l'utente ne corregge il testo.
+    #[serde(skip)]
+    number: u64,
+}
+
+impl Story {
+    /// Un altro modello può saper guardare un riferimento anche se quello di prima non lo faceva.
+    fn draw_with(&mut self, model: Option<String>) {
+        if let Some(m) = model.filter(|m| *m != self.image_model) {
+            self.image_model = m;
+            self.text_only = false;
+        }
+    }
 }
 
 static STORY: Mutex<Option<Story>> = Mutex::new(None);
@@ -100,6 +118,21 @@ struct Idea {
     text: String,
     #[serde(rename = "immagini")]
     images: usize,
+    /// Vuoto: il principale.
+    #[serde(rename = "modello_testo")]
+    #[serde(default)]
+    text_model: String,
+    /// Vuoto: quello scelto per le immagini.
+    #[serde(rename = "modello_immagini")]
+    #[serde(default)]
+    image_model: String,
+}
+
+/// Il modello con cui continuare una storia. Assente: resta quello di prima.
+#[derive(Default, Deserialize)]
+struct Resume {
+    #[serde(rename = "modello_immagini")]
+    image_model: Option<String>,
 }
 
 /// Per la pagina: testi, tempi e stato di ogni scena. Le immagini si chiedono a parte.
@@ -108,9 +141,10 @@ pub fn state() -> Value {
         let scenes: Vec<Value> = s
             .scenes
             .iter()
-            .map(|x| json!({"testo": x.text, "secondi": x.seconds, "pronta": !x.payload.is_empty(), "cancellata": x.is_done() && x.payload.is_empty(), "versione": x.version}))
+            .map(|x| json!({"testo": x.text, "secondi": x.seconds, "pronta": !x.payload.is_empty(), "cancellata": x.is_done() && x.payload.is_empty(), "versione": x.version, "immagine": x.image}))
             .collect();
-        json!({"titolo": s.title, "scene": scenes, "solo_testo": s.text_only})
+        let characters_list: Vec<Value> = s.characters_list.iter().map(|p| json!({"nome": p.name, "aspetto": p.appearance})).collect();
+        json!({"numero": s.number, "arte": s.style, "personaggi": characters_list, "titolo": s.title, "scene": scenes, "solo_testo": s.text_only, "modello_immagini": s.image_model})
     });
     json!({"storia": story.ok(), "secondi_immagine": log_store::image_duration(&measure())})
 }
@@ -126,9 +160,13 @@ pub fn image(n: &str) -> Result<Vec<u8>, String> {
     if payload.is_empty() { Err("Immagine non disponibile.".into()) } else { Ok(payload) }
 }
 
-fn check_ready() -> Result<(), String> {
-    if !images::installed(&config::read_current()?) {
+fn check_ready(image_model: &str) -> Result<(), String> {
+    let c = config::read_current()?;
+    if !images::installed(&c) {
         return Err("Nessun modello per le immagini: aggiungilo dalla casella Modelli.".into());
+    }
+    if !image_model.is_empty() {
+        c.choose(image_model, Category::Images)?;
     }
     RELEASE.store(true, Ordering::Relaxed);
     Ok(())
@@ -145,21 +183,87 @@ pub fn create_new_item(v: Value) -> Result<Value, String> {
     if !SCENE_RANGE.contains(&a.images) {
         return Err(format!("Le immagini vanno da {} a {}.", SCENE_RANGE.start(), SCENE_RANGE.end()));
     }
-    check_ready()?;
+    if !a.text_model.is_empty() {
+        config::read_current()?.choose(&a.text_model, Category::Text)?;
+    }
+    check_ready(&a.image_model)?;
     direct::begin("storia", move |c| {
-        let s = screenplay(c, &a)?;
-        *STORY.lock().unwrap_or_else(|e| e.into_inner()) = Some(s);
-        draw(c)
+        let mut s = screenplay(c, &a)?;
+        s.image_model = a.image_model;
+        let mut current = STORY.lock().unwrap_or_else(|e| e.into_inner());
+        s.number = current.as_ref().map_or(1, |x| x.number + 1);
+        *current = Some(s);
+        Ok(())
     })
 }
 
-/// Crea le immagini che mancano, dopo un'interruzione.
-pub fn resume() -> Result<Value, String> {
+#[derive(Deserialize)]
+struct RevisedScene {
+    #[serde(rename = "frase")]
+    text: String,
+    #[serde(rename = "immagine")]
+    image: String,
+    #[serde(rename = "secondi")]
+    seconds: i64,
+}
+
+#[derive(Deserialize)]
+struct Revision {
+    #[serde(rename = "numero")]
+    number: u64,
+    #[serde(rename = "titolo")]
+    title: String,
+    #[serde(rename = "arte")]
+    style: String,
+    /// Solo l'aspetto, nello stesso ordine: il nome lega ogni personaggio alle sue scene.
+    #[serde(rename = "personaggi")]
+    appearances: Vec<String>,
+    #[serde(rename = "scene")]
+    scenes: Vec<RevisedScene>,
+}
+
+/// Le correzioni dell'utente al testo. Le immagini già create restano finché non le rifà.
+pub fn revise(v: Value) -> Result<Value, String> {
+    let a: Revision = serde_json::from_value(v).map_err(|e| format!("Dati non validi: {e}"))?;
+    if direct::working() {
+        return Err("Aspetta che finisca la richiesta in corso.".into());
+    }
+    with_story(|s| apply_revision(s, a))??;
+    Ok(json!({"ok": true}))
+}
+
+fn apply_revision(s: &mut Story, a: Revision) -> Result<(), String> {
+    if a.number != s.number || a.scenes.len() != s.scenes.len() || a.appearances.len() != s.characters_list.len() {
+        return Err("La storia nel frattempo è cambiata: riapri la finestra.".into());
+    }
+    let is_long = |t: &str, most: usize| t.chars().count() > most;
+    if is_long(&a.title, 200) || is_long(&a.style, 1000) || a.appearances.iter().any(|t| is_long(t, 1000)) || a.scenes.iter().any(|x| is_long(&x.text, 600) || is_long(&x.image, 3000)) {
+        return Err("Un testo è troppo lungo.".into());
+    }
+    if let Some(i) = a.scenes.iter().position(|x| x.image.trim().is_empty()) {
+        return Err(format!("Scena {}: descrivi che cosa disegnare.", i + 1));
+    }
+    (s.title, s.style) = (a.title, a.style);
+    for (p, appearance) in s.characters_list.iter_mut().zip(a.appearances) {
+        p.appearance = appearance;
+    }
+    for (x, new_one) in s.scenes.iter_mut().zip(a.scenes) {
+        (x.text, x.image, x.seconds) = (new_one.text, new_one.image, new_one.seconds.clamp(3, 9));
+    }
+    Ok(())
+}
+
+/// Crea le immagini che mancano: tutte dopo la lettura del testo, o le restanti dopo un'interruzione.
+pub fn resume(v: Value) -> Result<Value, String> {
+    let a: Resume = serde_json::from_value(v).map_err(|e| format!("Dati non validi: {e}"))?;
     if with_story(|s| s.scenes.iter().all(Scene::is_done))? {
         return Err("La storia è già completa.".into());
     }
-    check_ready()?;
-    direct::begin("storia", draw)
+    check_ready(&model_for(&a.image_model)?)?;
+    direct::begin("storia", move |c| {
+        with_story(|s| s.draw_with(a.image_model))?;
+        draw(c)
+    })
 }
 
 #[derive(Deserialize)]
@@ -169,6 +273,13 @@ struct Redo {
     #[serde(rename = "correzione")]
     #[serde(default)]
     correction: String,
+    #[serde(rename = "modello_immagini")]
+    image_model: Option<String>,
+}
+
+/// Quello chiesto adesso, o quello con cui la storia è cominciata.
+fn model_for(asked: &Option<String>) -> Result<String, String> {
+    asked.clone().map_or_else(|| with_story(|s| s.image_model.clone()), Ok)
 }
 
 /// Ridisegna una scena da capo, o corregge l'immagine che c'è. La vecchia resta finché la nuova non è pronta.
@@ -181,8 +292,9 @@ pub fn redo(v: Value) -> Result<Value, String> {
     if a.correction.len() > 2000 {
         return Err("Correzione troppo lunga: al massimo 2000 caratteri.".into());
     }
-    check_ready()?;
+    check_ready(&model_for(&a.image_model)?)?;
     direct::begin("storia", move |c| {
+        with_story(|s| s.draw_with(a.image_model))?;
         let _turn = direct::turn()?;
         wait_for_pc(c)?;
         direct::note(&format!("scena {}", i + 1));
@@ -219,8 +331,8 @@ fn schema(images: usize) -> Value {
 }
 
 fn screenplay(c: &Config, a: &Idea) -> Result<Story, String> {
-    // Serve inventiva: meglio il modello principale, se è nell'elenco.
-    let chosen = if c.find_model(&c.normal_model).is_some() { c.normal_model.as_str() } else { "" };
+    // Serve inventiva: se l'utente non sceglie, meglio il modello principale, se è nell'elenco.
+    let chosen = if !a.text_model.is_empty() { a.text_model.as_str() } else if c.find_model(&c.normal_model).is_some() { c.normal_model.as_str() } else { "" };
     let text = direct::answer(c, chosen, "storia", "Scrittura della sceneggiatura.", |_| model::TaskRequest {
         task: format!("Number of images: {}\n\nStory:\n{}", a.images, a.text),
         role: instructions::per(instructions::Which::Story),
@@ -298,7 +410,7 @@ fn ask(c: &Config, task: String, reference: Option<Vec<u8>>) -> Result<Vec<u8>, 
         height: SIZE.1,
         seed: None, // Con lo stesso seme il modello tende a ricopiare il riferimento.
         overwrite: false,
-        model: String::new(),
+        model: with_story(|s| s.image_model.clone())?,
         starting_images: reference.into_iter().collect(),
     };
     images::in_memory(c, &r, &STOP)
@@ -508,6 +620,21 @@ mod tests {
         assert_eq!((s.scenes.len(), s.scenes[0].seconds), (4, 9));
         assert!(read_current(&t(2), 4).is_err() && read_current("non lo so", 4).is_err());
         assert_eq!(schema(6)["properties"]["scene"]["maxItems"], 6);
+    }
+
+    #[test]
+    fn applies_only_valid_corrections() {
+        let mut s = Story { number: 2, characters_list: vec![Character { name: "Ada".into(), appearance: "red coat".into() }], scenes: vec![scene_image(&["Ada"], true), scene_image(&[], false)], ..Default::default() };
+        let r = |number: u64, image: &str, how_many: usize| -> Revision {
+            serde_json::from_value(json!({"numero": number, "titolo": "T", "arte": "ink", "personaggi": ["blue coat"], "scene": vec![json!({"frase": "f", "immagine": image, "secondi": 99}); how_many]})).unwrap()
+        };
+        for bad in [r(1, "x", 2), r(2, "x", 3), r(2, " ", 2), r(2, &"x".repeat(3001), 2)] {
+            assert!(apply_revision(&mut s, bad).is_err());
+            assert!(s.title.is_empty() && s.scenes[0].image == "Wide shot");
+        }
+        apply_revision(&mut s, r(2, "new", 2)).unwrap();
+        assert_eq!((s.title.as_str(), s.characters_list[0].name.as_str(), s.characters_list[0].appearance.as_str()), ("T", "Ada", "blue coat"));
+        assert_eq!((s.scenes[1].image.as_str(), s.scenes[1].seconds, s.scenes[0].is_done()), ("new", 9, true));
     }
 
     #[test]

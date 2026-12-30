@@ -197,7 +197,8 @@ fn api(http_method: &Method, via: &str, body: &str) -> Result<Value, String> {
         (Method::Post, "/api/immagine") => direct::image(read_current()?),
         (Method::Get, "/api/storia") => Ok(story::state()),
         (Method::Post, "/api/storia") => story::create_new_item(read_current()?),
-        (Method::Post, "/api/prosegui") => story::resume(),
+        (Method::Post, "/api/sceneggiatura") => story::revise(read_current()?),
+        (Method::Post, "/api/prosegui") => story::resume(read_current()?),
         (Method::Post, "/api/scena") => story::redo(read_current()?),
         (Method::Post, "/api/cerca") => catalog::search(read_current()?["percorso"].as_str().unwrap_or("")),
         (Method::Post, "/api/ferma") => {

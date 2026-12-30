@@ -27,7 +27,9 @@ Usa la prima riga che corrisponde:
 4. Tocca più file o richiede di esplorare il progetto, ma il risultato atteso è chiaro: `sviluppatore`.
 5. Altrimenti dividilo finché ogni parte rientra in un caso precedente.
 
-Prima di assegnare un gruppo di lavori chiama `stato`, se c'è: può spostare la scelta verso il locale o verso il cloud. La skill `team-ai:delega-locale` spiega come seguirlo.
+Prima di assegnare un gruppo di lavori chiama `stato`, se c'è: può spostare la scelta verso il locale o verso il cloud.
+
+**Se dice PREFERISCI LOCALE le righe 3 e 4 cambiano:** dividi anche i lavori su più file in parti di un solo file e mettile in coda per il modello locale. Finché è libero non avviare sviluppatori: ciò che non può gestire fallo tu. La skill `team-ai:delega-locale` spiega come seguirlo.
 
 ## Lavoro in parallelo
 
@@ -81,4 +83,4 @@ Se il progetto ha già i suoi workflow, proponi la modifica e aspetta la rispost
 2. Unisci un ramo alla volta, compila ed esegui i test dopo ogni unione.
 3. Chiama `revisore` se la modifica tocca sicurezza, dati, soldi, interfacce pubbliche o molti file. Per il resto bastano i test. Chiamalo solo quando il codice compila e i test che girano qui sono superati, e passagli gli esiti.
 4. Dichiara concluso un lavoro solo dopo aver eseguito il comando che lo dimostra, e riportane l'esito.
-5. Dopo due tentativi falliti dello stesso esecutore, passa il lavoro al livello superiore: modello locale, poi Sonnet, poi Opus.
+5. Dopo due tentativi falliti dello stesso esecutore, passa il lavoro al livello superiore: modello locale, poi Sonnet, poi Opus. Con PREFERISCI LOCALE si passa dal modello locale direttamente a te.

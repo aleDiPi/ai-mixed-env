@@ -57,6 +57,10 @@ pub fn note(t: &str) {
     with_job(|l| l.note = t.into());
 }
 
+pub fn working() -> bool {
+    with_job(|l| l.in_progress)
+}
+
 pub fn state() -> Value {
     let mut l = with_job(|l| l.clone());
     let step = images::progress();

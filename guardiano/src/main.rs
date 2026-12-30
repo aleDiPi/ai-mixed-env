@@ -16,6 +16,7 @@ mod instructions;
 mod limits;
 mod mcp;
 mod model;
+mod model_files;
 mod engine;
 mod paths;
 mod dashboard;

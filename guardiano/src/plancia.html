@@ -310,7 +310,7 @@ function modelList(){
 async function saveAll(c){await api('/api/config',c);const r=await api('/api/config');config=r.config;adviceMap=r.consigli;caps=r.tetti;state=await api('/api/stato');render()}
 const backButton=()=>el('button',{type:'button',textContent:'Torna all\'elenco',onclick:()=>openTile(MODELS_TILE())});
 const ROLES=['modello_normale','modello_leggero','modello_immagini','ruolo_locale'];
-function openModel(file){
+function openModel(file,hint=''){
  refreshPopup=null;
  const m=findModel(file),isImage=m.tipo==='immagini',source=(n,advice)=>({leggi:()=>findModel(file)[n]??'',salva:v=>saveAll({...config,modelli:config.modelli.map(x=>x.file===file?{...x,[n]:v}:x)}),consiglio:advice});
  const fields=[[{n:'nome',f:1,t:'Nome',a:'Quello mostrato qui e a Claude.'}],[{n:'ram_gb',t:'Tetto di RAM',u:'GB',min:1,max:24,passo:.5,a:'Vale dal prossimo avvio.'},isImage?{valore:4}:caps[file]],
@@ -323,23 +323,26 @@ function openModel(file){
   for(const r of ROLES)if(c[r]===file)c[r]=r==='ruolo_locale'?'automatico':'';
   try{await saveAll(c);openTile(MODELS_TILE())}catch(x){outcome.className='sotto errore';outcome.textContent=x.message}
  };
- openPopup(m.nome,CATEGORIES[m.tipo]+uncensoredTag(file)+'. '+file,...fields.map(([c,k])=>parameter(c,source(c.n,k))),el('div',{className:'riga'},backButton(),el('div',{className:'fine'},removeButton)),outcome);
+ openPopup(m.nome,CATEGORIES[m.tipo]+uncensoredTag(file)+'. '+file,hint?el('p',{className:'sotto fatto',role:'status',textContent:hint}):null,...fields.map(([c,k])=>parameter(c,source(c.n,k))),el('div',{className:'riga'},backButton(),el('div',{className:'fine'},removeButton)),outcome);
 }
 function openAdd(){
  refreshPopup=null;
  const p=el('input',{type:'text',id:'p-percorso',spellcheck:false,placeholder:'C:\\Modelli'}),searchButton=el('button',{type:'button',textContent:'Cerca'}),outcome=el('p',{className:'sotto',role:'status'}),results=el('div');
  const entry=x=>{
   const category=el('select',{},...Object.entries(CATEGORIES).map(([v,t])=>el('option',{value:v,textContent:t}))),b=el('button',{type:'button',textContent:'Aggiungi'}),note=el('span',{className:'sotto',textContent:x.file});
+  // I file che completano un modello di immagini, trovati accanto e con le misure giuste.
+  const extra=Object.fromEntries(['encoder','vae','visione'].filter(k=>x[k]).map(k=>[k,x[k]])),names={encoder:'lettore delle descrizioni',vae:'decodificatore',visione:'visione'},found=Object.keys(extra).map(k=>names[k]);
+  const about=x.tipo==='immagini'&&x.note?[found.length?'Trovati anche: '+found.join(', ')+'.':'',...x.note.map(t=>t+'.')].filter(Boolean).join(' '):'';
   category.value=x.tipo;category.setAttribute('aria-label','Tipo di '+x.nome);b.setAttribute('aria-label','Aggiungi '+x.nome);
   b.onclick=async()=>{
    // Il primo di ogni tipo prende il suo ruolo; dopo sceglie l'utente.
    let label=x.nome;for(let i=2;config.modelli.some(m=>m.nome.toLowerCase()===label.toLowerCase());i++)label=`${x.nome} (${i})`;
-   const role=category.value==='testo'?'modello_normale':'modello_immagini',c={...config,modelli:[...config.modelli,{file:x.file,nome:label,tipo:category.value}]};
+   const role=category.value==='testo'?'modello_normale':'modello_immagini',c={...config,modelli:[...config.modelli,{file:x.file,nome:label,tipo:category.value,...category.value==='immagini'?extra:{}}]};
    if(!c[role])c[role]=x.file;
    b.disabled=true;
-   try{await saveAll(c);openModel(x.file)}catch(e){b.disabled=false;note.className='sotto errore';note.textContent=e.message}
+   try{await saveAll(c);openModel(x.file,category.value==='immagini'?`${about} Controlla passi, aderenza e sequenza: non sono scritti nei file, li indica la pagina del modello.`.trim():'')}catch(e){b.disabled=false;note.className='sotto errore';note.textContent=e.message}
   };
-  return el('div',{className:'scatola modello'},el('span',{},el('b',{textContent:x.nome}),note),category,b);
+  return el('div',{className:'scatola modello'},el('span',{},el('b',{textContent:x.nome}),note,about?el('span',{className:'sotto',style:'display:block',textContent:about}):null),category,b);
  };
  const goTo=async()=>{
   outcome.className='sotto';outcome.textContent='Ricerca in corso.';results.replaceChildren();
@@ -543,17 +546,18 @@ function openCreate(){
 }
 // --- Una storia per immagini. La pagina tiene una copia delle immagini pronte, il Guardiano le altre. ---
 const storyteller=(()=>{
+ const models={testo:'',immagini:''};
  let s=null,idea='',howMany=6,here=0,following=true,playing=false,timer=null,secondsPerImage=null,photo=[],show=null;
  const releasePhoto=i=>{if(photo[i]){URL.revokeObjectURL(photo[i].src);photo[i]=null}};
  const duration=x=>x<90?`${Math.round(x)} secondi`:`${Math.round(x/60)} minuti`;
  const isMine=()=>!!followed?.storia,isWriting=()=>isWorking()&&isMine(),isReady=i=>!!photo[i];
- let readKey='',turn=Promise.resolve();
+ let beforeClosing=null,readKey=null,turn=Promise.resolve();
  // Una lettura alla volta: le immagini arrivano nell'ordine giusto.
  const readValue=()=>turn=turn.catch(()=>{}).then(async()=>{
   const r=await api('/api/storia');secondsPerImage=r.secondi_immagine;s=r.storia;
   if(s){
    // Una storia nuova prende il posto della precedente.
-   const identity=JSON.stringify([s.titolo,s.scene.map(x=>x.testo)]);
+   const identity=s.numero;
    if(identity!==readKey){readKey=identity;photo.forEach((_,i)=>releasePhoto(i));photo=[];here=0;following=true;stopNow()}
    for(const [i,x] of s.scene.entries()){
     if(x.cancellata)releasePhoto(i);
@@ -594,13 +598,34 @@ const storyteller=(()=>{
   const u=URL.createObjectURL(new Blob(['<!doctype html>\n',p.documentElement.outerHTML],{type:'text/html'}));download(u,label()+'.html');setTimeout(()=>URL.revokeObjectURL(u),60000);
  }
  function openStory(){
+  beforeClosing?.();
   refreshPopup=null;
   const b=(t,f,c='')=>el('button',{type:'button',textContent:t,onclick:f,className:c});
   const t=el('textarea',{className:'scritto',value:idea,maxLength:6000,placeholder:'Che cosa deve raccontare la storia: chi, dove, che cosa succede'}),n=el('input',{type:'number',min:3,max:20,step:1,value:howMany,style:'width:72px'}),estimate=el('p',{className:'sotto'}),outcome=el('p',{className:'sotto',role:'status'});
   t.setAttribute('aria-label','Storia');
+  // Con un solo modello per tipo non c'è nulla da scegliere.
+  const pick=(category,key,fallback)=>{const m=chooseModel(category);if(!m)return null;m.setAttribute('aria-label',category==='testo'?'Modello di testo':'Modello per le immagini');m.value=findModel(models[key])?models[key]:fallback;if(m.selectedIndex<0)m.selectedIndex=0;m.onchange=()=>{models[key]=m.value;updateEstimate()};return m};
+  const textModel=pick('testo','testo',config.modello_normale),imageModel=pick('immagini','immagini',config.modello_immagini),drawWith=()=>imageModel?{modello_immagini:imageModel.value}:{};
   const error=x=>{outcome.className='sotto errore';setText(outcome,x.message)};
   const callApi=async(via,d)=>{try{await ask(via,d);renderStory()}catch(x){error(x)}};
-  const createButton=b('Crea storia',()=>{if(!n.reportValidity())return;callApi('/api/storia',{testo:t.value,immagini:+n.value})},'usa'),stop=b('Ferma',()=>api('/api/ferma',{}).catch(()=>{})),resumeButton=b('Riprendi',()=>callApi('/api/prosegui',{}));
+  const createButton=b('Scrivi storia',()=>{if(!n.reportValidity())return;callApi('/api/storia',{testo:t.value,immagini:+n.value,...textModel&&{modello_testo:textModel.value},...drawWith()})},'usa'),stop=b('Ferma',()=>api('/api/ferma',{}).catch(()=>{})),resumeButton=b('Riprendi',async()=>{if(await saveText())callApi('/api/prosegui',drawWith())},'usa');
+  // Il testo si corregge prima dei disegni, o tra uno e l'altro. Si salva da solo uscendo da un campo.
+  const editor=el('div'),reading=el('details',{open:true},el('summary',{textContent:'Testo della storia'}),el('p',{className:'sotto',textContent:'Correggi quello che vuoi: le modifiche si salvano da sole. L\'immagine nasce dal campo Disegno, che il modello scrive in inglese ma puoi scrivere anche in italiano: se cambi la frase, adegua anche il disegno. Per una scena già disegnata serve poi Rifai scena.'}),editor);
+  let edited=null,dirty=false;beforeClosing=()=>saveText();
+  function buildEditor(){
+   const area=(value,most,rows)=>el('textarea',{className:'scritto',value,maxLength:most,rows}),block=(t,...f)=>el('label',{className:'parametro',style:'display:block'},t,...f);
+   const v={numero:s.numero,titolo:el('input',{type:'text',className:'scritto',style:'min-height:0',value:s.titolo,maxLength:200}),arte:area(s.arte,1000,2),personaggi:s.personaggi.map(p=>area(p.aspetto,1000,2)),scene:s.scene.map(x=>({frase:area(x.testo,600,2),immagine:area(x.immagine,3000,5),secondi:el('input',{type:'number',min:3,max:9,step:1,value:x.secondi,style:'width:64px'})}))};
+   editor.replaceChildren(block('Titolo',v.titolo),block('Stile dei disegni',v.arte),...s.personaggi.map((p,i)=>block('Aspetto di '+p.nome,v.personaggi[i])),...v.scene.map((x,i)=>el('fieldset',{style:'margin:18px 0 0;padding:0 12px 12px;border:1px solid var(--linea);border-radius:6px'},el('legend',{textContent:'Scena '+(i+1)}),block('Frase',x.frase),block('Disegno',x.immagine),el('label',{className:'riga'},'Secondi sullo schermo ',x.secondi))));
+   editor.oninput=()=>dirty=true;editor.onchange=()=>saveText();edited=v;dirty=false;
+  }
+  async function saveText(){
+   if(!dirty||!edited)return true;
+   dirty=false;const v=edited,d={numero:v.numero,titolo:v.titolo.value,arte:v.arte.value,personaggi:v.personaggi.map(x=>x.value),scene:v.scene.map(x=>({frase:x.frase.value,immagine:x.immagine.value,secondi:Math.round(+x.secondi.value)||5}))};
+   // Vale subito anche qui: chi riapre la finestra ritrova quello che ha scritto.
+   if(s?.numero===v.numero){Object.assign(s,{titolo:d.titolo,arte:d.arte});s.personaggi.forEach((p,i)=>p.aspetto=d.personaggi[i]);s.scene.forEach((x,i)=>Object.assign(x,{testo:d.scene[i].frase,immagine:d.scene[i].immagine,secondi:d.scene[i].secondi}))}
+   try{await api('/api/sceneggiatura',d);await readValue().catch(()=>{});return true}
+   catch(x){dirty=true;error(x);return false}
+  }
   const img=el('img',{alt:'',draggable:false,tabIndex:0,title:'Ingrandisci',onclick:()=>zoom(),onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();zoom()}}});img.setAttribute('role','button');
   const emptyBox=el('div',{className:'vuota'}),sentence=el('p',{className:'frase'}),previous=b('‹',()=>goTo(here-1),'gira prima'),nextButton=b('›',()=>goTo(here+1),'gira dopo');
   previous.setAttribute('aria-label','Immagine precedente');nextButton.setAttribute('aria-label','Immagine successiva');
@@ -610,7 +635,7 @@ const storyteller=(()=>{
   stage.onfullscreenchange=()=>{if(!document.fullscreenElement)setFullscreen(false)};
   const change=el('input',{type:'text',className:'cambia',maxLength:2000,placeholder:'Che cosa cambiare. Vuoto: la ridisegna da capo',onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();redoButton.click()}}});
   change.setAttribute('aria-label','Che cosa cambiare');
-  const redoButton=b('Rifai scena',async()=>{try{await ask('/api/scena',{numero:here+1,correzione:change.value});change.value='';renderStory()}catch(x){error(x)}}),redoRow=el('div',{className:'riga'},change,redoButton);
+  const redoButton=b('Rifai scena',async()=>{if(!await saveText())return;try{await ask('/api/scena',{numero:here+1,correzione:change.value,...drawWith()});change.value='';renderStory()}catch(x){error(x)}}),redoRow=el('div',{className:'riga'},change,redoButton);
   // Lo zoom resta sull'immagine scelta, anche se intanto ne arrivano altre.
   const zoom=()=>{const f=photo[here];if(f){stopNow();renderStory();lens.apri(()=>f)}};
   const counter=el('span',{className:'sotto'}),play=b('Riproduci',()=>{if(playing)stopNow();else{playing=true;if(here>=s.scene.length-1)here=Math.max(0,photo.findIndex(Boolean));tick()}renderStory()}),fullButton=b('Schermo intero',()=>setFullscreen(true));
@@ -618,13 +643,15 @@ const storyteller=(()=>{
   const controlsBar=el('div',{className:'riga'},counter,play,fullButton,el('div',{className:'fine'},oneImage,wholeStory)),title=el('h3',{style:'margin:18px 0 0'});
   const onKeys=e=>{if(!s||e.target.matches('textarea,input,select')||$('lente').open)return;if(e.key==='ArrowLeft')goTo(here-1);else if(e.key==='ArrowRight')goTo(here+1);else if(e.key===' '&&!e.target.matches('button'))play.click();else if(e.key==='Escape'&&stage.classList.contains('pieno'))setFullscreen(false);else return;e.preventDefault()};
   $('corpo').onkeydown=onKeys;
-  function updateEstimate(){howMany=+n.value||6;setText(estimate,`Circa ${duration(45+howMany*(secondsPerImage||65))} per crearla${secondsPerImage?'':', stima da precisare dopo la prima'}. La storia durerà circa ${duration(howMany*6)}.`)}
+  function updateEstimate(){howMany=+n.value||6;setText(estimate,`Circa ${duration(45+howMany*(secondsPerImage||65))} in tutto per crearla${secondsPerImage?'':', stima da precisare dopo la prima'}${imageModel&&imageModel.value!==config.modello_immagini?', ma con il modello scelto può cambiare':''}. La storia durerà circa ${duration(howMany*6)}.`)}
   function renderStory(){
    if(!stage.isConnected&&show!==renderStory)return;
    const x=s?.scene[here],tot=s?.scene.length||0,doneCount=s?s.scene.filter(y=>y.pronta||y.cancellata).length:0;
-   updateEstimate();t.disabled=n.disabled=isWriting();
+   updateEstimate();t.disabled=n.disabled=isWriting();for(const m of [textModel,imageModel])if(m)m.disabled=isWriting();
+   if(s&&edited?.numero!==s.numero)buildEditor();for(const f of editor.querySelectorAll('textarea,input'))f.disabled=isWriting();
+   const goOn=doneCount?'Riprendi':'Crea immagini',drawing=!!s&&(doneCount>0||isWriting()&&/^immagine|^in attesa|^scena/.test(followed.nota));resumeButton.textContent=goOn;createButton.textContent=s?'Scrivi un\'altra storia':'Scrivi storia';createButton.className=s?'':'usa';reading.hidden=!s;
    createButton.hidden=isWriting();createButton.disabled=isWorking();stop.hidden=!isWriting();resumeButton.hidden=!s||doneCount===tot||isWorking();
-   stage.hidden=controlsBar.hidden=title.hidden=redoRow.hidden=!s;document.querySelector('#corpo .spiega').hidden=!!s;
+   stage.hidden=controlsBar.hidden=redoRow.hidden=!drawing;title.hidden=!s;document.querySelector('#corpo .spiega').hidden=!!s;
    if(s){
     redoButton.disabled=isWorking()||!(x.pronta||x.cancellata);
     setText(title,s.titolo);setText(sentence,x.testo);const f=photo[here];img.hidden=!f;emptyBox.hidden=!!f;if(f&&img.src!==f.src)img.src=f.src;img.alt=x.testo;
@@ -635,13 +662,13 @@ const storyteller=(()=>{
    if(!isMine())return;
    const remaining=s&&isWriting()&&/^immagine/.test(followed.nota)?(tot-doneCount)*(secondsPerImage||65):0;
    outcome.className='sotto'+(followed.errore?' errore':'');
-   setText(outcome,followed.errore?(/annullat|^fermato\.?$/i.test(followed.errore)?'Fermata.':followed.errore)+(s&&doneCount<tot?' Con Riprendi crei le immagini che mancano.':''):isWriting()?`In lavorazione${followed.nota?': '+followed.nota:''}.${remaining?` Mancano circa ${duration(remaining)}.`:''} Puoi già guardare le immagini pronte.`:s&&doneCount<tot?'Con Riprendi crei le immagini che mancano.':'Storia completa. Scaricala per tenerla: sparisce se ne crei un\'altra, chiudi o ricarichi la pagina.'+(s?.solo_testo?' Il modello delle immagini non accetta riferimenti: i personaggi possono cambiare un po\' da una scena all\'altra.':''));
+   setText(outcome,followed.errore?(/annullat|^fermato\.?$/i.test(followed.errore)?'Fermata.':followed.errore)+(s&&doneCount<tot?` Con ${goOn} crei le immagini che mancano.`:''):isWriting()?`In lavorazione${followed.nota?': '+followed.nota:''}.${remaining?` Mancano circa ${duration(remaining)}.`:''}${doneCount?' Puoi già guardare le immagini pronte.':''}`:s&&!doneCount?'La storia è scritta. Leggila e correggila qui sotto, poi premi Crea immagini.':s&&doneCount<tot?'Con Riprendi crei le immagini che mancano.':'Storia completa. Scaricala per tenerla: sparisce se ne crei un\'altra, chiudi o ricarichi la pagina.'+(s?.solo_testo?' Il modello delle immagini non accetta riferimenti: i personaggi possono cambiare un po\' da una scena all\'altra.':''));
   }
   t.oninput=()=>idea=t.value;n.oninput=updateEstimate;show=renderStory;
-  openPopup('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},resumeButton,stop,createButton)),estimate,outcome,title,controlsBar,stage,redoRow,instructionsPanel('storia','Istruzioni per la sceneggiatura'));
+  openPopup('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e te la fa leggere e correggere. Poi crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,textModel||imageModel?el('div',{className:'riga'},textModel&&el('label',{},'Testo ',textModel),imageModel&&el('label',{},'Disegni ',imageModel)):null,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},createButton,stop,resumeButton)),estimate,outcome,title,controlsBar,stage,redoRow,reading,instructionsPanel('storia','Istruzioni per la sceneggiatura'));
   $('popup').classList.add('largo');renderStory();t.focus();if(!isWorking())readValue().catch(()=>{});
  }
- return {leggi:readValue,apri:openStory,chiudi(){stopNow();show?.()}};
+ return {leggi:readValue,apri:openStory,chiudi(){stopNow();beforeClosing?.();show?.()}};
 })();
 function startMenuPanel(){
  if(!state.windows||state.collegamento)return null;

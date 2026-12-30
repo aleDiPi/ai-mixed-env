@@ -2,11 +2,11 @@
 //! Il resto del programma chiede qui, senza conoscere nessun modello per nome.
 use crate::config::Config;
 use crate::decision::Level;
+use crate::model_files::{self, Contents, Kind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::fs;
-use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -205,43 +205,20 @@ pub fn convert(v: &mut Value) {
 
 // --- Ricerca dei file da aggiungere ---
 
-/// Il campo "architettura" con cui comincia un file GGUF.
-fn architecture(f: &Path) -> Option<String> {
-    let mut r = fs::File::open(f).ok()?.take(4096);
-    let mut n = |count_shared: usize| {
-        let mut b = vec![0; count_shared];
-        r.read_exact(&mut b).ok().map(|()| b)
-    };
-    if n(4)? != b"GGUF" {
-        return None;
-    }
-    n(20)?; // versione, numero dei tensori, numero dei campi
-    let long = u64::from_le_bytes(n(8)?.try_into().ok()?);
-    let name = n(usize::try_from(long).ok().filter(|l| *l < 200)?)?;
-    let category = n(4)?;
-    if name != b"general.architecture" || category != [8, 0, 0, 0] {
-        return None;
-    }
-    let long = u64::from_le_bytes(n(8)?.try_into().ok()?);
-    String::from_utf8(n(usize::try_from(long).ok().filter(|l| *l < 200)?)?).ok()
-}
-
 /// Una proposta: l'utente può cambiarla. Nessun tipo per i file che da soli non servono.
-fn guess(f: &Path) -> Option<Category> {
-    const IMAGES: [&str; 14] =
-        ["flux", "sd1", "sd2", "sd3", "sdxl", "qwen_image", "lumina2", "hidream", "auraflow", "chroma", "z_image", "pixart", "cosmos", "wan"];
+fn guess(f: &Path, contents: Option<&Contents>) -> Option<Category> {
     let name = f.file_name()?.to_string_lossy().to_lowercase();
-    if name.starts_with("ae.") || ["vae", "text_encoder", "clip_", "t5xxl"].iter().any(|x| name.contains(x)) {
+    match contents.map(|c| c.kind) {
+        Some(Kind::Image) => return Some(Category::Images),
+        Some(Kind::Text) => return Some(Category::Text),
+        Some(Kind::Vision | Kind::Vae | Kind::Encoder | Kind::T5) => return None,
+        _ => {}
+    }
+    // Il contenuto non lo dice: resta il nome.
+    if name.starts_with("ae.") || ["vae", "text_encoder", "clip_", "t5xxl", "mmproj"].iter().any(|x| name.contains(x)) {
         return None;
     }
-    if name.ends_with(".safetensors") || name.starts_with("flux") {
-        return Some(Category::Images);
-    }
-    match architecture(f).as_deref() {
-        Some("clip") => None,
-        Some(a) if IMAGES.contains(&a) => Some(Category::Images),
-        _ => Some(Category::Text),
-    }
+    Some(if name.ends_with(".safetensors") || name.starts_with("flux") { Category::Images } else { Category::Text })
 }
 
 fn is_model(f: &Path) -> bool {
@@ -261,16 +238,12 @@ pub fn search(path: &str) -> Result<Value, String> {
     if !p.is_absolute() {
         return Err("Serve il percorso completo del file o della cartella.".into());
     }
-    let mut found_items = vec![];
-    let entry_item = |f: &Path| guess(f).map(|t| {
-        let file = f.display().to_string();
-        json!({"nome": name_from_file(&file), "file": file, "tipo": t})
-    });
+    let mut files: Vec<PathBuf> = vec![];
     if p.is_file() {
         if !is_model(p) {
             return Err("I modelli sono file .gguf o .safetensors. Se è diviso in parti, indica la prima.".into());
         }
-        found_items.push(entry_item(p).unwrap_or_else(|| json!({"nome": name_from_file(clean), "file": clean, "tipo": Category::Text})));
+        files.push(p.to_path_buf());
     } else if p.is_dir() {
         let mut to_view = vec![(p.to_path_buf(), 0)];
         while let Some((d, level)) = to_view.pop() {
@@ -279,21 +252,45 @@ pub fn search(path: &str) -> Result<Value, String> {
                 let Ok(t) = e.file_type() else { continue };
                 if t.is_dir() && level < LEVELS {
                     to_view.push((e.path(), level + 1));
-                } else if t.is_file() && is_model(&e.path()) && found_items.len() < MAX_LENGTH {
-                    found_items.extend(entry_item(&e.path()));
+                } else if t.is_file() && is_model(&e.path()) && files.len() < MAX_LENGTH {
+                    files.push(e.path());
                 }
             }
         }
-        found_items.sort_by_key(|v| v["file"].to_string());
+        files.sort();
     } else {
         return Err(format!("Non trovo {clean}."));
     }
+    let read_ones: Vec<_> = files.into_iter().map(|f| (model_files::inspect(&f), f)).collect();
+    // Un file che completa un modello di immagini non si propone anche da solo.
+    let mut used: Vec<String> = vec![];
+    let mut found_items = vec![];
+    for (contents, f) in &read_ones {
+        let category = guess(f, contents.as_ref()).or(p.is_file().then_some(Category::Text));
+        let Some(category) = category else { continue };
+        let file = f.display().to_string();
+        let mut v = json!({"nome": name_from_file(&file), "file": file, "tipo": category});
+        if let Some(c) = contents.as_ref().filter(|c| c.kind == Kind::Image) {
+            let r = model_files::companions(f, c, &model_files::around(f));
+            // Accanto al modello può esserci anche un modello di testo da usare per conto suo.
+            if Path::new(&r.encoder).parent() != f.parent() {
+                used.push(r.encoder.clone());
+            }
+            v["encoder"] = json!(r.encoder);
+            v["vae"] = json!(r.vae);
+            v["visione"] = json!(r.vision);
+            v["note"] = json!(r.notes);
+        }
+        found_items.push(v);
+    }
+    found_items.retain(|v| !used.iter().any(|u| v["file"] == **u));
     Ok(json!({"trovati": found_items}))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model_files::tests::{gguf, safetensors};
 
     #[test]
     fn names() {
@@ -342,18 +339,7 @@ mod tests {
     fn recognizes_the_category_from_the_file() {
         let d = std::env::temp_dir().join(format!("elenco-{}", std::process::id()));
         fs::create_dir_all(d.join("sotto")).unwrap();
-        let write_current = |n: &str, a: &str| {
-            let mut b = b"GGUF".to_vec();
-            b.extend([0; 20]);
-            for (i, t) in ["general.architecture", a].iter().enumerate() {
-                if i == 1 {
-                    b.extend(8u32.to_le_bytes());
-                }
-                b.extend((t.len() as u64).to_le_bytes());
-                b.extend(t.as_bytes());
-            }
-            fs::write(d.join(n), b).unwrap();
-        };
+        let write_current = |n: &str, a: &str| fs::write(d.join(n), gguf(a, 64, &[])).unwrap();
         write_current("a.gguf", "qwen3");
         write_current("sotto/b.gguf", "flux");
         write_current("mmproj.gguf", "clip");
@@ -363,6 +349,16 @@ mod tests {
         let v = search(&format!("\"{}\"", d.display())).unwrap();
         let v: Vec<_> = v["trovati"].as_array().unwrap().iter().map(|x| format!("{} {}", x["nome"].as_str().unwrap(), x["tipo"].as_str().unwrap())).collect();
         assert_eq!(v, ["a testo", "b immagini", "vuoto testo"]);
+        // Un modello di immagini con i suoi file: una voce sola, già completa.
+        let set = d.join("set");
+        fs::create_dir_all(set.join("extra")).unwrap();
+        fs::write(set.join("disegna.gguf"), gguf("", 0, &[("model.diffusion_model.txt_in.weight", 4096)])).unwrap();
+        fs::write(set.join("extra/legge.gguf"), gguf("qwen3vl", 4096, &[("token_embd.weight", 4096)])).unwrap();
+        fs::write(set.join("extra/apre.safetensors"), safetensors(&[("decoder.conv_in.weight", 3)])).unwrap();
+        let v = search(&set.display().to_string()).unwrap();
+        let v = v["trovati"].as_array().unwrap();
+        assert_eq!((v.len(), v[0]["nome"].as_str(), v[0]["tipo"].as_str()), (1, Some("disegna"), Some("immagini")));
+        assert!(v[0]["encoder"].as_str().unwrap().ends_with("legge.gguf") && v[0]["vae"].as_str().unwrap().ends_with("apre.safetensors"));
         assert!(search("relativo").is_err() && search(&d.join("note.txt").display().to_string()).is_err());
         fs::remove_dir_all(d).unwrap();
     }

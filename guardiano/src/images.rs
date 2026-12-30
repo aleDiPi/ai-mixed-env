@@ -2,11 +2,11 @@
 //! senza porte di rete. Non convive con il modello di testo nella memoria video, quindi prima lo spegne.
 use crate::config::{self, Config, Preference};
 use crate::catalog::{Model, Category};
-use crate::{decision, hardware, model, engine, paths, log_store};
+use crate::{decision, hardware, model, model_files, engine, paths, log_store};
 use serde::Deserialize;
 use std::fs;
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -231,6 +231,19 @@ fn vram_to_use(total_mb: u32, used_mb: u32) -> Option<String> {
     Some(format!("{:.1}", f64::from(mb) / 1024.0))
 }
 
+/// Il modello e il suo calcolo riempiono la scheda. Il calcolo cresce con i pixel: a 1024x1024
+/// un modello da 9 GB ne ha chiesti 4,4, più ciò che sd-cli tiene pronto per la fase dopo.
+fn is_tight(weight: u64, pixels: u32, usable_gb: &str) -> bool {
+    let work = 6.0 * f64::from(pixels) / f64::from(1024 * 1024);
+    usable_gb.parse::<f64>().is_ok_and(|gb| weight as f64 / f64::from(1 << 30) + work > gb)
+}
+
+/// Con quale opzione sd-cli vuole il lettore delle descrizioni: lo dice il contenuto del file.
+fn encoder_option(file: &str) -> &'static str {
+    let is_t5 = model_files::inspect(Path::new(file)).is_some_and(|c| c.kind == model_files::Kind::T5);
+    if is_t5 { "--t5xxl" } else { "--llm" }
+}
+
 fn execute(
     c: &Config,
     m: &Model,
@@ -243,7 +256,7 @@ fn execute(
     // Senza file a parte il modello contiene già tutto.
     let full = m.encoder.is_empty() && m.vae.is_empty();
     command.args([if full { "-m" } else { "--diffusion-model" }, &m.file]);
-    for (option_flag, file) in [("--llm", &m.encoder), ("--vae", &m.vae)] {
+    for (option_flag, file) in [(encoder_option(&m.encoder), &m.encoder), ("--vae", &m.vae)] {
         if !file.is_empty() {
             command.args([option_flag, file]);
         }
@@ -257,13 +270,19 @@ fn execute(
     if !m.sequence.is_empty() {
         command.args(["--sigmas", &m.sequence]);
     }
-    if a.pixel() > NORMAL_PIXELS {
+    let l = hardware::read_current();
+    let usable = l.total_vram_mb.zip(l.used_vram_mb).and_then(|(t, u)| vram_to_use(t, u));
+    let is_large = a.pixel() > NORMAL_PIXELS;
+    let weight = fs::metadata(&m.file).map_or(0, |f| f.len());
+    if is_large || usable.as_deref().is_some_and(|gb| is_tight(weight, a.pixel(), gb)) {
         // A pezzi e dentro la memoria video libera: se finisce nella RAM diventa lentissimo.
-        command.args(["--segmented-compute", "on", "--vae-tiling", "--vae-tile-size", "1024x1024"]);
-        let l = hardware::read_current();
-        if let Some(gb) = l.total_vram_mb.zip(l.used_vram_mb).and_then(|(t, u)| vram_to_use(t, u)) {
-            command.args(["--max-vram", &gb]);
+        command.args(["--segmented-compute", "on"]);
+        if let Some(gb) = &usable {
+            command.args(["--max-vram", gb]);
         }
+    }
+    if is_large {
+        command.args(["--vae-tiling", "--vae-tile-size", "1024x1024"]);
     }
     command
         .arg("--prompt-file")
@@ -327,6 +346,24 @@ fn execute(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_heavy_model_works_in_pieces() {
+        let gb = |n: f64| (n * f64::from(1 << 30)) as u64;
+        assert!(is_tight(gb(9.1), 1024 * 1024, "14.5"));
+        assert!(!is_tight(gb(9.1), 512 * 512, "13.5") && !is_tight(gb(4.1), 1024 * 1024, "13.5"));
+    }
+
+    #[test]
+    fn the_encoder_goes_to_its_option() {
+        let f = std::env::temp_dir().join(format!("lettore-{}.gguf", std::process::id()));
+        for (architecture, expected) in [("t5encoder", "--t5xxl"), ("qwen3vl", "--llm")] {
+            fs::write(&f, model_files::tests::gguf(architecture, 4096, &[])).unwrap();
+            assert_eq!(encoder_option(&f.display().to_string()), expected);
+        }
+        fs::remove_file(&f).unwrap();
+        assert_eq!(encoder_option("/non/esiste.gguf"), "--llm");
+    }
 
     #[test]
     fn reads_the_steps_bar() {
