@@ -3,7 +3,7 @@
 use crate::config::{self, Config, Preference};
 use crate::catalog::{Model, Category};
 use crate::measures::{Measures, Meter};
-use crate::{decision, hardware, model, model_files, engine, paths, log_store};
+use crate::{decision, drafts, hardware, model, model_files, engine, paths, log_store};
 use serde::Deserialize;
 use std::fs;
 use std::io::Read;
@@ -170,7 +170,9 @@ pub fn generate(c: &Config, a: &TaskRequest, cancel: &AtomicBool) -> Result<Stri
         if let Some(p) = final_path.parent() {
             fs::create_dir_all(p).map_err(|e| e.to_string())?;
         }
-        fs::write(&final_path, payload).map_err(|e| format!("Non riesco a scrivere {}: {e}", paths::show(&final_path)))
+        fs::write(&final_path, &payload).map_err(|e| format!("Non riesco a scrivere {}: {e}", paths::show(&final_path)))?;
+        drafts::record(c, &final_path, &payload, true);
+        Ok(())
     })?
     .1;
     Ok(format!(
@@ -231,6 +233,26 @@ fn create_new_item(c: &Config, a: &TaskRequest, seed: u32, cancel: &AtomicBool) 
     let measures = outcome?;
     let payload = fs::read(&file.output_text).map_err(|e| format!("Immagine non leggibile: {e}"))?;
     Ok((payload, measures))
+}
+
+/// Se il programma è stato chiuso di colpo i file provvisori sono rimasti sul disco: contengono
+/// la descrizione e l'immagine. Con il turno in mano nessuno li sta usando.
+pub fn clean_leftovers() {
+    let is_ours = |n: &str| matches!(n, "immagine.txt" | "immagine.png") || (n.starts_with("immagine-prima-") && n.ends_with(".png"));
+    let found: Vec<PathBuf> = fs::read_dir(config::folder())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|f| f.file_name().to_str().is_some_and(is_ours))
+        .map(|f| f.path())
+        .collect();
+    if !found.is_empty()
+        && let Ok(Some(_turn)) = model::take_turn()
+    {
+        for f in found {
+            let _ = fs::remove_file(f);
+        }
+    }
 }
 
 /// Spariscono comunque vada, anche se la generazione non riesce.

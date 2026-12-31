@@ -2,164 +2,263 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>Guardiano</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M15 6C14 1 21-1 26 2c3 2 4 5 3 9-2-3-6-4-9-3Z' fill='%23e5483c' stroke='%23101412' stroke-width='1.500'/%3E%3Cpath d='M1 25v-5c0-4 3-6 7-6h16c4 0 7 2 7 6v5Z' fill='%238d9a93' stroke='%23101412' stroke-width='1.500'/%3E%3Cpath d='M7 16V10c0-4 4-6.500 9-6.500s9 2.500 9 6.500v6Z' fill='%23e9efeb' stroke='%23101412' stroke-width='1.800'/%3E%3Cpath d='M9 10h14M16 8v7' stroke='%23101412' stroke-width='2.2'/%3E%3Cpath d='M5 14h22v7c0 5-4 8.500-11 10.500C9 29.500 5 26 5 21Z' fill='%234cc383' stroke='%23101412' stroke-width='1.800' stroke-linejoin='round'/%3E%3Cg transform='translate(16 21.500) scale(.95)'%3E%3Cpath d='M-5.4 .4l3.7 3.7 7-7.8' fill='none' stroke='%23101412' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E">
 <style>
-:root{color-scheme:dark;--fondo:#121614;--riquadro:#1c221f;--sopra:#262e2a;--campo:#111513;--testo:#e8ede9;--tenue:#9eaaa2;--linea:#3a453f;--verde:#62c892;--ambra:#ebaa4d;--rosso:#f4897f;--blu:#8fb8f7}
-*{box-sizing:border-box}
-body{margin:0;background:var(--fondo);color:var(--testo);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
-main{max-width:1120px;margin:0 auto;padding:20px}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}
-header>svg{width:40px;height:40px;margin-right:-4px}
-h1{font-size:1rem;font-weight:600;margin:0}
-.versione{padding:2px 10px;font-size:.875rem;color:var(--tenue)}
-.versione.nuova{color:var(--ambra);border-color:var(--ambra)}
-header .comandi:last-child{margin-left:auto}
+/* Prima il telefono: le regole di base valgono per lo schermo stretto, quelle per lo schermo largo sono in fondo. */
+:root{color-scheme:dark;--fondo:#121614;--riquadro:#1c221f;--sopra:#262e2a;--campo:#111513;--testo:#e8ede9;--tenue:#9eaaa2;--linea:#3a453f;--verde:#62c892;--ambra:#ebaa4d;--rosso:#f4897f;--blu:#8fb8f7;--barra:62px;--lato:14px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--fondo);color:var(--testo);font:16px/1.45 "Segoe UI",system-ui,sans-serif;padding-bottom:calc(var(--barra) + 16px + env(safe-area-inset-bottom))}
+main{max-width:1120px;margin:0 auto;padding:0 var(--lato)}
+header{max-width:1120px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:12px var(--lato) 10px}
+header>svg{width:32px;height:32px;flex:none}
+h1{font-size:1.05rem;font-weight:600;margin:0}
+h2{font-size:1rem;font-weight:600;margin:24px 0 10px}
 button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer;background:transparent;border:1px solid var(--linea);border-radius:6px;padding:6px 14px}
-button:hover{background:var(--sopra)}
+button{cursor:pointer;min-height:44px;background:transparent;border:1px solid var(--linea);border-radius:8px;padding:8px 14px;touch-action:manipulation}
+button:active{background:var(--sopra)}
+button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid var(--blu);outline-offset:2px}
 [hidden]{display:none!important}
-.esito{display:flex;justify-content:space-between;align-items:center;gap:16px 28px;flex-wrap:wrap;background:var(--riquadro);border-left:6px solid var(--c,var(--linea));padding:16px 20px;margin-bottom:14px}
-.esito>div:first-child{flex:1 1 340px}
-.esito strong{font-size:1.75rem;line-height:1.2;font-weight:600;color:var(--c)}
-.esito p{margin:4px 0 0}
-.comandi{display:flex;gap:12px;flex-wrap:wrap}
+.versione{margin-left:auto;padding:4px 12px;font-size:.875rem;color:var(--ambra);border-color:var(--ambra)}
+
+/* Le tre sezioni: in basso, sotto il pollice. */
+#schede{position:fixed;z-index:1;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--riquadro);border-top:1px solid var(--linea);padding-bottom:env(safe-area-inset-bottom)}
+#schede button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--barra);border:0;border-radius:0;padding:6px 4px;font-size:.8rem;color:var(--tenue)}
+#schede svg{width:24px;height:24px}
+#schede [aria-current=true]{color:var(--verde);font-weight:600}
+svg.segno{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+.esito{background:var(--riquadro);border-left:5px solid var(--c,var(--linea));border-radius:0 8px 8px 0;padding:10px 14px;display:flex;flex-direction:column;gap:10px}
+.esito strong{font-size:1.1rem;line-height:1.25;font-weight:600;color:var(--c)}
+.esito p{margin:2px 0 0;font-size:.875rem;color:var(--tenue);overflow-wrap:anywhere}
+.esito button{width:100%}
+
+/* I quattro modi per provare i modelli. */
+.azioni{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.azioni button{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:136px;padding:16px 14px;text-align:left;background:var(--riquadro);border-color:transparent;border-radius:12px}
+.azioni svg{width:30px;height:30px;color:var(--verde);margin-bottom:auto}
+.azioni b{font-size:1.05rem;font-weight:600;line-height:1.25}
+.azioni span{font-size:.85rem;line-height:1.35;color:var(--tenue)}
+.comandi{display:grid;gap:10px;margin-top:14px}
 .usa{background:var(--verde);color:var(--fondo);border-color:var(--verde);font-weight:600}
-.usa:hover{background:#7ad6a5}
-.usa:disabled{opacity:.5;cursor:default}
-dialog.largo{width:min(800px,calc(100vw - 24px))}
-.messaggi{height:min(46vh,520px);overflow:auto;margin-top:14px;padding:4px 14px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
+.usa:active{background:#7ad6a5}
+
+.scelta{display:flex;flex-wrap:wrap;border:1px solid var(--linea);border-radius:8px;overflow:hidden}
+.scelta button{flex:1 1 auto;border:0;border-radius:0;padding:8px 12px}
+.scelta button[aria-pressed=true]{background:var(--testo);color:var(--fondo);font-weight:600}
+.uso h2{margin-bottom:8px}
+
+.griglia{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.casella{display:flex;flex-direction:column;text-align:left;background:var(--riquadro);border-color:transparent;border-radius:10px;padding:12px;min-height:124px;min-width:0}
+.casella span,.casella b{overflow-wrap:anywhere}
+.casella .nome,.casella .nota{color:var(--tenue);font-size:.85rem}
+.casella b{font-size:1.4rem;line-height:1.3;font-weight:600;font-variant-numeric:tabular-nums}
+.casella b.parole{font-size:1.05rem;line-height:1.5}
+.casella .nota{margin-top:auto}
+.oltre b,.oltre .nota{color:var(--rosso)}
+/* Le impostazioni sono frasi, non numeri: una per riga. */
+#griglia-impostazioni{grid-template-columns:1fr}
+#griglia-impostazioni .casella{min-height:0;gap:2px}
+.livello{position:relative;height:6px;border-radius:3px;background:var(--linea);margin:8px 0}
+.livello i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--verde)}
+.oltre .livello i{background:var(--rosso)}
+.livello u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--testo)}
+
+/* Sul telefono una finestra occupa tutto lo schermo e il titolo resta in vista. */
+dialog{width:100vw;max-width:none;height:100vh;height:100dvh;max-height:none;margin:0;overflow:auto;overscroll-behavior:contain;padding:0 var(--lato) calc(20px + env(safe-area-inset-bottom));background:var(--riquadro);color:var(--testo);border:0}
+dialog::backdrop{background:#000a}
+dialog h2{font-size:1.05rem;margin:22px 0 0}
+.testa h2{font-size:1.15rem;margin:0}
+.testa{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 calc(-1*var(--lato));padding:10px var(--lato);background:var(--riquadro);border-bottom:1px solid var(--linea)}
+.spiega{color:var(--tenue);margin:12px 0 0;font-size:.925rem}
+.messaggi{height:calc(100dvh - 400px);min-height:180px;overflow:auto;overscroll-behavior:contain;margin-top:14px;padding:4px 14px;background:var(--campo);border:1px solid var(--linea);border-radius:8px}
 .messaggio{margin:14px 0;overflow-wrap:anywhere}
 .messaggio>b{display:block;font-size:.875rem;font-weight:600;color:var(--verde)}
 .messaggio.mio>b{color:var(--blu)}
 .messaggio div{white-space:pre-wrap}
 .codice{position:relative;margin:8px 0}
-.codice pre{margin:0;padding:12px;overflow-x:auto;background:var(--sopra);border-radius:6px;font:.875rem/1.5 Consolas,monospace;white-space:pre}
-.codice button{position:absolute;top:6px;right:6px;padding:2px 10px;font-size:.8rem;background:var(--riquadro)}
-.traducibile{position:relative}
-.traducibile .scritto{padding-bottom:48px;min-height:120px}
-.traducibile button{position:absolute;right:14px;bottom:8px;padding:5px 12px}
-.scritto{display:block;width:100%;margin-top:12px;min-height:76px;resize:vertical;padding:10px 12px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
+.codice pre{margin:0;padding:48px 12px 12px;overflow-x:auto;background:var(--sopra);border-radius:8px;font:.875rem/1.5 Consolas,ui-monospace,monospace;white-space:pre}
+.codice button{position:absolute;top:4px;right:4px;min-height:38px;padding:2px 12px;font-size:.85rem;background:var(--riquadro)}
+.traducibile .scritto{min-height:120px}
+.traducibile button{width:100%;margin-top:8px}
+.scritto{display:block;width:100%;margin-top:12px;min-height:76px;resize:vertical;padding:10px 12px;background:var(--campo);border:1px solid var(--linea);border-radius:8px}
 .guida{margin-top:18px}
-.guida summary{cursor:pointer;color:var(--blu)}
-.guida .istruzioni{min-height:220px;font-size:.875rem;line-height:1.5}
-.riga{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:12px}
-.riga select{min-width:0;max-width:100%;padding:6px 8px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
-.riga .fine{margin-left:auto;display:flex;gap:10px}
-.riga .cambia{flex:1;min-width:0;padding:6px 10px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
+.guida summary{color:var(--blu)}
+.guida .istruzioni{min-height:220px;font-size:1rem;line-height:1.5}
+.riga{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
+.riga select,.riga input[type=number]{min-width:0;max-width:100%;min-height:44px;padding:6px 10px;background:var(--campo);border:1px solid var(--linea);border-radius:8px}
+.riga select{flex:1 1 140px}
+.riga>label{display:flex;align-items:center;gap:8px;min-height:44px}
+.riga>label:has(select){flex:1 1 100%;min-width:0}
+.riga>label select{flex:1 1 0;width:0}
+.riga .fine{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:10px}
+.riga .fine button{flex:1 1 auto}
+.riga .cambia{flex:1 1 100%;min-width:0;min-height:44px;padding:6px 10px;background:var(--campo);border:1px solid var(--linea);border-radius:8px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--verde)}
 .modello{margin-top:8px;padding:8px 8px 8px 12px;flex-wrap:wrap}
-.modello>span:first-child{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.modello>span:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
 .modello b{display:block;font-weight:600}
-.scatola.modello select{flex:0 0 auto;width:112px}
-.modello+button{margin-top:10px}
-.creata{cursor:zoom-in}
-#lente{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:var(--fondo);overflow:hidden}
+.scatola.modello select{flex:0 0 auto;width:118px;min-height:44px}
+.modello+button{margin-top:10px;width:100%}
+.parametro{margin-top:18px}
+.parametro label{display:block;margin-bottom:5px}
+.scatola{display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 6px 4px 12px;background:var(--campo);border:1px solid var(--linea);border-radius:8px}
+.scatola:focus-within{border-color:var(--blu)}
+.scatola.sporca{border-color:var(--ambra)}
+.scatola input,.scatola select,.scatola textarea{min-width:0;border:0;background:transparent;outline:0;padding:4px 0}
+.scatola [type=text],.scatola [type=url],.scatola select,.scatola textarea{flex:1}
+.scatola select{min-height:40px}
+.scatola select option{background:var(--campo)}
+.scatola textarea{resize:vertical;min-height:40px;height:40px}
+.scatola [type=range]{flex:1;min-height:40px;accent-color:var(--verde)}
+.scatola [type=number]{width:72px;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield}
+.scatola [type=number]::-webkit-inner-spin-button{display:none}
+.unita{color:var(--tenue);min-width:2.2em}
+.conferma{display:flex;gap:4px}
+.conferma button{width:42px;min-height:42px;padding:0;font-size:1.05rem}
+.conferma .si{background:var(--verde);color:var(--fondo);border-color:var(--verde);font-weight:700}
+.sotto{font-size:.875rem;color:var(--tenue);margin:6px 0 0}
+.sotto button{min-height:0;border:0;padding:4px 2px;color:var(--verde);text-decoration:underline}
+.errore{color:var(--rosso)}
+.fatto{color:var(--verde)}
+.parametro+details,details+details{margin-top:20px}
+summary{cursor:pointer;padding:8px 0}
+.tabella{overflow-x:auto;margin-top:14px}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--linea);white-space:nowrap}
+.link{display:block;width:100%;margin-top:12px;padding:10px 12px;font:.85rem/1.5 Consolas,ui-monospace,monospace;overflow-wrap:anywhere;background:var(--campo);border:1px solid var(--linea);border-radius:8px;user-select:all}
+.qr{display:block;width:min(260px,72vw);margin:14px auto 0;border-radius:8px;image-rendering:pixelated}
+
+.creata{display:block;max-width:100%;max-height:60vh;margin:14px auto 0;border-radius:8px;cursor:zoom-in}
+#lente{padding:0;background:var(--fondo);overflow:hidden}
 #lente[open]{display:flex;flex-direction:column}
-#lente .barra{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px}
-#lente .barra .sotto{flex:1 1 160px;margin:0}
+#lente .barra{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px var(--lato)}
+#lente .barra .sotto{flex:1 1 100%;margin:0}
+#lente .barra button{flex:1 1 auto;padding:8px 10px}
 #vista{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;overscroll-behavior:contain;cursor:grab}
 #vista.presa{cursor:grabbing}
 #vista img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;user-select:none;-webkit-user-drag:none}
-.creata{display:block;max-width:100%;max-height:50vh;margin:14px auto 0;border-radius:6px}
-.confronto{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.confronto{display:grid;grid-template-columns:1fr;gap:14px;margin-top:14px}
 .confronto figure{margin:0;min-width:0;display:flex;flex-direction:column;gap:8px}
 .confronto figcaption{font-weight:600;overflow-wrap:anywhere}
 .confronto .creata{margin:0 auto}
-.confronto .vuota{flex:1;display:flex;align-items:center;justify-content:center;min-height:180px;padding:14px;text-align:center;color:var(--tenue);background:var(--campo);border-radius:6px;overflow-wrap:anywhere;white-space:pre-wrap}
+.confronto .vuota{flex:1;display:flex;align-items:center;justify-content:center;min-height:140px;padding:14px;text-align:center;color:var(--tenue);background:var(--campo);border-radius:8px;overflow-wrap:anywhere;white-space:pre-wrap}
 .confronto .vuota.errore{color:var(--rosso)}
-.confronto button{align-self:flex-start}
+.confronto .prima{align-items:center}
+.confronto .prima .creata{max-height:26vh}
+.miniatura{height:64px;border-radius:8px}
 .misure td,.misure th{white-space:normal;width:34%;font-variant-numeric:tabular-nums}
 .misure .meglio{color:var(--verde);font-weight:600}
-.palco{position:relative;margin:14px 0 0;background:#000;border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+.palco{position:relative;margin:14px 0 0;background:#000;border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
 .palco .scena{position:relative;aspect-ratio:1024/688;max-height:46vh;display:flex;align-items:center;justify-content:center;min-height:0}
 .palco img{display:block;max-width:100%;max-height:100%;cursor:zoom-in}
 .palco .vuota{color:#bbb;padding:20px;text-align:center}
 .palco .frase{margin:0;padding:10px 16px;min-height:2.9em;color:#eee;text-align:center;overflow-wrap:anywhere}
 .palco .gira{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;padding:0;font-size:1.6rem;background:#000a;color:#fff;border:0}
 .palco .gira:disabled{opacity:.25}
-.palco .gira.prima{left:0;border-radius:0 6px 6px 0}
-.palco .gira.dopo{right:0;border-radius:6px 0 0 6px}
-.palco.pieno{position:fixed;inset:0;z-index:1;border-radius:0;margin:0}
-.palco .esci{position:absolute;top:10px;right:10px;background:#000a;color:#fff}
+.palco .gira.prima{left:0;border-radius:0 8px 8px 0}
+.palco .gira.dopo{right:0;border-radius:8px 0 0 8px}
+.palco.pieno{position:fixed;inset:0;z-index:3;border-radius:0;margin:0}
+.palco .esci{position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;background:#000a;color:#fff}
 .palco:not(.pieno) .esci{display:none}
 .palco.pieno .scena{flex:1;aspect-ratio:auto;max-height:none}
 .palco.pieno .scena img{width:100%;height:100%;object-fit:contain}
-.scelta{display:flex;border:1px solid var(--linea);border-radius:6px;overflow:hidden}
-.scelta button{border:0;border-radius:0}
-.scelta button:disabled{opacity:.5;cursor:default}
-.uso{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 14px}
-.uso .scelta{flex-wrap:wrap}
-.uso .sotto{flex:1 1 100%;margin:0}
-.scelta button[aria-pressed=true]{background:var(--testo);color:var(--fondo);font-weight:600}
-.griglia{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-.casella{display:flex;flex-direction:column;text-align:left;background:var(--riquadro);border-color:transparent;padding:14px 16px;min-height:142px;min-width:0}
-.casella:hover{border-color:var(--tenue)}
-.casella span,.casella b{overflow-wrap:anywhere}
-.casella .nome,.casella .nota{color:var(--tenue);font-size:.875rem}
-.casella b{font-size:1.5rem;line-height:1.3;font-weight:600;font-variant-numeric:tabular-nums}
-.casella b.parole{font-size:1.1rem;line-height:1.6}
-.casella .nota{margin-top:auto}
-.oltre b,.oltre .nota{color:var(--rosso)}
-.livello{position:relative;height:6px;border-radius:3px;background:var(--linea);margin:8px 0}
-.livello i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--verde)}
-.oltre .livello i{background:var(--rosso)}
-.livello u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--testo)}
-dialog{width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 32px);overflow:auto;padding:20px 22px;background:var(--riquadro);color:var(--testo);border:1px solid var(--linea);border-radius:10px}
-dialog::backdrop{background:#000a}
-dialog h2{font-size:1.2rem;margin:0}
-.testa{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.spiega{color:var(--tenue);margin:4px 0 0}
-.parametro{margin-top:18px}
-.parametro label{display:block;margin-bottom:5px}
-.scatola{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 6px 4px 12px;background:var(--campo);border:1px solid var(--linea);border-radius:6px}
-.scatola:focus-within{border-color:var(--blu)}
-.scatola.sporca{border-color:var(--ambra)}
-.scatola input,.scatola select,.scatola textarea{min-width:0;border:0;background:transparent;outline:0;padding:4px 0}
-.scatola [type=text],.scatola [type=url],.scatola select,.scatola textarea{flex:1}
-.scatola select option{background:var(--campo)}
-.scatola textarea{resize:vertical;min-height:34px;height:34px}
-.scatola [type=range]{flex:1;accent-color:var(--verde)}
-.scatola [type=number]{width:72px;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield}
-.scatola [type=number]::-webkit-inner-spin-button{display:none}
-.unita{color:var(--tenue);min-width:2.2em}
-.conferma{display:flex;gap:4px}
-.conferma button{width:34px;height:34px;padding:0;font-size:1.05rem}
-.conferma .si{background:var(--verde);color:var(--fondo);border-color:var(--verde);font-weight:700}
-.sotto{font-size:.875rem;color:var(--tenue);margin:5px 0 0}
-#modo{margin:0 0 14px}
-.sotto button{border:0;padding:0 2px;color:var(--verde);text-decoration:underline}
-.sotto button:hover{background:transparent}
-.errore{color:var(--rosso)}
-.fatto{color:var(--verde)}
-.parametro+details,details+details{margin-top:20px}
-summary{cursor:pointer}
-.tabella{overflow-x:auto;margin-top:14px}
-table{border-collapse:collapse;width:100%;font-size:.9rem}
-th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--linea);white-space:nowrap}
-@media(max-width:900px){.griglia{grid-template-columns:1fr 1fr}}
-@media(max-width:560px){.confronto{grid-template-columns:1fr}}
-@media(max-width:420px){main{padding:12px}.griglia{gap:8px}.casella{padding:12px;min-height:128px}}
+
+@media(min-width:600px){
+ .confronto{grid-template-columns:1fr 1fr}
+ .confronto button{align-self:flex-start}
+ .confronto .prima.comune{grid-column:1/-1}
+ .comandi{display:flex;flex-wrap:wrap}
+ .azioni{grid-template-columns:repeat(4,1fr)}
+ .griglia{grid-template-columns:repeat(3,1fr)}
+ #griglia-impostazioni{grid-template-columns:1fr 1fr}
+ .riga>label:has(select){flex:0 1 auto}
+ .riga>label select{flex:0 1 auto;width:auto}
+ .riga select{flex:0 1 auto}
+ .riga .fine{flex:0 1 auto;margin-left:auto}
+ .riga .fine button{flex:0 0 auto}
+ .riga .cambia{flex:1}
+ .esito{flex-direction:row;align-items:center;justify-content:space-between}
+ .esito button{width:auto;flex:none}
+ dialog:not(#lente){width:min(560px,calc(100vw - 32px));height:fit-content;max-height:calc(100vh - 32px);margin:auto;border:1px solid var(--linea);border-radius:12px}
+ dialog.largo:not(#lente){width:min(820px,calc(100vw - 32px))}
+ .messaggi{height:min(46vh,520px)}
+ .traducibile{position:relative}
+ .traducibile .scritto{padding-bottom:58px}
+ .traducibile button{position:absolute;right:14px;bottom:8px;width:auto;margin:0}
+ #lente .barra .sotto{flex:1 1 160px}
+ #lente .barra button{flex:none}
+}
+/* Schermo largo: le sezioni salgono accanto al titolo. */
+@media(min-width:900px){
+ body{font-size:15px;padding-bottom:24px;--lato:20px}
+ #schede{position:static;display:flex;gap:4px;margin-left:16px;background:none;border:0;padding:0}
+ #schede button{flex-direction:row;gap:8px;min-height:40px;padding:6px 14px;font-size:.95rem;border-radius:8px}
+ #schede [aria-current=true]{background:var(--riquadro)}
+ #schede svg{width:20px;height:20px}
+ .azioni button{min-height:168px;padding:20px 18px}
+ .griglia{grid-template-columns:repeat(4,1fr);gap:12px}
+ #griglia-impostazioni{grid-template-columns:repeat(3,1fr)}
+ #griglia-impostazioni .casella{min-height:120px}
+}
+@media(hover:hover){button:hover:not(:disabled){background:var(--sopra)}.usa:hover:not(:disabled){background:#7ad6a5}.scelta button[aria-pressed=true]:hover{background:var(--testo)}.casella:hover,.azioni button:hover{border-color:var(--tenue)!important}.sotto button:hover:not(:disabled){background:transparent}}
 </style>
 </head>
 <body>
+<header><!--cavaliere--><h1>Guardiano</h1>
+<nav id="schede" aria-label="Sezioni">
+<button type="button" value="prova"><svg class="segno" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.900 5.100L19 10l-5.100 1.900L12 17l-1.900-5.100L5 10l5.100-1.900zM19 16v5M16.500 18.500h5"/></svg>Prova</button>
+<button type="button" value="pc"><svg class="segno" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>PC</button>
+<button type="button" value="impostazioni"><svg class="segno" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></svg>Impostazioni</button>
+</nav>
+<button type="button" class="versione" id="versione" hidden></button></header>
 <main>
-<header><!--cavaliere--><h1>Guardiano</h1><button type="button" class="versione" id="versione" hidden></button><div class="comandi"><button type="button" class="usa" id="chat" hidden>Chat</button><button type="button" class="usa" id="crea" hidden>Crea immagine</button><button type="button" class="usa" id="confronta" hidden>Confronta modelli</button><button type="button" class="usa" id="storia" hidden>Crea storia</button></div><div class="comandi"><button type="button" id="token">Token usati</button><button type="button" id="compiti">Ultimi compiti</button></div></header>
 <section class="esito" id="esito">
 <div aria-live="polite"><strong>Lettura in corso</strong><p></p></div>
-<div class="comandi"><button type="button" id="ferma" hidden>Ferma i modelli locali</button><div class="scelta" role="group" aria-label="Chi preferire" id="preferenza"></div></div>
+<button type="button" id="ferma" hidden>Ferma i modelli locali</button>
 </section>
-<p class="sotto" id="modo"></p>
-<div class="uso"><span id="uso-nome">Uso del PC</span><div class="scelta" role="group" aria-labelledby="uso-nome" id="uso"></div><p class="sotto" id="uso-testo"></p></div>
-<div class="griglia" id="griglia"></div>
+<section id="s-prova" aria-label="Prova i modelli">
+<div class="azioni">
+<button type="button" id="chat" hidden><svg class="segno" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4H4v12h4v4l5-4h7zM8 9h8M8 12h5"/></svg><b>Chat</b><span>Domande e risposte con un modello di testo</span></button>
+<button type="button" id="crea" hidden><svg class="segno" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5"/><circle cx="15.500" cy="9" r="1.300"/></svg><b>Crea immagine</b><span>Da una descrizione, anche in italiano</span></button>
+<button type="button" id="confronta" hidden><svg class="segno" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h7v14H3zM14 5h7v14h-7z"/></svg><b>Confronta modelli</b><span>Due modelli, la stessa immagine</span></button>
+<button type="button" id="storia" hidden><svg class="segno" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C10 4.500 7 4 3 4v14c4 0 7 .500 9 2 2-1.500 5-2 9-2V4c-4 0-7 .500-9 2zM12 6v14"/></svg><b>Crea storia</b><span>Un racconto per immagini</span></button>
+</div>
+<p class="sotto" id="prova-nota"></p>
+</section>
+<section id="s-pc" aria-label="Monitoraggio del PC" hidden>
+<div class="griglia" id="griglia-pc"></div>
+<div class="comandi"><button type="button" id="compiti">Ultimi compiti</button><button type="button" id="token">Token usati</button></div>
+</section>
+<section id="s-impostazioni" aria-label="Impostazioni e modelli" hidden>
+<div class="uso"><h2 id="preferenza-nome">Chi preferire</h2><div class="scelta" role="group" aria-labelledby="preferenza-nome" id="preferenza"></div><p class="sotto" id="modo"></p></div>
+<div class="uso"><h2 id="uso-nome">Uso del PC</h2><div class="scelta" role="group" aria-labelledby="uso-nome" id="uso"></div><p class="sotto" id="uso-testo"></p></div>
+<div class="griglia" id="griglia-impostazioni"></div>
+</section>
 </main>
 <dialog id="popup" aria-labelledby="titolo"><div class="testa"><h2 id="titolo"></h2><button type="button" id="chiudi">Chiudi</button></div><div id="corpo"></div></dialog>
 <dialog id="lente" aria-label="Immagine ingrandita"><div class="barra"><span class="sotto" id="lente-nota" role="status"></span><button type="button" id="meno" aria-label="Rimpicciolisci">−</button><button type="button" id="intera">Intera</button><button type="button" id="reale">100%</button><button type="button" id="piu" aria-label="Ingrandisci">+</button><button type="button" id="lente-chiudi">Chiudi</button></div><div id="vista"><img alt="Immagine creata" draggable="false"></div></dialog>
 <script>
 'use strict';
-const $=i=>document.getElementById(i), key=location.hash.slice(1);
-let config,adviceMap,caps,state,token,refreshPopup;
+const $=i=>document.getElementById(i);
+// Sul PC la chiave è nel link. Un altro dispositivo la riceve in cambio del link usa e getta: resta solo in questa
+// scheda del browser, per non perdere l'accesso ricaricando, e smette di valere quando il Guardiano si spegne.
+let key=location.hash.slice(1);
+const SAVED='guardiano',isTouch=matchMedia('(pointer:coarse)').matches;
+async function enter(){
+ const token=/^invito=(\w+)$/.exec(key)?.[1];
+ if(!token){key=key||sessionStorage.getItem(SAVED)||'';return}
+ history.replaceState(null,'','/');
+ const r=await fetch('/api/entra',{method:'POST',headers:{'X-Guardiano':token}});
+ if(!r.ok){key=sessionStorage.getItem(SAVED)||'';if(!key)throw new Error(await r.text());return}
+ key=(await r.json()).chiave;sessionStorage.setItem(SAVED,key);
+}
+// Su un telefono il cursore aprirebbe la tastiera sopra la pagina.
+const focusOn=e=>{if(!isTouch)e.focus()};
+let config,configTime,adviceMap,caps,state,token,refreshPopup,cut=false;
 const num=(v,d=1)=>v.toLocaleString('it-IT',{maximumFractionDigits:d,useGrouping:false});
 const percentField=(n,t,x)=>({n,t,u:'%',min:0,max:100,...x}), OFF_HINT='0 disattiva il controllo.';
 const h=()=>state.hardware;
@@ -172,25 +271,25 @@ const uncensoredTag=p=>/abliterat|uncensored|heretic/i.test(p)?', uncensored':''
 const drawing=()=>state.coda.find(x=>x.in_corso&&x.tipo==='immagine')||(state.diretto.in_corso&&state.diretto.immagine?state.diretto:null);
 function timeLeft(f){const m=Math.max(0,Math.round((f.azzeramento-state.ora)/60));return m>=1440?Math.round(m/1440)+' giorni':m>=60?Math.floor(m/60)+' h '+m%60+' min':m+' min'}
 function planTile(which,label,hours,threshold){return {
- nome:label,spiega:'La percentuale arriva da Claude Code su questo PC, senza usare token.',
+ pc:1,nome:label,spiega:'La percentuale arriva da Claude Code su questo PC, senza usare token.',
  leggi(){const f=state.limiti[which];return f?{v:f.percento,u:'%',max:100,limite:config[threshold],nota:`preferisce il locale da ${config[threshold]}%, si azzera tra ${timeLeft(f)}`}:{v:null,nota:!config.piano_ogni_min?'lettura spenta, scrivi qui il valore':state.limiti.errore?state.limiti.errore.split(':')[0]:'chiesto a Claude Code, arriva tra poco'}},
  consumo:{quale:which,ore:hours},campi:[percentField(threshold,'Preferisci il locale oltre',{a:OFF_HINT}),...which==='cinque_ore'?[{n:'piano_ogni_min',t:'Aggiorna le percentuali ogni',u:'minuti',min:0,max:60,a:'Vale per 5 ore e settimana. 0 smette di chiederle.',x:1}]:[]]}}
 const CLAUDE={automatico:'Automatico',haiku:'Haiku',sonnet:'Sonnet',opus:'Opus',fable:'Fable'};
 // Ogni casella mostra un valore e, aperta, i parametri che lo riguardano.
 const TILES=[
-{nome:'Temperatura GPU',spiega:'Oltre il limite si ferma anche il compito in corso.',
+{pc:1,nome:'Temperatura GPU',spiega:'Oltre il limite si ferma anche il compito in corso.',
  leggi:()=>({v:h().gpu_temp,u:' °C',max:110,limite:config.gpu_temp_max,oltre:config.gpu_hotspot_max&&h().gpu_hotspot>=config.gpu_hotspot_max,nota:`limite ${config.gpu_temp_max||'spento'}`+(h().gpu_hotspot==null?'':`, punto più caldo ${h().gpu_hotspot} su ${config.gpu_hotspot_max||'nessun limite'}`)}),
  campi:[{n:'gpu_temp_max',t:'Temperatura massima',u:'°C',min:0,max:100,a:OFF_HINT},{n:'gpu_hotspot_max',t:'Massimo nel punto più caldo',u:'°C',min:0,max:110,a:OFF_HINT},{n:'margine_ripresa',t:'Riparte quando scende sotto il limite di',u:'°C',min:0,max:40}]},
-{nome:'Carico GPU',spiega:'Conta solo quando i modelli locali sono fermi: così riconosce un gioco o un altro programma.',
+{pc:1,nome:'Carico GPU',spiega:'Conta solo quando i modelli locali sono fermi: così riconosce un gioco o un altro programma.',
  leggi:()=>({v:h().gpu_carico,u:'%',max:100,limite:state.modello.in_uso?0:config.gpu_carico_max,nota:state.modello.in_uso?'modello al lavoro, limite sospeso':'limite '+(config.gpu_carico_max||'spento')}),
  campi:[percentField('gpu_carico_max','Non avviare i modelli oltre',{a:OFF_HINT})]},
-{nome:'Memoria GPU usata',spiega:'Conta solo quella degli altri programmi: oltre il limite manca lo spazio per il modello principale.',
+{pc:1,nome:'Memoria GPU usata',spiega:'Conta solo quella degli altri programmi: oltre il limite manca lo spazio per il modello principale.',
  leggi(){const a=drawing()?null:h().vram_altri_mb;return {v:h().vram_usata_mb==null?null:h().vram_usata_mb/1024,u:' GB',max:h().vram_totale_mb/1024||16,oltre:!state.modello.in_uso&&config.vram_altri_max_mb>0&&a>=config.vram_altri_max_mb,nota:(a==null?'':`altri programmi ${num(a/1024)} GB, `)+'limite '+(config.vram_altri_max_mb?num(config.vram_altri_max_mb/1024)+' GB':'spento')}},
  campi:[{n:'vram_altri_max_mb',t:'Altri programmi, al massimo',u:'MB',min:0,max:()=>h().vram_totale_mb||16384,passo:128,a:OFF_HINT}]},
-{nome:'RAM libera',taratura:true,spiega:'Sotto il minimo si ferma anche il compito in corso.',
+{pc:1,nome:'RAM libera',taratura:true,spiega:'Sotto il minimo si ferma anche il compito in corso.',
  leggi:()=>({v:h().ram_libera_gb,u:' GB',max:h().ram_totale_gb||32,limite:config.ram_libera_min_gb,sotto:true,nota:`su ${num(h().ram_totale_gb||0,0)} GB, minimo ${config.ram_libera_min_gb?num(config.ram_libera_min_gb)+' GB':'spento'}`}),
  campi:[{n:'ram_libera_min_gb',t:'Lascia sempre liberi almeno',u:'GB',min:0,max:16,passo:.5,a:OFF_HINT}]},
-{nome:'Carico CPU',spiega:'Conta solo quando i modelli locali sono fermi.',
+{pc:1,nome:'Carico CPU',spiega:'Conta solo quando i modelli locali sono fermi.',
  leggi:()=>({v:h().cpu_carico,u:'%',max:100,limite:state.modello.in_uso?0:config.cpu_carico_max,nota:state.modello.in_uso?'modello al lavoro, limite sospeso':'limite '+(config.cpu_carico_max||'spento')}),
  campi:[percentField('cpu_carico_max','Non avviare i modelli oltre',{a:OFF_HINT})]},
 planTile('cinque_ore','Piano Claude, 5 ore',5,'token_5_ore_max'),
@@ -212,14 +311,18 @@ planTile('settimana','Piano Claude, settimana',168,'token_settimana_max'),
  campi:[{n:'loop_ripetizioni',t:'Ferma lo stesso blocco ripetuto',u:'volte',min:3,max:50},percentField('loop_novita_minima','Ferma se il testo nuovo è meno del',{max:80,a:'Più è alto, più il controllo è severo.'}),{n:'secondi_massimi',t:'Durata massima di un compito',u:'s',min:30,max:1800,passo:30},{n:'secondi_senza_risposta',t:'Silenzio massimo',u:'s',min:10,max:600,passo:10}]},
 {nome:'Accessi dei modelli',spiega:'Le sole cartelle che possono leggere e scrivere, e il blocco di internet per il programma dei testi.',firewall:true,
  leggi:()=>({p:config.cartelle_scrittura.length?config.cartelle_scrittura.length+' scelte da te':config.sottocartella,oltre:['spento','da aggiornare'].includes(state.firewall?.stato),nota:'internet: '+(FIREWALL[state.firewall?.stato]||'verifica in corso')}),
- campi:[{n:'sottocartella',t:'Cartella creata nel progetto aperto',a:'Qui scrivono, se non scegli altre cartelle.'},{n:'cartelle_scrittura',t:'Possono scrivere solo in',l:1,a:'Una cartella per riga, con il percorso completo.'},{n:'cartelle_lettura',t:'Possono leggere solo da',l:1,a:'Una cartella per riga, con il percorso completo. Se è vuoto leggono tutto il progetto aperto, tranne i file nascosti.'}]}];
+ campi:[{n:'sottocartella',t:'Cartella creata nel progetto aperto',a:'Qui scrivono, se non scegli altre cartelle.'},{n:'cartelle_scrittura',t:'Possono scrivere solo in',l:1,a:'Una cartella per riga, con il percorso completo.'},{n:'cartelle_lettura',t:'Possono leggere solo da',l:1,a:'Una cartella per riga, con il percorso completo. Se è vuoto leggono tutto il progetto aperto, tranne i file nascosti.'}]},
+{nome:'Rete locale',rete:true,campi:[],spiega:'Apri il Guardiano da un telefono o da un altro computer di casa. A ogni avvio è spento.',
+ leggi(){const r=state.rete,n=r.dispositivi?.length;return r.remoto?{p:'Collegato',nota:'stai usando il Guardiano da un altro dispositivo'}:{p:r.accesa||r.altrove?'Accesa':r.in_corso?'In preparazione':'Spenta',nota:r.errore?r.errore:r.altrove?'aperta da un\'altra plancia':r.accesa?(n?n===1?'1 dispositivo collegato':n+' dispositivi collegati':'nessun dispositivo collegato'):'solo questo PC può aprire la plancia'}}},
+{nome:'Versione',campi:[],apri:()=>openVersion(),leggi:()=>({p:state.versione,nota:newVersion()||'aggiornamenti del Guardiano'})}];
 
 async function api(via,data){
  const r=await fetch(via,{method:data?'POST':'GET',headers:{'X-Guardiano':key},body:data&&JSON.stringify(data)});
- if(!r.ok)throw new Error(await r.text());
+ if(!r.ok){if(r.status===403){cut=true;sessionStorage.removeItem(SAVED)}throw new Error(await r.text())}
  return r.json();
 }
-function el(t,p={},...f){const e=Object.assign(document.createElement(t),p);e.append(...f.filter(x=>x!=null));return e}
+// Il browser non deve ricordare ciò che si scrive qui.
+function el(t,p={},...f){const e=document.createElement(t);if(t==='input'||t==='textarea')e.autocomplete='off';Object.assign(e,p);e.append(...f.filter(x=>x!=null));return e}
 function setText(e,t){if(e.textContent!==t)e.textContent=t}
 // Contesto, risposta e spegnimento li decide il livello di uso del PC: cambiarne uno a mano porta a Personalizzato.
 const LEVEL_FIELDS=['contesto','max_token','spegni_dopo_min'],isManual=()=>config.uso_pc==='personalizzato';
@@ -227,7 +330,8 @@ function inEffect(n){return LEVEL_FIELDS.includes(n)&&!isManual()&&state?state.u
 async function save(n,v){
  if(LEVEL_FIELDS.includes(n)&&config.preferenza==='cloud')throw new Error('Con Solo cloud non si cambia: scegli prima Automatico o Preferisci locale.');
  const chosen=LEVEL_FIELDS.includes(n)&&!isManual()?{...Object.fromEntries(LEVEL_FIELDS.map(x=>[x,inEffect(x)])),uso_pc:'personalizzato'}:{};
- const c={...config,...chosen,[n]:v};await api('/api/config',c);config=c;render()}
+ const c={...config,...chosen,[n]:v};await api('/api/config',c);await readConfig();render()}
+async function readConfig(){const r=await api('/api/config');config=r.config;adviceMap=r.consigli;caps=r.tetti}
 
 // Casella di modifica: conferma e annulla compaiono dentro, appena cambi qualcosa.
 function fieldBox(id,fieldLabel,inputs,readValue,setValue,original,confirmSave){
@@ -256,12 +360,13 @@ function parameter(c,source){
   r.oninput=()=>e.value=r.value;e.oninput=()=>r.value=e.value;
   inputs=[r,e,c.u?el('span',{className:'unita',textContent:c.u}):null];readValue=()=>e.value===''?null:Number(e.value);setValue=v=>{e.value=v;r.value=v};
  }
- if(LEVEL_FIELDS.includes(c.n)&&config.preferenza==='cloud')for(const e of inputs)if(e)e.disabled=true;
+ const onlyPc=state?.rete.remoto&&['llama_server','programma_immagini'].includes(c.n);
+ if(onlyPc||LEVEL_FIELDS.includes(c.n)&&config.preferenza==='cloud')for(const e of inputs)if(e)e.disabled=true;
  const s=fieldBox(id,c.t,inputs,readValue,setValue,()=>source.leggi(),v=>{if(v===null)throw new Error('Scrivi un numero.');return source.salva(v)});
  const {valore:value,motivo:reason}=source.consiglio||{valore:''},show=c.s?c.s[value]:typeof value==='number'?num(value,2)+(c.u&&c.u!=='%'?' ':'')+c.u:value.length?value:'vuoto';
  const useButton=el('button',{type:'button',textContent:show,title:'Metti questo valore'});useButton.onclick=()=>s.prova(value);
  // Per i percorsi non c'è un valore da consigliare.
- s.nodo.append(c.f?el('p',{className:'sotto',textContent:c.a}):el('p',{className:'sotto'},'Consigliato: ',useButton,reason?', '+reason+'.':' (predefinito).',c.a?' '+c.a:''),s.esito);
+ s.nodo.append(c.f?el('p',{className:'sotto',textContent:onlyPc?'Per sicurezza si sceglie solo dal PC.':c.a}):el('p',{className:'sotto'},'Consigliato: ',useButton,reason?', '+reason+'.':' (predefinito).',c.a?' '+c.a:''),s.esito);
  return s.nodo;
 }
 function consumption({quale:which,ore:hours}){
@@ -302,13 +407,45 @@ function tuningPanel(){
   note.className='sotto'+(t.errore?' errore':'');setText(note,t.errore||ofCategory('testo').map(x=>row(x.nome,t.risultati[x.file])).filter(Boolean).join(' ')||(m.options.length?'Nessun modello ancora provato.':'Prima aggiungilo dalla casella Modelli.'));
   // A prova finita cambiano i valori consigliati: si ridisegna la finestra.
   const finish=JSON.stringify(t.risultati);
-  if(previous!==undefined&&previous!==finish)api('/api/config').then(r=>{adviceMap=r.consigli;caps=r.tetti;if($('popup').open)openTile(TILES.find(c=>c.taratura))});
+  if(previous!==undefined&&previous!==finish)readConfig().then(()=>{if($('popup').open)openTile(TILES.find(c=>c.taratura))});
   previous=finish;
  };
  refreshPopup=show;show();return node;
 }
+// L'accesso per gli altri dispositivi. Il link vale una volta sola: lo si vede solo qui, finché non viene usato.
+let sharedLink=null;
+function networkPanel(){
+ const box=el('div'),outcome=el('p',{className:'sotto errore',role:'status'}),call=async d=>{outcome.textContent='';try{const r=await api('/api/rete',d);state=await api('/api/stato');render();return r}catch(x){outcome.textContent=x.message}finally{show()}};
+ const b=(t,f,c='')=>el('button',{type:'button',textContent:t,className:c,onclick:async()=>{const x=await f();return x}});let previous;
+ const row=(t,note,button)=>el('div',{className:'scatola modello'},el('span',{},el('b',{textContent:t}),note?el('span',{className:'sotto',textContent:note}):null),button);
+ function code(rows){
+  const m=4,k=8,n=rows.length+2*m,c=el('canvas',{className:'qr',width:n*k,height:n*k}),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,n*k,n*k);x.fillStyle='#000';
+  rows.forEach((r,i)=>[...r].forEach((d,j)=>{if(d==='1')x.fillRect((j+m)*k,(i+m)*k,k,k)}));c.setAttribute('role','img');c.setAttribute('aria-label','Codice QR del link');return c;
+ }
+ function show(){
+  const r=state.rete;if(sharedLink&&r.invito!==sharedLink.scade)sharedLink=null;
+  const k=JSON.stringify([r.remoto,r.accesa,r.in_corso,r.altrove,r.errore,r.indirizzo,sharedLink?.link,r.dispositivi?.map(d=>d.id)]);if(k===previous)return;previous=k;
+  if(r.remoto)return box.replaceChildren(el('p',{className:'sotto',textContent:'Da qui puoi fare tutto, tranne scegliere i programmi dei modelli e invitare altri dispositivi. Quello che crei resta in questa pagina e nella memoria del PC: non viene salvato, a meno che tu prema Scarica.'}),el('div',{className:'riga'},b('Esci da questo dispositivo',async()=>{await api('/api/rete',{azione:'esci'}).catch(()=>{});sessionStorage.removeItem(SAVED);location.reload()})));
+  const off=b('Spegni',()=>call({azione:'spegni'}));
+  if(r.altrove)return box.replaceChildren(row('Accesa','L\'ha aperta un\'altra plancia di questo PC.',off));
+  if(!r.accesa)return box.replaceChildren(el('div',{className:'riga'},el('div',{className:'fine'},Object.assign(b(r.in_corso?'Rispondi alla finestra di Windows':'Accendi',()=>call({azione:'accendi'}),'usa'),{disabled:r.in_corso}))),...r.errore?[el('p',{className:'sotto errore',textContent:r.errore})]:[],
+   el('p',{className:'sotto',textContent:'La prima volta Windows chiede la conferma di amministratore: la regola lascia entrare solo i dispositivi della rete di casa, e solo verso questo programma.'}),el('p',{className:'sotto',textContent:'Il collegamento non è cifrato: usalo solo in una rete di cui ti fidi. Chi ha un link può usare i modelli e cambiare le impostazioni.'}));
+  const links=sharedLink?[el('p',{className:'sotto',textContent:`Inquadra il codice con il telefono, oppure manda il link. Vale una volta sola, fino alle ${new Date(sharedLink.scade*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}.`}),sharedLink.qr&&code(sharedLink.qr),el('span',{className:'link',textContent:sharedLink.link}),el('div',{className:'riga'},copyButton('Copia il link',()=>sharedLink?.link||''))]:[];
+  box.replaceChildren(row('Accesa',r.indirizzo,off),...links.filter(Boolean),el('div',{className:'riga'},b(sharedLink?'Crea un altro link':'Crea un link usa e getta',async()=>{const x=await api('/api/rete',{azione:'invita'}).catch(x=>{outcome.textContent=x.message});if(x){sharedLink=x;state.rete.invito=x.scade}show()},sharedLink?'':'usa')),
+   el('h2',{textContent:'Dispositivi collegati'}),...(r.dispositivi.length?r.dispositivi.map(d=>row(d.nome,d.ip,b('Scollega',()=>call({azione:'scollega',id:d.id})))):[el('p',{className:'sotto',textContent:'Ancora nessuno.'})]),
+   el('p',{className:'sotto',textContent:'Resta accesa finché la spegni o chiudi il Guardiano. Se chiudi questa pagina si spegne dopo mezz\'ora senza dispositivi attivi.'}));
+ }
+ refreshPopup=show;show();return el('div',{},box,outcome);
+}
+// Fuori da questo PC il browser non dà accesso agli appunti: resta il vecchio comando di copia.
+function copyButton(label,read){
+ const b=el('button',{type:'button',textContent:label,onclick:async()=>{
+  let done=true;
+  try{await navigator.clipboard.writeText(read())}catch{const t=el('textarea',{value:read(),style:'position:fixed;opacity:0'});b.after(t);t.select();done=document.execCommand('copy');t.remove()}
+  b.textContent=done?'Copiato':'Non riuscito';setTimeout(()=>b.textContent=label,1500)}});return b;
+}
 function openPopup(title,explanation,...f){$('popup').classList.remove('largo');$('titolo').textContent=title;$('corpo').replaceChildren(el('p',{className:'spiega',textContent:explanation}),...f.filter(Boolean));$('popup').open||$('popup').showModal();refreshPopup?.()}
-function openTile(c){refreshPopup=null;openPopup(c.nome,c.spiega,c.consumo&&consumption(c.consumo),c.firewall&&firewall(),c.elenco&&modelList(),...c.campi.filter(x=>!x.x).map(x=>parameter(x)),c.taratura&&tuningPanel(),c.campi.some(x=>x.x)&&el('details',{},el('summary',{textContent:'Altre opzioni'}),...c.campi.filter(x=>x.x).map(x=>parameter(x))),c.elenco&&startMenuPanel())}
+function openTile(c){refreshPopup=null;openPopup(c.nome,c.spiega,c.consumo&&consumption(c.consumo),c.rete&&networkPanel(),c.firewall&&firewall(),c.elenco&&modelList(),...c.campi.filter(x=>!x.x).map(x=>parameter(x)),c.taratura&&tuningPanel(),c.campi.some(x=>x.x)&&el('details',{},el('summary',{textContent:'Altre opzioni'}),...c.campi.filter(x=>x.x).map(x=>parameter(x))),c.elenco&&startMenuPanel())}
 
 // --- Elenco dei modelli ---
 const MODELS_TILE=()=>TILES.find(c=>c.elenco);
@@ -317,7 +454,7 @@ function modelList(){
   return el('div',{className:'scatola modello'},el('span',{},el('b',{textContent:m.nome}),el('span',{className:'sotto',textContent:[CATEGORIES[m.tipo].toLowerCase()+uncensoredTag(m.file),...r].join(', ')})),b)};
  return el('div',{className:'parametro'},el('label',{textContent:'Disponibili'}),...config.modelli.map(row),config.modelli.length?null:el('p',{className:'sotto',textContent:'Nessun modello. Aggiungi un file che hai già scaricato: il Guardiano non scarica nulla.'}),el('button',{type:'button',textContent:'Aggiungi un modello',onclick:openAdd}));
 }
-async function saveAll(c){await api('/api/config',c);const r=await api('/api/config');config=r.config;adviceMap=r.consigli;caps=r.tetti;state=await api('/api/stato');render()}
+async function saveAll(c){await api('/api/config',c);await readConfig();state=await api('/api/stato');render()}
 const backButton=()=>el('button',{type:'button',textContent:'Torna all\'elenco',onclick:()=>openTile(MODELS_TILE())});
 const ROLES=['modello_normale','modello_leggero','modello_immagini','ruolo_locale'];
 function openModel(file,hint=''){
@@ -360,7 +497,7 @@ function openAdd(){
   catch(x){outcome.className='sotto errore';outcome.textContent=x.message}
  };
  searchButton.onclick=goTo;p.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();goTo()}};
- openPopup('Aggiungi un modello','Scegli un file che hai già sul PC. Il Guardiano non scarica e non copia nulla.',el('div',{className:'parametro'},el('label',{htmlFor:'p-percorso',textContent:'File del modello, o cartella in cui cercare'}),el('div',{className:'scatola'},p,searchButton)),outcome,results,el('div',{className:'riga'},backButton()));p.focus();
+ openPopup('Aggiungi un modello','Scegli un file che hai già sul PC. Il Guardiano non scarica e non copia nulla.',el('div',{className:'parametro'},el('label',{htmlFor:'p-percorso',textContent:'File del modello, o cartella in cui cercare'}),el('div',{className:'scatola'},p,searchButton)),outcome,results,el('div',{className:'riga'},backButton()));focusOn(p);
 }
 const thousands=v=>v.toLocaleString('it-IT',{useGrouping:'always'});
 async function readTokens(){const g=new Date();g.setHours(0,0,0,0);const today=g/1000;g.setDate(g.getDate()-6);token=await api('/api/token',{oggi:today,settimana:g/1000});setText($('token'),token.cloud?`Scritti oggi: Claude ${thousands(token.cloud.oggi.uscita)}, AI locali ${thousands(token.locale.oggi.uscita)} token`:'Conteggio dei token in corso')}
@@ -433,7 +570,7 @@ function richText(t){
  // I blocchi tra ``` diventano riquadri di codice; il resto è testo semplice, mai HTML.
  return t.split(/^```/m).map((p,i)=>{
   if(!(i%2))return p.trim()&&document.createTextNode(p.trim());
-  const code=p.replace(/^[^\n]*\n?/,'').replace(/\n$/,''),b=el('button',{type:'button',textContent:'Copia',onclick:async()=>{try{await navigator.clipboard.writeText(code);b.textContent='Copiato'}catch{b.textContent='Non riuscito'}setTimeout(()=>b.textContent='Copia',1500)}});
+  const code=p.replace(/^[^\n]*\n?/,'').replace(/\n$/,''),b=copyButton('Copia',()=>code);
   return el('div',{className:'codice'},el('pre',{textContent:code}),b);
  }).filter(Boolean);
 }
@@ -469,10 +606,10 @@ function openChat(){
   catch(x){messages.splice(-2);outcome.textContent=x.message}
   refreshDirect();list.scrollTop=list.scrollHeight;
  };
- t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit()}};
- sendButton.onclick=submit;stopNow.onclick=()=>api('/api/ferma',{}).catch(()=>{});newItem.onclick=()=>{messages=[];outcome.textContent='';refreshDirect();t.focus()};
- openPopup('Chat','Risponde solo da questo PC, senza internet. La conversazione non viene salvata: sparisce quando chiudi la pagina.',list,t,el('div',{className:'riga'},m||null,el('label',{},r,' Ragiona prima, più lento'),el('div',{className:'fine'},newItem,stopNow,sendButton)),outcome);
- $('popup').classList.add('largo');refreshDirect();list.scrollTop=list.scrollHeight;t.focus();
+ t.onkeydown=e=>{if(e.key==='Enter'&&!isTouch&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit()}};
+ sendButton.onclick=submit;stopNow.onclick=()=>api('/api/ferma',{}).catch(()=>{});newItem.onclick=()=>{messages=[];outcome.textContent='';refreshDirect();focusOn(t)};
+ openPopup('Chat','Risponde il modello sul PC, senza internet. La conversazione non viene salvata: sparisce quando chiudi o ricarichi la pagina.',list,t,el('div',{className:'riga'},m||null,el('label',{},r,' Ragiona prima, più lento'),el('div',{className:'fine'},newItem,stopNow,sendButton)),outcome);
+ $('popup').classList.add('largo');refreshDirect();list.scrollTop=list.scrollHeight;focusOn(t);
 }
 // Le istruzioni del modello, da leggere e cambiare. Restano fino alla prossima versione del Guardiano.
 function instructionsPanel(label,title){
@@ -505,9 +642,12 @@ const lens=(()=>{
  const fitToView=()=>zoomTo(fitScale());
  i.onload=()=>{const m=i.naturalWidth+'x'+i.naturalHeight;if(fitted||i.dataset.misura!==m)fitToView();else show();i.dataset.misura=m};
  v.addEventListener('wheel',e=>{e.preventDefault();const r=v.getBoundingClientRect();zoomTo(s*Math.exp(-Math.max(-100,Math.min(100,e.deltaMode?e.deltaY*33:e.deltaY))*.002),e.clientX-r.left,e.clientY-r.top)},{passive:false});
- v.onpointerdown=e=>{if(e.button)return;v.setPointerCapture(e.pointerId);grab=[e.clientX-x,e.clientY-y];v.classList.add('presa')};
- v.onpointermove=e=>{if(grab){x=e.clientX-grab[0];y=e.clientY-grab[1];show()}};
- v.onpointerup=v.onpointercancel=()=>{grab=null;v.classList.remove('presa')};
+ // Con un dito si sposta, con due si ingrandisce attorno al punto in mezzo.
+ const fingers=new Map(),pinch=()=>{const [a,b]=[...fingers.values()],r=v.getBoundingClientRect();return {far:Math.hypot(a[0]-b[0],a[1]-b[1])||1,x:(a[0]+b[0])/2-r.left,y:(a[1]+b[1])/2-r.top}};let last=null;
+ const restart=()=>{last=fingers.size===2?pinch():null;const f=fingers.size===1&&[...fingers.values()][0];grab=f?[f[0]-x,f[1]-y]:null;v.classList.toggle('presa',!!grab)};
+ v.onpointerdown=e=>{if(e.button)return;v.setPointerCapture(e.pointerId);fingers.set(e.pointerId,[e.clientX,e.clientY]);restart()};
+ v.onpointermove=e=>{if(!fingers.has(e.pointerId))return;fingers.set(e.pointerId,[e.clientX,e.clientY]);if(last){const p=pinch();x+=p.x-last.x;y+=p.y-last.y;zoomTo(s*p.far/last.far,p.x,p.y);last=p}else if(grab){x=e.clientX-grab[0];y=e.clientY-grab[1];show()}};
+ v.onpointerup=v.onpointercancel=e=>{fingers.delete(e.pointerId);restart()};
  v.ondblclick=e=>{const r=v.getBoundingClientRect();fitted?zoomTo(Math.max(1,fitScale()*2),e.clientX-r.left,e.clientY-r.top):fitToView()};
  $('meno').onclick=()=>zoomTo(s/1.4);$('piu').onclick=()=>zoomTo(s*1.4);$('intera').onclick=fitToView;$('reale').onclick=()=>zoomTo(1);$('lente-chiudi').onclick=()=>d.close();
  d.onkeydown=e=>{
@@ -562,7 +702,7 @@ function openCreate(){
  stopNow.onclick=()=>api('/api/ferma',{}).catch(()=>{});
  const guide=instructionsPanel('traduzione','Istruzioni per la traduzione');guide.hidden=!state.azioni.chat;
  openPopup('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',el('div',{className:'traducibile'},t,translation.button),el('div',{className:'riga'},m,f,resolution,el('div',{className:'fine'},download,stopNow,createButton)),slowNote,outcome,startFrom,img,guide);
- $('popup').classList.add('largo');refreshDirect();t.focus();
+ $('popup').classList.add('largo');refreshDirect();focusOn(t);
 }
 // --- Confronto tra due modelli: stessa descrizione e stesso seme, uno dopo l'altro. ---
 // Le righe della tabella. `best`: quale dei due è più basso, dove più basso è meglio e la differenza si vede.
@@ -579,20 +719,35 @@ function comparisonRows(a,b){
  }).filter(r=>r.values.some(v=>v!=='–'));
 }
 const comparer=(()=>{
- let d=null,photos=[],turn=Promise.resolve();const chosen=[];
+ // `start`: da che cosa partono le modifiche. Un'immagine per entrambi, oppure quella creata da ciascuno.
+ let d=null,photos=[],start=null,turn=Promise.resolve();const chosen=[];
+ // La pagina la riduce a ciò che un modello può modificare: diventa un PNG, senza i dati della foto.
+ async function prepareStart(blob){
+  const b=await createImageBitmap(blob).catch(()=>{throw new Error('Non riesco a leggere questa immagine. Prova con un file PNG o JPG.')});
+  if(Math.max(b.width/b.height,b.height/b.width)>4)throw new Error('Immagine troppo allungata: un lato può essere al massimo quattro volte l\'altro.');
+  const k=Math.min(1,1024/Math.sqrt(b.width*b.height)),c=el('canvas',{width:Math.max(1,Math.floor(b.width*k)),height:Math.max(1,Math.floor(b.height*k))});
+  c.getContext('2d').drawImage(b,0,0,c.width,c.height);const png=await new Promise(z=>c.toBlob(z,'image/png'));
+  return {blob:png,src:URL.createObjectURL(png),forma:`${b.width}/${b.height}`};
+ }
+ function setStart(x){for(const y of start?.immagini||[])URL.revokeObjectURL(y.src);start=x}
  // Una lettura alla volta. Un confronto nuovo prende il posto del precedente.
  const readValue=()=>turn=turn.catch(()=>{}).then(async()=>{
   const r=(await api('/api/confronto')).confronto;
   if(r?.numero!==d?.numero){for(const f of photos)if(f)URL.revokeObjectURL(f.src);photos=[]}
   d=r;
-  for(const [i,m] of (d?.modelli||[]).entries())if(m.pronta&&!photos[i]){
-   const b=await fetch('/api/confronto/'+(i+1),{headers:{'X-Guardiano':key}});if(!b.ok)throw new Error(await b.text());
-   photos[i]={src:URL.createObjectURL(await b.blob()),nome:photoName().replace('.png','-'+(m.nome.normalize('NFD').replace(/[^\w.-]+/g,'-').slice(0,40)||i+1)+'.png')};
+  // Dopo le due immagini, quelle di partenza: una sola se è la stessa per entrambi.
+  const before=d?.modifica?(d.proprie?[1,2]:[1]).map(n=>({pronta:true,nome:'partenza-'+n})):[];
+  for(const [i,m] of [...(d?.modelli||[]),...before].entries())if(m.pronta&&!photos[i]){
+   const b=await fetch('/api/confronto/'+(i>1?'partenza/'+(i-1):i+1),{headers:{'X-Guardiano':key}});if(!b.ok)throw new Error(await b.text());
+   const blob=await b.blob();photos[i]={blob,src:URL.createObjectURL(blob),nome:photoName().replace('.png','-'+(m.nome.normalize('NFD').replace(/[^\w.-]+/g,'-').slice(0,40)||i+1)+'.png')};
   }
  });
  function results(){
+  const picture=(i,label)=>{
+   const f=photos[i],large=()=>lens.apri(()=>photos[i]),img=f&&el('img',{className:'creata',src:f.src,alt:label+', apri ingrandita',title:'Ingrandisci',tabIndex:0,draggable:false,onclick:large,onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();large()}}});img?.setAttribute('role','button');return img;
+  };
   const figure=(m,i)=>{
-   const f=photos[i],large=()=>lens.apri(()=>photos[i]),img=f&&el('img',{className:'creata',src:f.src,alt:'Immagine di '+m.nome+', apri ingrandita',title:'Ingrandisci',tabIndex:0,draggable:false,onclick:large,onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();large()}}});img?.setAttribute('role','button');
+   const f=photos[i],img=picture(i,'Immagine di '+m.nome);
    return el('figure',{},el('figcaption',{textContent:m.nome}),img||el('div',{className:'vuota'+(m.errore?' errore':''),textContent:m.errore||(m.in_corso?'In lavorazione':isWorking()&&followed.confronto?'In attesa del suo turno':'Non creata')}),f?el('button',{type:'button',textContent:'Scarica',onclick:()=>el('a',{href:f.src,download:f.nome}).click()}):null);
   };
   const [a,b]=d.modelli.map(m=>m.misure),names=d.modelli.map(m=>m.nome),notes=[];
@@ -600,7 +755,7 @@ const comparer=(()=>{
    if(m.misure.a_pezzi)notes.push(`${m.nome}: non entrava tutto insieme nella memoria video, quindi ha lavorato a pezzi, che è più lento.`);
    if(m.misure.ram_max_gb>=m.misure.ram_tetto_gb*.95)notes.push(`${m.nome}: la RAM è arrivata al tetto di ${num(m.misure.ram_tetto_gb)} GB indicato nella sua scheda.`);
   }
-  return [el('div',{className:'confronto'},...d.modelli.map(figure)),
+  return [el('div',{className:'confronto'},...(d.modifica?d.proprie?d.modelli.map((m,i)=>[i+2,'Prima, '+m.nome]):[[2,'Immagine di partenza']]:[]).filter(([i])=>photos[i]).map(([i,label])=>el('figure',{className:'prima'+(d.proprie?'':' comune')},el('figcaption',{textContent:label}),picture(i,label))),...d.modelli.map(figure)),
    a||b?el('div',{className:'tabella'},el('table',{className:'misure'},el('thead',{},el('tr',{},...['Misura',...names].map(x=>el('th',{scope:'col',textContent:x})))),el('tbody',{},...comparisonRows(a,b).map(r=>el('tr',{},el('th',{scope:'row',textContent:r.label}),...r.values.map((v,i)=>el('td',{className:r.best===i?'meglio':'',textContent:v}))))))):null,
    ...notes.map(x=>el('p',{className:'sotto',textContent:x})),
    a||b?el('p',{className:'sotto',textContent:`${d.larghezza}x${d.altezza}, seme ${d.seme} per entrambi. In verde il valore più basso. La memoria video è quella in più rispetto a prima di partire; quella e i dati della scheda contano anche gli altri programmi aperti. Il primo uso di un modello può essere più lento, perché va letto dal disco.`}):null].filter(Boolean);
@@ -609,24 +764,54 @@ const comparer=(()=>{
   refreshPopup=null;
   const t=el('textarea',{className:'scritto',value:lastDescription,placeholder:'Soggetto, stile, luce, colori, inquadratura'}),outcome=el('p',{className:'sotto',role:'status'}),box=el('div');t.setAttribute('aria-label','Descrizione');
   const f=el('select',{},...Object.entries(FORMATS).map(([v,n])=>el('option',{value:v,textContent:n}))),resolution=el('select',{});f.setAttribute('aria-label','Formato');resolution.setAttribute('aria-label','Risoluzione');f.value=openCreate.formato||'1';
-  const choose=()=>{openCreate.formato=f.value;resolution.replaceChildren(...Object.entries(RESOLUTIONS).map(([b,n])=>el('option',{value:b,textContent:`${n}, ${sizes(f.value,+b).join('x')}`})));resolution.value=openCreate.base||1024};
+  // Chi modifica tiene la forma dell'immagine di partenza, che occupa anche lei memoria video.
+  const shape=()=>start?start.forma:f.value;
+  const choose=()=>{openCreate.formato=f.value;resolution.replaceChildren(...Object.entries(RESOLUTIONS).map(([b,n])=>el('option',{value:b,textContent:`${n}, ${sizes(shape(),+b).join('x')}`,disabled:!!start&&b>1024})));resolution.value=start?Math.min(openCreate.base||1024,1024):openCreate.base||1024};
   f.onchange=choose;resolution.onchange=()=>openCreate.base=+resolution.value;choose();
   const files=ofCategory('immagini').map(m=>m.file);
   if(!files.includes(chosen[0]))chosen[0]=files.includes(config.modello_immagini)?config.modello_immagini:files[0];
   if(!files.includes(chosen[1])||chosen[1]===chosen[0])chosen[1]=files.find(x=>x!==chosen[0]);
   // Scegliere il modello già preso dall'altro li scambia.
   const picks=[0,1].map(i=>{const m=chooseModel('immagini');m.setAttribute('aria-label',i?'Secondo modello':'Primo modello');m.value=chosen[i];m.onchange=()=>{if(m.value===chosen[1-i])picks[1-i].value=chosen[1-i]=chosen[i];chosen[i]=m.value};return m});
-  const createButton=el('button',{type:'button',className:'usa',textContent:'Confronta',onclick:async()=>{const [width,height]=sizes(f.value,+resolution.value);try{await ask('/api/confronto',{descrizione:t.value,larghezza:width,altezza:height,modelli:chosen});refreshDirect()}catch(x){outcome.className='sotto errore';outcome.textContent=x.message}}}),stopNow=el('button',{type:'button',textContent:'Ferma',onclick:()=>api('/api/ferma',{}).catch(()=>{})});
+  const showError=x=>{outcome.className='sotto errore';outcome.textContent=x.message};
+  const fileInput=el('input',{type:'file',accept:'image/*',hidden:true}),thumbs=el('span',{className:'riga'}),pickButton=el('button',{type:'button',onclick:()=>fileInput.click()}),lastButton=el('button',{type:'button',textContent:'Usa l\'ultima creata'}),ownButton=el('button',{type:'button',textContent:'Modifica queste due'}),removeButton=el('button',{type:'button',textContent:'Togli'}),editNote=el('p',{className:'sotto'});
+  const showStart=()=>{
+   thumbs.replaceChildren(...(start?.immagini||[]).map((x,i)=>el('img',{className:'miniatura',src:x.src,alt:start.modelli?'Immagine da modificare di '+findModel(start.modelli[i])?.nome:'Immagine da modificare'})));
+   f.hidden=!!start;thumbs.hidden=removeButton.hidden=editNote.hidden=!start;pickButton.textContent=start?'Cambia immagine':'Modifica un\'immagine';lastButton.hidden=!photo||!!start;
+   setText(editNote,(start?.modelli?'Ogni modello modifica l\'immagine creata da lui. ':'')+'Scrivi che cosa cambiare. Non tutti i modelli sanno modificare le immagini, e la risoluzione arriva a Normale.');
+   t.placeholder=start?'Che cosa cambiare e che cosa lasciare uguale':'Soggetto, stile, luce, colori, inquadratura';choose()};
+  const startWith=async get=>{try{const x=await prepareStart(await get());setStart({immagini:[x],forma:x.forma});outcome.textContent='';showStart();refreshDirect();t.focus()}catch(x){showError(x)}};
+  fileInput.onchange=()=>{const x=fileInput.files[0];fileInput.value='';if(x)startWith(()=>x)};lastButton.onclick=()=>startWith(async()=>(await fetch('/api/immagine',{headers:{'X-Guardiano':key}})).blob());
+  // Restano quelle anche dopo la modifica: si può riprovare, o premere di nuovo per partire dalle nuove.
+  ownButton.onclick=async()=>{
+   const from=d;ownButton.disabled=true;
+   try{
+    const images=await Promise.all([0,1].map(i=>prepareStart(photos[i].blob)));
+    setStart({immagini:images,forma:images[0].forma,modelli:from.modelli.map(m=>m.file),numero:from.numero});
+    for(const i of [0,1])picks[i].value=chosen[i]=start.modelli[i];
+    t.value=lastDescription=original='';outcome.textContent='';showStart();refreshDirect();$('popup').scrollTop=0;t.focus();
+   }catch(x){showError(x)}
+   ownButton.disabled=false;
+  };
+  removeButton.onclick=()=>{setStart(null);showStart();refreshDirect()};showStart();
+  const send=async()=>{
+   const [width,height]=sizes(shape(),+resolution.value);
+   for(const [i,x] of (start?.immagini||[]).entries()){const r=await fetch('/api/confronto/partenza/'+(i+1),{method:'POST',headers:{'X-Guardiano':key},body:x.blob});if(!r.ok)throw new Error(await r.text())}
+   await ask('/api/confronto',{descrizione:t.value,larghezza:width,altezza:height,modelli:chosen,modifica:!!start});
+  };
+  const createButton=el('button',{type:'button',className:'usa',textContent:'Confronta',onclick:async()=>{createButton.disabled=true;try{await send();refreshDirect()}catch(x){createButton.disabled=false;showError(x)}}}),stopNow=el('button',{type:'button',textContent:'Ferma',onclick:()=>api('/api/ferma',{}).catch(()=>{})});
+  const ownRow=el('div',{className:'riga'},ownButton,el('span',{className:'sotto',textContent:'Ogni modello parte dall\'immagine creata da lui.'}));
   const translation=translator(t,outcome);let drawnKey='';
   refreshDirect=()=>{
    const isMine=followed?.confronto||followed?.traduce,tr=translation.sync(),busy=isWorking();
-   stopNow.hidden=!(busy&&isMine);createButton.hidden=!stopNow.hidden;createButton.disabled=busy;for(const x of [...picks,f,resolution])x.disabled=busy;if(busy&&followed.confronto)t.disabled=true;
+   stopNow.hidden=!(busy&&isMine);createButton.hidden=!stopNow.hidden;createButton.disabled=busy;for(const x of [f,resolution,pickButton,lastButton,removeButton])x.disabled=busy;for(const x of picks)x.disabled=busy||!!start?.modelli;
+   ownRow.hidden=busy||!(photos[0]&&photos[1])||start?.numero===d.numero||!d.modelli.every(m=>findModel(m.file));if(busy&&followed.confronto)t.disabled=true;
    // Si ridisegna solo se cambia qualcosa: la tabella resta selezionabile.
    const k=JSON.stringify([d,photos.map(x=>x?.src),busy&&followed.confronto]);if(d&&k!==drawnKey){drawnKey=k;box.replaceChildren(...results())}
    if(isMine){outcome.className='sotto'+(followed.errore?' errore':'');setText(outcome,followed.errore||(followed.traduce?translation.text(tr,'Confronta'):busy?`In lavorazione${followed.nota?': '+followed.nota.replace(/\.$/,''):''}. Servono alcuni minuti: i modelli lavorano uno dopo l'altro.`:'Fatto. Scarica le immagini che vuoi tenere: spariscono con un altro confronto o se chiudi la pagina.'))}
   };
-  openPopup('Confronta modelli','Due modelli creano la stessa immagine, uno dopo l\'altro e con lo stesso seme. Alla fine vedi le immagini affiancate, con i tempi e le risorse usate.',el('div',{className:'traducibile'},t,translation.button),el('div',{className:'riga'},el('label',{},'Primo ',picks[0]),el('label',{},'Secondo ',picks[1])),el('div',{className:'riga'},f,resolution,el('div',{className:'fine'},stopNow,createButton)),outcome,box);
-  $('popup').classList.add('largo');refreshDirect();t.focus();
+  openPopup('Confronta modelli','Due modelli creano o modificano la stessa immagine, uno dopo l\'altro e con lo stesso seme. Alla fine vedi le immagini affiancate, con i tempi e le risorse usate.',el('div',{className:'traducibile'},t,translation.button),el('div',{className:'riga'},el('label',{},'Primo ',picks[0]),el('label',{},'Secondo ',picks[1])),el('div',{className:'riga'},thumbs,pickButton,lastButton,removeButton,fileInput),editNote,el('div',{className:'riga'},f,resolution,el('div',{className:'fine'},stopNow,createButton)),outcome,ownRow,box);
+  $('popup').classList.add('largo');refreshDirect();focusOn(t);
  }
  return {leggi:readValue,apri:openCompare};
 })();
@@ -649,7 +834,7 @@ const storyteller=(()=>{
     if(x.cancellata)releasePhoto(i);
     else if(x.pronta&&photo[i]?.versione!==x.versione){
      const b=await fetch('/api/storia/'+(i+1),{headers:{'X-Guardiano':key}});if(!b.ok)continue;
-     const oldOne=photo[i];photo[i]={src:URL.createObjectURL(await b.blob()),versione:x.versione};
+     const oldOne=photo[i];const blob=await b.blob();photo[i]={blob,src:URL.createObjectURL(blob),versione:x.versione};
      if(oldOne)URL.revokeObjectURL(oldOne.src);
      // Una scena rifatta non sposta il carosello.
      if(following&&!x.versione)here=i;
@@ -678,7 +863,7 @@ const storyteller=(()=>{
   b.append(Object.assign(p.createElement('h1'),{textContent:s.titolo}));
   for(const [i,x] of s.scene.entries()){
    if(!photo[i])continue;
-   const data=await (await fetch(photo[i].src)).blob(),src=await new Promise((z,no)=>{const r=new FileReader();r.onload=()=>z(r.result);r.onerror=no;r.readAsDataURL(data)});
+   const src=await new Promise((z,no)=>{const r=new FileReader();r.onload=()=>z(r.result);r.onerror=no;r.readAsDataURL(photo[i].blob)});
    const f=p.createElement('figure');f.append(Object.assign(p.createElement('img'),{src,alt:x.testo}),Object.assign(p.createElement('figcaption'),{textContent:x.testo}));b.append(f);
   }
   const u=URL.createObjectURL(new Blob(['<!doctype html>\n',p.documentElement.outerHTML],{type:'text/html'}));download(u,label()+'.html');setTimeout(()=>URL.revokeObjectURL(u),60000);
@@ -752,12 +937,12 @@ const storyteller=(()=>{
   }
   t.oninput=()=>idea=t.value;n.oninput=updateEstimate;show=renderStory;
   openPopup('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e te la fa leggere e correggere. Poi crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,textModel||imageModel?el('div',{className:'riga'},textModel&&el('label',{},'Testo ',textModel),imageModel&&el('label',{},'Disegni ',imageModel)):null,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},createButton,stop,resumeButton)),estimate,outcome,title,controlsBar,stage,redoRow,reading,instructionsPanel('storia','Istruzioni per la sceneggiatura'));
-  $('popup').classList.add('largo');renderStory();t.focus();if(!isWorking())readValue().catch(()=>{});
+  $('popup').classList.add('largo');renderStory();focusOn(t);if(!isWorking())readValue().catch(()=>{});
  }
  return {leggi:readValue,apri:openStory,chiudi(){stopNow();beforeClosing?.();show?.()}};
 })();
 function startMenuPanel(){
- if(!state.windows||state.collegamento)return null;
+ if(!state.windows||state.collegamento||state.rete.remoto)return null;
  const n=el('p',{className:'sotto',role:'status'}),b=el('button',{type:'button',textContent:'Aggiungi',onclick:async()=>{b.disabled=true;try{await api('/api/collegamento',{});b.hidden=true;setText(n,'Fatto: cerca Guardiano nel menu Start.')}catch(x){b.disabled=false;n.className='sotto errore';setText(n,x.message)}}});
  return el('div',{className:'parametro'},el('label',{textContent:'Guardiano nel menu Start'}),el('div',{className:'scatola'},el('span',{style:'flex:1',textContent:'Per aprirlo anche senza Claude'}),b),n);
 }
@@ -774,6 +959,10 @@ function usageText(){
  return `${nowValue}${USAGE_LEVELS[config.uso_pc][1]} Contesto ${u.contesto} token, risposta ${u.max_token}, ${u.spegni_dopo_min?`si spegne dopo ${u.spegni_dopo_min} min`:'resta acceso'}.`;
 }
 function warning(label,color,text){$('esito').style.setProperty('--c',`var(${color})`);const d=$('esito').firstElementChild;setText(d.children[0],label);setText(d.children[1],text)}
+function newVersion(){const n=state.versione_nuova||(isNewer(state.versione_pubblicata,state.versione)&&state.versione_pubblicata);return n?`${state.versione_nuova?'pronta':'disponibile'} la ${n}`:''}
+function openSection(name){for(const b of $('schede').children){const here=b.value===name;b.setAttribute('aria-current',here);$('s-'+b.value).hidden=!here}scrollTo(0,0)}
+for(const b of $('schede').children)b.onclick=()=>openSection(b.value);
+openSection('prova');
 function render(){
  const [label,color,text]=LABELS[state.decisione.scelta];
  warning(label,color,[...state.decisione.motivi,text].filter(Boolean).join('. ')+'.');
@@ -783,9 +972,8 @@ function render(){
  setText($('modo'),MODES[config.preferenza]);
  setText($('uso-testo'),usageText());
  for(const b of $('uso').children){b.setAttribute('aria-pressed',b.value===config.uso_pc);b.disabled=config.preferenza==='cloud'}
- const newItem=state.versione_nuova||(isNewer(state.versione_pubblicata,state.versione)&&state.versione_pubblicata);
- setText($('versione'),`Versione ${state.versione}`+(newItem?`, ${state.versione_nuova?'pronta':'disponibile'} la ${newItem}`:''));
- $('versione').classList.toggle('nuova',!!newItem);$('versione').hidden=false;
+ setText($('versione'),'Versione nuova');$('versione').hidden=!newVersion();
+ const none=['chat','crea','confronta','storia'].every(x=>$(x).hidden);setText($('prova-nota'),none?'Nessun modello pronto: aggiungine uno in Impostazioni, casella Modelli.':'Lavora tutto su questo PC. Quello che crei non viene salvato, a meno che tu lo scarichi.'.replace('questo PC',state.rete.remoto?'PC di casa':'questo PC'));
  for(const b of $('preferenza').children)b.setAttribute('aria-pressed',b.value===config.preferenza);
  for(const c of TILES){
   const l=c.leggi(),over=l.oltre||(l.v!=null&&l.limite>0&&(l.sotto?l.v<l.limite:l.v>=l.limite));
@@ -799,9 +987,10 @@ function render(){
  }
 }
 async function refresh(){
- try{state=await api('/api/stato');await readTokens();render();refreshPopup?.()}
- catch(x){warning('Plancia scollegata','--rosso',x instanceof TypeError?'Il Guardiano è spento. Riapri la plancia.':x.message)}
- setTimeout(refresh,3000);
+ try{const x=await api('/api/stato');if(x.config_ora!==configTime){await readConfig();configTime=x.config_ora}state=x;await readTokens();render();refreshPopup?.()}
+ catch(x){warning('Plancia scollegata','--rosso',x instanceof TypeError?'Il Guardiano è spento o non raggiungibile.':x.message)}
+ // Accesso tolto: inutile continuare a chiedere.
+ if(!cut)setTimeout(refresh,3000);
 }
 async function choose(n,v){try{await save(n,v);state=await api('/api/stato');render()}catch(x){warning('Non salvato','--rosso',x.message)}}
 for(const [v,t] of [['automatico','Automatico'],['locale','Preferisci locale'],['cloud','Solo cloud']])$('preferenza').append(el('button',{type:'button',value:v,textContent:t,onclick:()=>choose('preferenza',v)}));
@@ -816,8 +1005,9 @@ $('compiti').onclick=()=>state&&openTasks();
 $('chiudi').onclick=()=>$('popup').close();$('popup').addEventListener('close',()=>storyteller.chiudi());$('storia').onclick=()=>storyteller.apri();$('confronta').onclick=()=>comparer.apri();
 $('popup').onclick=e=>{if(e.target===$('popup')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}};
 (async()=>{try{
- const r=await api('/api/config');config=r.config;adviceMap=r.consigli;caps=r.tetti;
- for(const c of TILES){c.nodo=el('button',{type:'button',className:'casella',onclick:()=>state&&openTile(c)},el('span',{className:'nome',textContent:c.nome}),el('b',{textContent:'…'}),el('span',{className:'livello',hidden:true},el('i'),el('u')),el('span',{className:'nota'}));c.nodo.setAttribute('aria-haspopup','dialog');$('griglia').append(c.nodo)}
+ await enter();if(!key)throw new Error('Serve un link: crealo dalla plancia sul PC, in Impostazioni, Rete locale.');
+ await readConfig();
+ for(const c of TILES){c.nodo=el('button',{type:'button',className:'casella',onclick:()=>state&&(c.apri?c.apri():openTile(c))},el('span',{className:'nome',textContent:c.nome}),el('b',{textContent:'…'}),el('span',{className:'livello',hidden:true},el('i'),el('u')),el('span',{className:'nota'}));c.nodo.setAttribute('aria-haspopup','dialog');$(c.pc?'griglia-pc':'griglia-impostazioni').append(c.nodo)}
  await refresh();
 }catch(x){warning('Accesso negato','--rosso',x.message)}})();
 </script>

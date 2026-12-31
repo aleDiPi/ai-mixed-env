@@ -3,7 +3,7 @@ use crate::config::Config;
 use crate::decision::{self, Decision, Choice};
 use crate::model::{self, TaskRequest};
 use crate::usage_level::{self, Usage};
-use crate::{updates, queue, shortcut, config, counting, catalog, hardware, tray_icon, images, sandbox, limits, engine, paths, dashboard, log_store, roles, version};
+use crate::{updates, drafts, queue, shortcut, config, counting, catalog, hardware, tray_icon, images, sandbox, limits, engine, paths, dashboard, log_store, roles, version};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -47,7 +47,7 @@ fn tools() -> Value {
         {"name": "rispondi", "inputSchema": answer,
          "description": "Affida un compito al modello locale e restituisce il testo. Per riassunti, estrazioni da file lunghi, revisioni, conversioni."},
         {"name": "genera_su_file", "inputSchema": {"type": "object", "properties": common, "required": ["compito", "file"]},
-         "description": "Affida al modello locale la scrittura di un file e lo salva in una cartella consentita, senza restituirne il contenuto. Leggi il file prima di eseguirlo."},
+         "description": "Affida al modello locale la scrittura di un file e lo salva in una cartella consentita, senza restituirne il contenuto. Leggi il file prima di eseguirlo, poi spostalo nel progetto o cancellalo."},
         {"name": "esegui_isolato", "inputSchema": {"type": "object", "required": ["immagine", "comando"], "properties": {
             "immagine": text("Immagine Docker già presente sul PC, per esempio python:3.13-slim"),
             "comando": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "Programma e argomenti, per esempio [\"python\", \"test_a.py\"]"},
@@ -102,6 +102,15 @@ fn text_models(c: &Config) -> String {
     }
 }
 
+/// Le bozze non sono ancora parte del progetto: chi le ha chieste le unisce o le cancella.
+fn waiting_drafts() -> String {
+    let names = drafts::waiting();
+    if names.is_empty() {
+        return String::new();
+    }
+    format!("Bozze non ancora unite: {}. Sposta nel progetto quelle approvate e cancella le altre; i testi mai toccati spariscono dopo 7 giorni.\n", names.join(", "))
+}
+
 fn state() -> Result<String, String> {
     let c = config::read_current()?;
     let in_use = model::take_turn()?.is_none();
@@ -130,7 +139,7 @@ fn state() -> Result<String, String> {
     };
     let v = |x: Option<u32>, u: &str| x.map_or("n.d.".into(), |x| format!("{x}{u}"));
     Ok(format!(
-        "{}{}\n{model}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta{}.\nPull request: {}.\nImmagini: {}.\n{}{}",
+        "{}{}\n{model}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta{}.\nPull request: {}.\nImmagini: {}.\n{}{}{}",
         version::newest_installed().map_or(String::new(), |v| format!(
             "AGGIORNAMENTO: è installata la versione {v}, questa sessione usa ancora la {}. Dillo all'utente: vale dalla prossima sessione, o subito con /reload-plugins.\n",
             version::CURRENT
@@ -164,6 +173,7 @@ fn state() -> Result<String, String> {
         } else {
             "nessun modello installato"
         },
+        waiting_drafts(),
         text_models(&c),
         roles::recap(&c),
     ))
@@ -271,6 +281,7 @@ fn generate(
     o.open(&final_path)
         .and_then(|mut f| f.write_all(code.as_bytes()))
         .map_err(|e| format!("Non riesco a scrivere {}: {e}", paths::show(&final_path)))?;
+    drafts::record(c, &final_path, code.as_bytes(), false);
     log_store::note_down(name, "riuscito", r.token, r.seconds, r.tokens_per_s);
     Ok(format!(
         "Salvato {}: {} righe, {recap}. È una bozza: leggila prima di eseguirla, poi prova i test.",
@@ -308,6 +319,11 @@ pub fn run() {
     // Anche senza aprire la plancia, prima che Claude Code cancelli i registri vecchi.
     std::thread::spawn(counting::refresh);
     std::thread::spawn(shortcut::refresh);
+    std::thread::spawn(|| {
+        images::clean_leftovers();
+        drafts::waiting();
+        queue::tidy();
+    });
     if cfg!(windows) && std::env::var_os("GUARDIANO_SENZA_ICONA").is_none() {
         let _ = dashboard::detached(&["icona", "--con-claude"]);
     }

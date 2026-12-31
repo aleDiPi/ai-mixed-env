@@ -147,6 +147,39 @@ pub fn show() -> Result<String, String> {
     }
 }
 
+/// La regola che lascia entrare gli altri dispositivi di casa, solo verso questo programma e questa porta.
+const NETWORK_RULE: &str = "Guardiano: plancia dalla rete locale";
+
+fn network_commands(program: &str, port: u16) -> Result<String, String> {
+    let p = quoted(program)?;
+    // Se in passato la richiesta di Windows è stata rifiutata, resta un blocco che vincerebbe sul permesso.
+    Ok(format!(
+        "$ErrorActionPreference='Stop'; \
+         Get-NetFirewallRule -DisplayName '{NETWORK_RULE}' -ErrorAction SilentlyContinue | Remove-NetFirewallRule; \
+         Get-NetFirewallApplicationFilter -Program {p} -ErrorAction SilentlyContinue | Get-NetFirewallRule | \
+         Where-Object {{ $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' }} | Remove-NetFirewallRule; \
+         New-NetFirewallRule -DisplayName '{NETWORK_RULE}' -Program {p} -Direction Inbound -Action Allow -Protocol TCP \
+         -LocalPort {port} -RemoteAddress LocalSubnet -Profile Private | Out-Null; exit 0"
+    ))
+}
+
+/// Prepara Windows a ricevere gli altri dispositivi. Se la regola c'è già non chiede nulla.
+pub fn open_network(program: &str, port: u16) -> Result<(), String> {
+    if !cfg!(windows) {
+        return Ok(());
+    }
+    let read = || system::read_network(NETWORK_RULE, program, port);
+    let v = read()?;
+    if v["privata"] != true {
+        return Err("Per Windows questa rete è pubblica. Impostala come privata nelle proprietà della rete, se è quella di casa.".into());
+    }
+    if v["pronta"] == true {
+        return Ok(());
+    }
+    system::as_administrator(&network_commands(program, port)?)?;
+    if read()?["pronta"] == true { Ok(()) } else { Err("La regola del firewall non risulta aggiunta.".into()) }
+}
+
 fn change(add_item: bool) -> Result<(), String> {
     if !add_item {
         return system::as_administrator(&commands(None)?);
@@ -163,6 +196,9 @@ mod system {
     use serde_json::Value;
     const WINDOWS_ONLY: &str = "La regola del firewall esiste solo su Windows.";
     pub fn read_current(_port: u16) -> Result<Value, String> {
+        Err(WINDOWS_ONLY.into())
+    }
+    pub fn read_network(_rule: &str, _program: &str, _port: u16) -> Result<Value, String> {
         Err(WINDOWS_ONLY.into())
     }
     pub fn as_administrator(_commands: &str) -> Result<(), String> {
@@ -198,6 +234,17 @@ $programma=if($pid_){ (Get-Process -Id $pid_ -ErrorAction SilentlyContinue).Path
 @{ regole=$regole; firewall_acceso=$acceso; programma=[string]$programma } | ConvertTo-Json -Depth 4 -Compress
 "#;
 
+    const READ_NETWORK: &str = r#"
+$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
+$f=New-Object -ComObject HNetCfg.FwPolicy2
+$mie=@($f.Rules | Where-Object { $_.Enabled -and $_.Direction -eq 1 -and $_.ApplicationName -and [Environment]::ExpandEnvironmentVariables($_.ApplicationName) -eq $env:GUARDIANO_PROGRAMMA })
+$si=@($mie | Where-Object { $_.Name -eq $env:GUARDIANO_REGOLA -and $_.Action -eq 1 -and $_.Protocol -eq 6 -and $_.LocalPorts -eq $env:GUARDIANO_PORTA -and $_.RemoteAddresses -eq 'LocalSubnet' })
+$no=@($mie | Where-Object { $_.Action -eq 0 -and ($_.Profiles -band 2) })
+$privata=[bool]($f.CurrentProfileTypes -band 2)
+$acceso=[bool]$f.FirewallEnabled(2)
+@{ pronta=(-not $acceso -or ($si.Count -gt 0 -and $no.Count -eq 0)); privata=$privata } | ConvertTo-Json -Compress
+"#;
+
     /// Percorso chiesto a Windows, non alle variabili d'ambiente.
     pub fn powershell() -> String {
         let mut b = [0u16; 260];
@@ -207,9 +254,17 @@ $programma=if($pid_){ (Get-Process -Id $pid_ -ErrorAction SilentlyContinue).Path
     }
 
     pub fn read_current(port_number: u16) -> Result<Value, String> {
+        read_with(READ, &[("GUARDIANO_PORTA", &port_number.to_string())])
+    }
+
+    pub fn read_network(rule: &str, program: &str, port: u16) -> Result<Value, String> {
+        read_with(READ_NETWORK, &[("GUARDIANO_REGOLA", rule), ("GUARDIANO_PROGRAMMA", program), ("GUARDIANO_PORTA", &port.to_string())])
+    }
+
+    fn read_with(script: &str, values: &[(&str, &str)]) -> Result<Value, String> {
         let o = Command::new(powershell())
-            .args(["-NoProfile", "-NonInteractive", "-Command", READ])
-            .env("GUARDIANO_PORTA", port_number.to_string())
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .envs(values.iter().copied())
             .stdin(Stdio::null())
             .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
             .output()
@@ -286,5 +341,8 @@ mod tests {
         assert!(quoted("a\"b").is_err() && quoted("a\nb").is_err());
         assert!(!commands(None).unwrap().contains("New-NetFirewallRule"));
         assert!(!commands(Some(P)).unwrap().contains('"'));
+        let n = network_commands(r"C:\l'IA\guardiano.exe", 47811).unwrap();
+        assert!(n.contains(r"-Program 'C:\l''IA\guardiano.exe' -Direction Inbound -Action Allow") && n.contains("-RemoteAddress LocalSubnet -Profile Private"));
+        assert!(!n.contains('"') && !n.contains("{{") && network_commands("a\"b", 1).is_err());
     }
 }
