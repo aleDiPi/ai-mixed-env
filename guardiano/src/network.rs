@@ -1,16 +1,20 @@
 //! Accesso alla plancia da telefoni e altri computer della stessa rete. A ogni avvio è spento.
 //! Un link vale una volta sola e per pochi minuti: chi lo apre riceve una chiave sua, che il
 //! Guardiano tiene solo in memoria e che smette di valere quando l'accesso si spegne.
+//! Quando si apre o si installa una versione nuova, quella in funzione le cede l'accesso e i
+//! dispositivi collegati: le chiavi passano da un programma all'altro senza finire su disco.
 //! Il collegamento non è cifrato: va usato solo in una rete di cui ci si fida.
-use crate::{config, dashboard, firewall, limits, paths, qr};
+use crate::{config, dashboard, direct, firewall, limits, paths, qr, version};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::cell::Cell;
 use std::fs::{self, File};
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::io::{Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 use tiny_http::Server;
 
 /// Sempre la stessa, perché la regola del firewall vale per una porta sola.
@@ -30,12 +34,29 @@ struct Invite {
     expires_at: u64,
 }
 
+#[derive(Serialize, Deserialize)]
 struct Device {
     id: u64,
+    #[serde(rename = "chiave")]
     key: String,
-    name: &'static str,
+    #[serde(rename = "nome")]
+    name: String,
     ip: IpAddr,
+    #[serde(rename = "visto")]
     seen_at: u64,
+}
+
+/// Come una plancia chiede l'accesso a quella che lo ha: dove consegnare i dispositivi e con quale
+/// codice. Se il file è vuoto chiede solo di spegnere.
+#[derive(Serialize, Deserialize)]
+struct Handover {
+    #[serde(rename = "porta")]
+    port: u16,
+    #[serde(rename = "codice")]
+    code: String,
+    /// Non l'ha chiesto l'utente: chi sta lavorando può rifiutare.
+    #[serde(rename = "con_calma")]
+    gentle: bool,
 }
 
 struct Access {
@@ -51,6 +72,8 @@ struct Access {
 
 static ACCESS: Mutex<Option<Access>> = Mutex::new(None);
 static OPENING: AtomicBool = AtomicBool::new(false);
+/// L'accesso è passato a un'altra plancia: le chiavi valgono ancora, ma non qui.
+static MOVED: AtomicBool = AtomicBool::new(false);
 static ERROR: Mutex<Option<String>> = Mutex::new(None);
 
 fn access() -> MutexGuard<'static, Option<Access>> {
@@ -123,40 +146,143 @@ fn elsewhere() -> bool {
     padlock_file().exists() && access().is_none() && !OPENING.load(Ordering::Relaxed) && padlock().is_none()
 }
 
-/// Lavora a parte: la prima volta Windows chiede la conferma di amministratore.
+/// Se lo ha aperto un'altra plancia, passa a questa. Lavora a parte: la prima volta Windows
+/// chiede la conferma di amministratore.
 fn turn_on() -> Result<(), String> {
     if access().is_some() {
         return Ok(());
-    }
-    if elsewhere() {
-        return Err("È già acceso in un'altra plancia: spegnilo prima da lì.".into());
     }
     if OPENING.swap(true, Ordering::Relaxed) {
         return Err("Rispondi alla finestra di Windows.".into());
     }
     set_error(None);
     std::thread::spawn(|| {
-        set_error(open().err());
+        set_error(open(true).err());
         OPENING.store(false, Ordering::Relaxed);
     });
     Ok(())
 }
 
-fn open() -> Result<(), String> {
+/// Subentra alla plancia che ha l'accesso, se ce n'è una e se Windows non deve chiedere nulla.
+pub fn succeed() -> Result<(), String> {
+    if elsewhere() { open(false) } else { Err("Nessun accesso da prendere.".into()) }
+}
+
+pub fn moved() -> bool {
+    MOVED.load(Ordering::Relaxed)
+}
+
+/// Aspetta che l'altra plancia, se c'è, lasci l'accesso. Restituisce i dispositivi che le erano
+/// collegati: le versioni fino alla 0.7.1 si spengono e basta.
+fn take_over(gentle: bool) -> Result<(File, Vec<Device>), String> {
+    if let Some(f) = padlock() {
+        return Ok((f, vec![]));
+    }
+    let error = |e: std::io::Error| e.to_string();
+    let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(error)?;
+    door.set_nonblocking(true).map_err(error)?;
+    let request = Handover { port: door.local_addr().map_err(error)?.port(), code: dashboard::random_text(24), gentle };
+    config::write_whole(&stop_file(), &json!(request).to_string()).map_err(error)?;
+    let mut devices = vec![];
+    for _ in 0..80 {
+        std::thread::sleep(Duration::from_millis(100));
+        // Chi cede consegna prima i dispositivi e poi lascia il blocco.
+        let free = padlock();
+        while let Ok((s, _)) = door.accept() {
+            if let Some(d) = receive(s, &request.code) {
+                devices = d;
+            }
+        }
+        if let Some(f) = free {
+            return Ok((f, devices));
+        }
+    }
+    let _ = fs::remove_file(stop_file());
+    Err("L'altra plancia non lascia l'accesso: chiudila e riprova.".into())
+}
+
+fn receive(s: TcpStream, code: &str) -> Option<Vec<Device>> {
+    s.set_nonblocking(false).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    let mut t = String::new();
+    s.take(100_000).read_to_string(&mut t).ok()?;
+    let (given, devices) = t.split_once('\n')?;
+    if same(given, code) { serde_json::from_str(devices).ok() } else { None }
+}
+
+/// Risponde a chi chiede di spegnere o di subentrare.
+fn yield_access() {
+    let request: Option<Handover> = fs::read_to_string(stop_file()).ok().and_then(|t| serde_json::from_str(&t).ok());
+    if request.as_ref().is_some_and(|h| h.gentle) && direct::working() {
+        return;
+    }
+    let _ = fs::remove_file(stop_file());
+    let Some(h) = request else { return turn_off() };
+    MOVED.store(true, Ordering::Relaxed);
+    if let Some(a) = access().take() {
+        a.stop.store(true, Ordering::Relaxed);
+        let to = SocketAddr::from((Ipv4Addr::LOCALHOST, h.port));
+        if let Ok(mut s) = TcpStream::connect_timeout(&to, Duration::from_secs(2)) {
+            let _ = s.write_all(format!("{}\n{}", h.code, json!(a.devices)).as_bytes());
+        }
+    }
+}
+
+type Stamp = (SystemTime, u64);
+
+fn stamp(p: &std::path::Path) -> Option<Stamp> {
+    let m = p.metadata().ok()?;
+    Some((m.modified().ok()?, m.len()))
+}
+
+/// Il programma da cui è partita questa plancia, com'era allora.
+static ORIGIN: Mutex<Option<(PathBuf, Stamp)>> = Mutex::new(None);
+
+pub fn remember_program() {
+    let mine = std::env::current_exe().ok().and_then(|p| stamp(&p).map(|s| (p, s)));
+    *ORIGIN.lock().unwrap_or_else(|e| e.into_inner()) = mine;
+}
+
+/// Il programma che ha preso il posto di questo: nello stesso file, o in una versione più nuova accanto.
+fn successor() -> Option<(PathBuf, Stamp)> {
+    let (mine, before) = ORIGIN.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+    let newer = version::newest_installed().and_then(|v| Some(mine.ancestors().nth(3)?.join(v).join(mine.parent()?.file_name()?).join(mine.file_name()?)));
+    let p = newer.unwrap_or(mine);
+    let s = stamp(&p)?;
+    (s != before).then_some((p, s))
+}
+
+/// `ask`: se manca la regola del firewall, Windows può chiedere la conferma.
+fn open(ask: bool) -> Result<(), String> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    if access().is_some() {
+        return Ok(());
+    }
     let address = match trial_address() {
         Some(a) => a,
         None => {
             let address = SocketAddr::new(local_ip()?, PORT);
-            firewall::open_network(&program()?, PORT)?;
+            firewall::open_network(&program()?, PORT, ask)?;
             address
         }
     };
-    let padlock = padlock().ok_or("È già acceso in un'altra plancia.")?;
-    let server = Arc::new(Server::http(address).map_err(|e| format!("Non riesco ad aprire la porta {}: {e}", address.port()))?);
+    let (padlock, devices) = take_over(!ask)?;
+    // Chi l'aveva prima può metterci un momento a lasciare la porta.
+    let mut server = Server::http(address);
+    for _ in 0..50 {
+        if server.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        server = Server::http(address);
+    }
+    let server = Arc::new(server.map_err(|e| format!("Non riesco ad aprire la porta {}: {e}", address.port()))?);
     let address = server.server_addr().to_ip().ok_or("Indirizzo sconosciuto.")?;
     let _ = fs::remove_file(stop_file());
     let stop = Arc::new(AtomicBool::new(false));
-    *access() = Some(Access { address, stop: stop.clone(), invite: None, devices: vec![], last_id: 0, used_at: limits::unix_now(), _padlock: padlock });
+    *access() = Some(Access { address, stop: stop.clone(), invite: None, last_id: devices.iter().map(|d| d.id).max().unwrap_or(0), devices, used_at: limits::unix_now(), _padlock: padlock });
+    MOVED.store(false, Ordering::Relaxed);
     for _ in 0..WORKERS {
         let (server, stop) = (server.clone(), stop.clone());
         std::thread::spawn(move || {
@@ -165,6 +291,14 @@ fn open() -> Result<(), String> {
                     Ok(Some(r)) => dashboard::handle(r, address, true),
                     Ok(None) => {}
                     Err(_) => break,
+                }
+            }
+            // Chi ha già chiesto riceve comunque una risposta. Poi la porta si libera, anche se
+            // un dispositivo continua a chiedere.
+            let end = Instant::now() + Duration::from_millis(300);
+            while Instant::now() < end {
+                if let Ok(Some(r)) = server.recv_timeout(Duration::from_millis(20)) {
+                    dashboard::handle(r, address, true);
                 }
             }
         });
@@ -178,16 +312,28 @@ pub fn program() -> Result<String, String> {
     Ok(paths::show(&p))
 }
 
-/// Si spegne se lo chiede un'altra plancia o se il PC cambia indirizzo.
+/// Lascia l'accesso se lo chiede un'altra plancia, avvia la versione nuova appena è installata e
+/// si spegne se il PC cambia indirizzo.
 fn watch(address: SocketAddr, stop: &AtomicBool) {
     let mut turns = 0;
+    let (mut seen, mut tried) = (None, None);
     while !stop.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(500));
         turns += 1;
         if stop_file().exists() {
-            let _ = fs::remove_file(stop_file());
-            turn_off();
-        } else if turns % 20 == 0 && !address.ip().is_loopback() && local_ip().is_ok_and(|ip| ip != address.ip()) {
+            yield_access();
+        } else if turns % 4 == 0 && !direct::working() {
+            // Due letture uguali: il file nuovo è stato copiato per intero.
+            let found = successor();
+            if found.is_some() && found == seen && found != tried {
+                if let Some((p, _)) = &found {
+                    let _ = dashboard::detached_program(p, &["plancia", dashboard::SUCCEED]);
+                }
+                tried = found.clone();
+            }
+            seen = found;
+        }
+        if turns % 20 == 0 && !address.ip().is_loopback() && local_ip().is_ok_and(|ip| ip != address.ip()) {
             turn_off();
             set_error(Some("L'indirizzo del PC è cambiato: riaccendi l'accesso.".into()));
         }
@@ -231,7 +377,7 @@ pub fn enter(token: &str, agent: &str, ip: IpAddr) -> Result<String, String> {
     a.last_id += 1;
     a.used_at = time_now;
     let key = dashboard::random_text(24);
-    a.devices.push(Device { id: a.last_id, key: key.clone(), name: device_name(agent), ip, seen_at: time_now });
+    a.devices.push(Device { id: a.last_id, key: key.clone(), name: device_name(agent).into(), ip, seen_at: time_now });
     Ok(key)
 }
 

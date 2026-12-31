@@ -69,8 +69,11 @@ if ($built -ne $version) {
 if (-not $published) {
     @{ versione = $base; numero = $number; impronta = $fingerprint } | ConvertTo-Json | Set-Content $memory -Encoding utf8
 }
-Write-Host "Compilata la $version`: $program" -ForegroundColor Green
-if ($SoloCompila) { exit 0 }
+Write-Host "Compilata la $version." -ForegroundColor Green
+if ($SoloCompila) {
+    Write-Host "Si trova qui: $program"
+    exit 0
+}
 
 # --- Installazione, nella cartella che Claude Code usa adesso ---
 $claude = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
@@ -100,7 +103,11 @@ if ($now -ne $version -or (Get-FileHash $installed).Hash -ne (Get-FileHash $prog
 Write-Host "Installata la $version." -ForegroundColor Green
 
 $open = @(Get-CimInstance Win32_Process -Filter "Name='guardiano.exe' or Name like 'vecchio%.exe'" | ForEach-Object { $_.CommandLine })
-if ($open -match ' plancia') { Write-Host 'La plancia aperta e'' ancora quella di prima: chiudila e riaprila.' -ForegroundColor Yellow }
+if ($open -match ' plancia') {
+    Write-Host 'La plancia aperta e'' ancora quella di prima: chiudila e riaprila.' -ForegroundColor Yellow
+    Write-Host 'I dispositivi della Rete locale passano da soli alla versione nuova: basta aggiornare la pagina.' -ForegroundColor Yellow
+}
 if ($open -match ' mcp') { Write-Host 'Le sessioni di Claude aperte usano ancora il programma di prima: vale dalle prossime, o con /reload-plugins.' -ForegroundColor Yellow }
+Write-Host "Per aprire la plancia: & `"$installed`" plancia"
 Write-Host "Nella plancia, in Impostazioni, la casella Versione deve dire $version."
 exit 0

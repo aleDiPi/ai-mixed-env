@@ -317,7 +317,8 @@ planTile('settimana','Piano Claude, settimana',168,'token_settimana_max'),
 {nome:'Versione',campi:[],apri:()=>openVersion(),leggi:()=>({p:state.versione,nota:newVersion()||(state.versione.includes('-mod')?'modificata su questo PC':'aggiornamenti del Guardiano')})}];
 
 async function api(via,data){
- const r=await fetch(via,{method:data?'POST':'GET',headers:{'X-Guardiano':key},body:data&&JSON.stringify(data)});
+ // Lo stato si chiede di continuo: se una risposta si perde, si riprova.
+ const r=await fetch(via,{signal:via==='/api/stato'?AbortSignal.timeout(20000):undefined,method:data?'POST':'GET',headers:{'X-Guardiano':key},body:data&&JSON.stringify(data)});
  if(!r.ok){if(r.status===403){cut=true;sessionStorage.removeItem(SAVED)}throw new Error(await r.text())}
  return r.json();
 }
@@ -427,7 +428,7 @@ function networkPanel(){
   const k=JSON.stringify([r.remoto,r.accesa,r.in_corso,r.altrove,r.errore,r.indirizzo,sharedLink?.link,r.dispositivi?.map(d=>d.id)]);if(k===previous)return;previous=k;
   if(r.remoto)return box.replaceChildren(el('p',{className:'sotto',textContent:'Da qui puoi fare tutto, tranne scegliere i programmi dei modelli e invitare altri dispositivi. Quello che crei resta in questa pagina e nella memoria del PC: non viene salvato, a meno che tu prema Scarica.'}),el('div',{className:'riga'},b('Esci da questo dispositivo',async()=>{await api('/api/rete',{azione:'esci'}).catch(()=>{});sessionStorage.removeItem(SAVED);location.reload()})));
   const off=b('Spegni',()=>call({azione:'spegni'}));
-  if(r.altrove)return box.replaceChildren(row('Accesa','L\'ha aperta un\'altra plancia di questo PC.',off));
+  if(r.altrove)return box.replaceChildren(row('Accesa','L\'ha aperta un\'altra plancia di questo PC.',off),el('div',{className:'riga'},b('Passa a questa plancia',()=>call({azione:'accendi'}),'usa')),el('p',{className:'sotto',textContent:'I dispositivi collegati vedono l\'altra plancia, che può essere di una versione precedente. Passando a questa restano collegati. Windows può chiedere la conferma di amministratore.'}),...r.errore?[el('p',{className:'sotto errore',textContent:r.errore})]:[]);
   if(!r.accesa)return box.replaceChildren(el('div',{className:'riga'},el('div',{className:'fine'},Object.assign(b(r.in_corso?'Rispondi alla finestra di Windows':'Accendi',()=>call({azione:'accendi'}),'usa'),{disabled:r.in_corso}))),...r.errore?[el('p',{className:'sotto errore',textContent:r.errore})]:[],
    el('p',{className:'sotto',textContent:'La prima volta Windows chiede la conferma di amministratore: la regola lascia entrare solo i dispositivi della rete di casa, e solo verso questo programma.'}),el('p',{className:'sotto',textContent:'Il collegamento non è cifrato: usalo solo in una rete di cui ti fidi. Chi ha un link può usare i modelli e cambiare le impostazioni.'}));
   const links=sharedLink?[el('p',{className:'sotto',textContent:`Inquadra il codice con il telefono, oppure manda il link. Vale una volta sola, fino alle ${new Date(sharedLink.scade*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}.`}),sharedLink.qr&&code(sharedLink.qr),el('span',{className:'link',textContent:sharedLink.link}),el('div',{className:'riga'},copyButton('Copia il link',()=>sharedLink?.link||''))]:[];
@@ -989,7 +990,7 @@ function render(){
 }
 async function refresh(){
  try{const x=await api('/api/stato');if(x.config_ora!==configTime){await readConfig();configTime=x.config_ora}state=x;await readTokens();render();refreshPopup?.()}
- catch(x){warning('Plancia scollegata','--rosso',x instanceof TypeError?'Il Guardiano è spento o non raggiungibile.':x.message)}
+ catch(x){warning('Plancia scollegata','--rosso',x instanceof TypeError||x.name==='TimeoutError'?'Il Guardiano è spento o non raggiungibile.':x.message)}
  // Accesso tolto: inutile continuare a chiedere.
  if(!cut)setTimeout(refresh,3000);
 }

@@ -147,7 +147,7 @@ Da qui scegli anche se Claude unisce da solo le pull request pronte (predefinito
 
 A ogni avvio il Guardiano risponde solo a questo PC. Per usarlo da un altro dispositivo:
 
-1. in **Impostazioni** apri **Rete locale** e premi **Accendi**. La prima volta, e dopo ogni aggiornamento, Windows chiede la conferma di amministratore per una regola del firewall: fa entrare solo i dispositivi della rete di casa, solo verso questo programma e la porta 47811;
+1. in **Impostazioni** apri **Rete locale** e premi **Accendi**. La prima volta Windows chiede la conferma di amministratore per una regola del firewall: fa entrare solo i dispositivi della rete di casa, solo verso questo programma e la porta 47811;
 2. premi **Crea un link usa e getta**, poi inquadra il codice QR o manda il link. Vale una volta sola e per 10 minuti. Per un altro dispositivo creane un altro.
 
 Dal dispositivo puoi fare tutto: chat, immagini, confronto, storie, controllo del PC e impostazioni. Restano al PC solo la scelta dei programmi `llama-server` e `sd-cli`, i percorsi su altri computer e gli inviti, perché con quelli chi ha il link potrebbe eseguire programmi sul PC. Ultima immagine, confronto e storia sono in comune tra i dispositivi collegati: uno nuovo prende il posto del precedente. La chat la vede solo chi l'ha scritta.
@@ -155,6 +155,8 @@ Dal dispositivo puoi fare tutto: chat, immagini, confronto, storie, controllo de
 Sul dispositivo non resta nulla di ciò che crei, a meno che tu prema **Scarica**: il browser tiene solo la chiave di accesso, finché la scheda è aperta. Sul PC tutto resta in memoria e sparisce quando il Guardiano si chiude.
 
 Puoi scollegare un dispositivo o spegnere l'accesso quando vuoi. Se chiudi la plancia sul PC, l'accesso resta acceso finché un dispositivo lo usa e si spegne dopo mezz'ora di silenzio.
+
+Quando apri o installi una versione nuova, quella in funzione le cede l'accesso e i dispositivi collegati: basta aggiornare la pagina, senza un link nuovo. Se il programma nuovo è in un'altra cartella, come dopo un aggiornamento di Claude Code, Windows vuole una nuova conferma: apri la plancia sul PC e in **Rete locale** premi **Passa a questa plancia**.
 
 Il collegamento non è cifrato: chi controlla la rete potrebbe leggerlo. Usalo solo in una rete di cui ti fidi e non aprire mai la porta 47811 sul router. Per Windows la rete deve essere **privata**.
 
