@@ -110,8 +110,9 @@ Se la risposta riguarda file lunghi, controlla a campione sui file i punti su cu
 
 1. **Leggi il codice prima di eseguirlo.** Scarta accessi a rete o file, comandi di sistema e dipendenze che non hai chiesto. Verifica che ogni pacchetto citato esista davvero.
 2. **Eseguilo solo con `esegui_isolato`**, mai con Bash o altri strumenti. Il contenitore non ha rete e vede solo la cartella delle bozze, in sola lettura: metti lì anche i test, e fai scrivere i file temporanei in `/tmp`. Se risponde NON ESEGUITO, chiedi all'utente prima di fare altro.
-3. Sposta tu il file nel progetto solo quando l'hai letto e i test isolati passano. Da quel momento è codice del progetto e ne rispondi tu.
+3. Sposta tu il file nel progetto solo quando l'hai letto e i test isolati passano. Spostalo, non copiarlo: nella cartella delle bozze non deve restare nulla. Da quel momento è codice del progetto e ne rispondi tu.
 4. Usa i test che hai scritto o approvato tu. Non accettare test riscritti dal modello per farli passare.
 5. Correggi tu gli errori di una riga. Per gli altri rimanda al modello il suo file con `file_contesto` e le sole righe di errore del compilatore o del test, senza analizzarle tu. Vale la regola dei due tentativi.
+6. **Prima di dichiarare finito il lavoro svuota le tue bozze.** `stato` elenca quelle non ancora unite: sposta quelle approvate e cancella quelle scartate, test di prova compresi. Non toccare le bozze di un altro lavoro e le immagini chieste dall'utente per sé. I testi che nessuno ha toccato il Guardiano li cancella dopo 7 giorni.
 
 Nel resoconto all'utente indica che cosa ha scritto il modello locale e come l'hai verificato.

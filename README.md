@@ -18,7 +18,7 @@ Plugin personale per Claude. Divide il lavoro tra un Regista (Opus), sviluppator
 - **Un compito alla volta**, anche tra sessioni diverse.
 - **Arresto automatico** in caso di testo ripetuto, tempo scaduto, silenzio, limite di token o PC sotto sforzo. In questi casi non salva nulla.
 - **Scelta tra cloud e locale:** se il PC è sotto sforzo consiglia il cloud, se il piano Claude sta finendo consiglia il locale. Se valgono entrambe, fa aspettare i compiti non urgenti.
-- **Tre modalità**, in alto nella plancia:
+- **Tre modalità**, nelle impostazioni della plancia:
   - **Automatico:** ogni compito va a chi è più adatto, con gli spostamenti descritti sopra.
   - **Preferisci locale:** il modello locale ha la priorità e il lavoro viene diviso in parti adatte a lui. Finché è libero, il Guardiano rifiuta gli agenti Sonnet: ciò che il locale non può fare lo fa il Regista. Gli sviluppatori Sonnet tornano disponibili mentre il locale lavora, se il PC è sotto sforzo o se è attivo il livello Leggero. Il revisore resta sempre disponibile.
   - **Solo cloud:** i modelli locali restano spenti, anche per la chat della plancia. Le immagini aspettano in coda.
@@ -71,15 +71,17 @@ Per i modelli di immagini la scheda contiene anche lettore delle descrizioni, de
 
 In locale gira un solo compito alla volta, di testo o di immagini. Il Regista mette gli altri in coda e ne decide l'ordine. Le immagini passano avanti, perché Claude non le genera, ma non interrompono il compito in corso. Se il PC è sotto sforzo o hai scelto il cloud, la coda aspetta.
 
-In alto a destra la plancia mostra quanti compiti sono in coda. Con un clic vedi perché aspettano e puoi toglierli. Il testo delle richieste resta sul PC solo finché il compito non finisce.
+Nella sezione **PC** la plancia mostra quanti compiti sono in coda. Con un clic vedi perché aspettano e puoi toglierli. Il testo delle richieste resta sul PC solo finché il compito non finisce, l'esito al massimo un giorno.
+
+**Le bozze restano solo finché servono.** Ciò che scrive il modello locale finisce in `bozze`; Claude sposta nel progetto quello che approva e cancella il resto. `stato` gli ricorda le bozze non ancora unite. I testi che nessuno ha toccato spariscono dopo 7 giorni; quelli modificati, i file messi lì da altri e le immagini no. Se hai scelto tu le cartelle in cui scrivere, lì il Guardiano non cancella nulla. Le copie di lavoro degli sviluppatori vengono tolte dopo l'unione. Claude Code tiene però un proprio registro delle sessioni, che il Guardiano non tocca.
 
 ## Uso diretto, senza Claude
 
-In alto nella plancia compaiono i pulsanti per i modelli che hai:
+Nella sezione **Prova** della plancia compaiono i pulsanti per i modelli che hai:
 
 - **Chat:** scegli il modello e scrivi. La conversazione resta solo nella pagina e sparisce quando la chiudi.
 - **Crea immagine:** scrivi la descrizione e scegli formato e risoluzione, fino a 1536x1536 o 2048x1152. Oltre la misura normale servono diversi minuti. Se scrivi in italiano, **Traduci in inglese** passa il testo al modello locale, che si carica già mentre scrivi: controlla la traduzione prima di creare, oppure torna all'originale. Le immagini non usano token: in **Token usati** trovi quante ne hai create e il tempo impiegato. L'immagine resta in memoria: premi **Scarica** per salvarla. Con un clic la ingrandisci, anche mentre il modello la sta modificando. Sparisce quando ne crei un'altra e quando chiudi o ricarichi la pagina. Con **Modifica questa immagine** parti da quella che vedi e scrivi solo che cosa cambiare, se il modello lo sa fare. Quelle create prima della versione 0.5.4 restano in `.guardiano/immagini`, nella tua cartella utente.
-- **Confronta modelli:** compare se hai almeno due modelli di immagini. Scrivi una descrizione e scegli i due modelli: la disegnano uno dopo l'altro, con lo stesso seme. Alla fine vedi le immagini affiancate e una tabella con tempo totale e per passo, RAM, memoria video, carico, consumo e temperature. Ogni modello usa i passi e la guida della sua scheda. I dati della scheda video ci sono solo con le schede AMD e contano anche gli altri programmi aperti. Se un modello non riesce, l'altra immagine resta. Nulla viene salvato finché non premi **Scarica**.
+- **Confronta modelli:** compare se hai almeno due modelli di immagini. Scrivi una descrizione e scegli i due modelli: la disegnano uno dopo l'altro, con lo stesso seme. Con **Modifica un'immagine** scegli una foto dal PC, oppure l'ultima creata, e scrivi che cosa cambiare: entrambi partono da quella, se lo sanno fare. Dopo un confronto, con **Modifica queste due** ogni modello modifica invece l'immagine creata da lui. La foto viene ridotta nella pagina a un massimo di 1024x1024 pixel e non lascia il PC. Alla fine vedi le immagini affiancate e una tabella con tempo totale e per passo, RAM, memoria video, carico, consumo e temperature. Ogni modello usa i passi e la guida della sua scheda. I dati della scheda video ci sono solo con le schede AMD e contano anche gli altri programmi aperti. Se un modello non riesce, l'altra immagine resta. Nulla viene salvato finché non premi **Scarica**.
 - **Crea storia:** scrivi un'idea, anche in italiano, e quante immagini vuoi, da 3 a 20. Se hai più modelli puoi scegliere quale scrive la storia e quale la disegna; quello dei disegni si può cambiare anche prima di **Riprendi** e **Rifai scena**. Il modello di testo la arricchisce, la divide in scene con i tempi di un fumetto e le descrive in inglese. A quel punto si ferma: puoi leggere la storia e modificare titolo, stile, personaggi, frasi, disegni e tempi. Con **Crea immagini** le scene vengono disegnate una alla volta, ognuna guardando una delle precedenti perché i personaggi restino gli stessi. Serve circa un minuto a immagine con una scheda da 16 GB. Il carosello le mostra appena sono pronte: puoi tornare indietro, ingrandirle, riprodurre la storia e vederla a schermo intero. **Ferma** interrompe, **Riprendi** crea quelle che mancano. **Rifai scena** ridisegna solo la scena che stai guardando, oppure la corregge se scrivi che cosa cambiare; le altre restano uguali. Testo e immagini restano in memoria: se la RAM scarseggia spariscono le più vecchie, e tutto sparisce quando chiudi o ricarichi la pagina. Con **Scarica storia** ottieni un solo file, che si apre con il browser. `sd-cli` lavora con file, quindi durante la creazione ne esistono alcuni provvisori, cancellati subito dopo.
 
 In fondo a **Crea storia** e a **Crea immagine** trovi le istruzioni date al modello che scrive la sceneggiatura e a quello che traduce. Puoi cambiarle, salvarle e ripristinarle. A ogni nuova versione del Guardiano tornano quelle predefinite, quindi copia altrove quelle che vuoi tenere. Due regole della sceneggiatura restano sempre in fondo. Chat e immagini non hanno istruzioni: il tuo testo arriva al modello così com'è.
@@ -96,7 +98,7 @@ Per ogni immagine il Guardiano spegne il modello di testo, crea il file `.png` i
 
 ## Token usati
 
-In alto la plancia mostra i token scritti oggi da Claude e dai modelli locali. Con un clic si aprono i conteggi di oggi, degli ultimi 7 giorni e totali, divisi tra letti, presi dalla cache e scritti.
+Nella sezione **PC** la plancia mostra i token scritti oggi da Claude e dai modelli locali. Con un clic si aprono i conteggi di oggi, degli ultimi 7 giorni e totali, divisi tra letti, presi dalla cache e scritti.
 
 - **Claude:** il Guardiano legge i registri che Claude Code salva sul PC in `~/.claude/projects`, subagenti compresi. Ne estrae solo identificativo, data e consumo di ogni risposta, e non salva il testo delle conversazioni. Il formato dei registri non è documentato e potrebbe cambiare. Restano fuori le chat sul web, i thread in cloud e gli altri computer.
 - **Modelli locali:** contano i compiti affidati da Claude e la chat della plancia, non la prova dei limiti. Se un compito viene fermato a metà conta solo i token scritti.
@@ -133,13 +135,30 @@ Nella plancia apri **Accessi dei modelli** e scegli Aggiungi. Windows chiede la 
 
 Quando Claude usa il plugin compare un cavaliere dietro uno scudo vicino all'orologio. Lo scudo cambia segno e colore: spunta verde per tutto bene, casa blu se preferisce il locale, nuvola arancione se preferisce il cloud, pausa grigia se aspetta, punto esclamativo rosso se un modello locale è stato fermato da poco. Sparisce quando chiudi l'ultima sessione. Windows può metterlo tra le icone nascoste: trascinalo fuori per vederlo sempre.
 
-Fai clic sullo scudo per aprire la plancia, una pagina nel browser con lo stato attuale e tutti i parametri. Puoi anche chiedere a Claude "apri la plancia" o fare doppio clic su `guardiano.exe`. È raggiungibile solo dal tuo PC e solo con la chiave contenuta nel link, che cambia a ogni avvio. Quando chiudi la pagina si spegne e libera la memoria: resta solo lo scudo.
+Fai clic sullo scudo per aprire la plancia, una pagina nel browser con lo stato attuale e tutti i parametri. Puoi anche chiedere a Claude "apri la plancia" o fare doppio clic su `guardiano.exe`. Ha tre sezioni: **Prova** per usare i modelli, **PC** per temperatura, memoria, carico e piano, **Impostazioni** per tutto il resto, modelli compresi. È raggiungibile solo dal tuo PC, se non accendi la rete locale, e solo con la chiave contenuta nel link, che cambia a ogni avvio. Quando chiudi la pagina si spegne e libera la memoria: resta solo lo scudo.
 
 Ogni casella mostra un valore; aprendola si cambiano i suoi limiti, con conferma e annullamento. Sotto ogni parametro c'è il valore consigliato, calcolato una volta all'avvio della plancia: dalla RAM e dalla VRAM del PC, dal contesto misurato o da quello del modello attivo e dalla velocità dei compiti già riusciti. Dove non c'è una base per calcolarlo, è il valore predefinito e la plancia lo dice. Facendo clic sul valore consigliato lo inserisci, poi confermi.
 
 I parametri si salvano in `.guardiano/config.json`, nella tua cartella utente, e valgono per tutti i progetti. Una modifica alle soglie dell'hardware vale anche per il compito in corso.
 
 Da qui scegli anche se Claude unisce da solo le pull request pronte (predefinito) o se ti chiede prima.
+
+## Dal telefono o da un altro computer di casa
+
+A ogni avvio il Guardiano risponde solo a questo PC. Per usarlo da un altro dispositivo:
+
+1. in **Impostazioni** apri **Rete locale** e premi **Accendi**. La prima volta, e dopo ogni aggiornamento, Windows chiede la conferma di amministratore per una regola del firewall: fa entrare solo i dispositivi della rete di casa, solo verso questo programma e la porta 47811;
+2. premi **Crea un link usa e getta**, poi inquadra il codice QR o manda il link. Vale una volta sola e per 10 minuti. Per un altro dispositivo creane un altro.
+
+Dal dispositivo puoi fare tutto: chat, immagini, confronto, storie, controllo del PC e impostazioni. Restano al PC solo la scelta dei programmi `llama-server` e `sd-cli`, i percorsi su altri computer e gli inviti, perché con quelli chi ha il link potrebbe eseguire programmi sul PC. Ultima immagine, confronto e storia sono in comune tra i dispositivi collegati: uno nuovo prende il posto del precedente. La chat la vede solo chi l'ha scritta.
+
+Sul dispositivo non resta nulla di ciò che crei, a meno che tu prema **Scarica**: il browser tiene solo la chiave di accesso, finché la scheda è aperta. Sul PC tutto resta in memoria e sparisce quando il Guardiano si chiude.
+
+Puoi scollegare un dispositivo o spegnere l'accesso quando vuoi. Se chiudi la plancia sul PC, l'accesso resta acceso finché un dispositivo lo usa e si spegne dopo mezz'ora di silenzio.
+
+Il collegamento non è cifrato: chi controlla la rete potrebbe leggerlo. Usalo solo in una rete di cui ti fidi e non aprire mai la porta 47811 sul router. Per Windows la rete deve essere **privata**.
+
+Per togliere la regola, da PowerShell come amministratore: `Remove-NetFirewallRule -DisplayName 'Guardiano: plancia dalla rete locale'`.
 
 ## Aggiornamenti
 
