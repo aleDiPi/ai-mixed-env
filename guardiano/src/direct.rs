@@ -4,7 +4,7 @@ use crate::config::{self, Config, Preference};
 use crate::decision::{self, Decision};
 use crate::catalog::{Model, Category};
 use crate::model::{self, Turn};
-use crate::{counting, hardware, images, instructions, limits, engine, log_store, usage_level};
+use crate::{counting, hardware, images, instructions, limits, engine, log_store, network, usage_level};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Mutex;
@@ -33,6 +33,9 @@ struct Job {
     model: String,
     #[serde(rename = "errore")]
     error: Option<String>,
+    /// Il dispositivo che l'ha chiesto: gli altri non vedono il testo.
+    #[serde(skip)]
+    owner: u64,
 }
 
 static JOB: Mutex<Job> = Mutex::new(Job {
@@ -45,6 +48,7 @@ static JOB: Mutex<Job> = Mutex::new(Job {
     text: String::new(),
     model: String::new(),
     error: None,
+    owner: 0,
 });
 /// L'ultima immagine creata: la salva l'utente dalla pagina, se la vuole.
 static CREATED: Mutex<Vec<u8>> = Mutex::new(Vec::new());
@@ -81,6 +85,10 @@ pub fn state() -> Value {
             l.note = format!("sceneggiatura, scena {scene_image}");
         }
         l.text.clear();
+    }
+    if l.owner != network::caller() {
+        l.text.clear();
+        l.error = None;
     }
     json!(l)
 }
@@ -151,7 +159,7 @@ pub fn begin(category: &str, f: impl FnOnce(&Config) -> Result<(), String> + Sen
         if l.in_progress {
             return Err("Aspetta che finisca la richiesta in corso.".to_string());
         }
-        *l = Job { number: l.number + 1, image: category == "immagine", story: category == "storia", comparison: category == "confronto", in_progress: true, ..Job::default() };
+        *l = Job { number: l.number + 1, image: category == "immagine", story: category == "storia", comparison: category == "confronto", in_progress: true, owner: network::caller(), ..Job::default() };
         STOP.store(false, Ordering::Relaxed);
         Ok(l.number)
     })?;

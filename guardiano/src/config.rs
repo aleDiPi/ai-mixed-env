@@ -330,6 +330,12 @@ pub fn config_file() -> PathBuf {
 }
 
 /// Senza file valgono i valori predefiniti.
+/// Quando è cambiata la configurazione, in millisecondi: così ogni pagina aperta la rilegge.
+pub fn changed_at() -> u64 {
+    let t = fs::metadata(config_file()).and_then(|m| m.modified()).ok();
+    t.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64)
+}
+
 pub fn read_current() -> Result<Config, String> {
     let text = match fs::read_to_string(config_file()) {
         Ok(t) => t,

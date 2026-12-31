@@ -15,6 +15,8 @@ const MARK: u64 = 5;
 /// Se il PC non è adatto si riprova dopo questi secondi. Intanto passano gli altri lavori.
 const RETRY: u64 = 5;
 const REMEMBERED_FINISHED: usize = 20;
+/// La nota di un lavoro fallito contiene le ultime parole del modello: dopo un giorno si dimentica.
+const FORGET_FINISHED: u64 = 86400;
 const MAX_WAITING: usize = 100;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -111,6 +113,7 @@ impl Queue {
             }
         }
         let is_open = |l: &Job| matches!(l.state, Status::Waiting | Status::InProgress);
+        self.jobs.retain(|l| is_open(l) || time_now.saturating_sub(l.alive_at) < FORGET_FINISHED);
         let mut finished = self.jobs.iter().filter(|l| !is_open(l)).count();
         self.jobs.retain(|l| {
             let via = !is_open(l) && finished > REMEMBERED_FINISHED;
@@ -146,6 +149,13 @@ fn edit<T>(f: impl FnOnce(&mut Queue, u64) -> T) -> Result<T, String> {
     let text = serde_json::to_string(&c).map_err(|e| e.to_string())?;
     config::write_whole(&file(), &text).map_err(|e| format!("Non riesco a salvare la coda: {e}"))?;
     Ok(r)
+}
+
+/// Dimentica i lavori finiti da tempo anche se nessuno usa più la coda.
+pub fn tidy() {
+    if !read_current().jobs.is_empty() {
+        let _ = edit(|_, _| ());
+    }
 }
 
 fn project() -> String {
@@ -193,10 +203,11 @@ pub fn add_item(mut arguments: Value) -> Result<String, String> {
 }
 
 pub fn cancel(id: u64) -> Result<(), String> {
-    edit(|c, _| match c.search(id).filter(|l| matches!(l.state, Status::Waiting | Status::InProgress)) {
+    edit(|c, time_now| match c.search(id).filter(|l| matches!(l.state, Status::Waiting | Status::InProgress)) {
         Some(l) => {
             l.state = Status::Cancelled;
             l.note = "tolto dalla coda".into();
+            l.alive_at = time_now;
             l.arguments = None;
             Ok(())
         }
@@ -336,8 +347,9 @@ pub fn work(
             finished_one.store(true, Ordering::Relaxed);
             r
         });
-        let _ = edit(|c, _| {
+        let _ = edit(|c, time_now| {
             let Some(l) = c.search(id).filter(|l| l.state == Status::InProgress) else { return };
+            l.alive_at = time_now;
             // Interrotto dal PC, dall'utente o dalla chiusura: non è colpa del compito, riproverà.
             let retry_at = closing.load(Ordering::Relaxed)
                 || outcome.as_ref().is_err_and(|e| e.starts_with("FERMATO (hardware)") || e.starts_with("FERMATO (utente)"));
@@ -404,5 +416,8 @@ mod tests {
         assert_eq!(c.jobs.len(), REMEMBERED_FINISHED + 2);
         assert_eq!(c.jobs[0].id, 9);
         assert!(c.search(29).unwrap().state == Status::Waiting);
+        // Il giorno dopo restano solo quelli da fare.
+        c.reorder(1000 + FORGET_FINISHED);
+        assert_eq!(c.jobs.iter().map(|l| l.id).collect::<Vec<_>>(), [29, 30]);
     }
 }

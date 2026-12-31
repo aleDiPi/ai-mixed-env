@@ -40,7 +40,9 @@ Il plugin installato serve a delegare il lavoro; quello che stai scrivendo si pr
 ## Regole
 
 - Il repository è pubblico: niente nomi utente, email, percorsi del PC, chiavi, modelli o programmi di altri. Controlla il diff prima di ogni commit.
-- Tutto ascolta solo su `127.0.0.1`. Il Guardiano non si collega a internet, non scarica nulla e non legge credenziali.
+- Tutto ascolta solo su `127.0.0.1`, con una sola eccezione: la plancia può aprirsi alla rete di casa (`network.rs`). È spenta a ogni avvio, la accende l'utente dal PC, entra solo chi usa un link valido una volta. Da un altro dispositivo non si scelgono programmi, percorsi di rete o altri inviti. Il server dei modelli resta sempre su `127.0.0.1`.
+- Ciò che si crea nella plancia vive solo in memoria: niente testo o immagini in file, registri, `localStorage`. I file che servono a `sd-cli` si cancellano subito e, dopo una chiusura improvvisa, al primo avvio.
+- Il Guardiano non si collega a internet, non scarica nulla e non legge credenziali.
 - Nessun nome di modello nel codice: nomi, tipi e limiti vengono dall'elenco dell'utente.
 - "Uncensored" è solo un'etichetta: un compito rifiutato da Claude non passa al modello locale.
 - La configurazione delle versioni precedenti deve restare leggibile. Le chiavi dei JSON, i comandi, gli strumenti e gli indirizzi `/api` restano in italiano: nel codice Rust il nome inglese porta `#[serde(rename = "...")]`.
