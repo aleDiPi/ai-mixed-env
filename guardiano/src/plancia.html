@@ -70,6 +70,10 @@ dialog.largo{width:min(800px,calc(100vw - 24px))}
 .confronto .vuota{flex:1;display:flex;align-items:center;justify-content:center;min-height:180px;padding:14px;text-align:center;color:var(--tenue);background:var(--campo);border-radius:6px;overflow-wrap:anywhere;white-space:pre-wrap}
 .confronto .vuota.errore{color:var(--rosso)}
 .confronto button{align-self:flex-start}
+.confronto .prima{align-items:center}
+.confronto .prima.comune{grid-column:1/-1}
+.confronto .prima .creata{max-height:26vh}
+.miniatura{height:64px;border-radius:6px}
 .misure td,.misure th{white-space:normal;width:34%;font-variant-numeric:tabular-nums}
 .misure .meglio{color:var(--verde);font-weight:600}
 .palco{position:relative;margin:14px 0 0;background:#000;border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
@@ -579,20 +583,35 @@ function comparisonRows(a,b){
  }).filter(r=>r.values.some(v=>v!=='–'));
 }
 const comparer=(()=>{
- let d=null,photos=[],turn=Promise.resolve();const chosen=[];
+ // `start`: da che cosa partono le modifiche. Un'immagine per entrambi, oppure quella creata da ciascuno.
+ let d=null,photos=[],start=null,turn=Promise.resolve();const chosen=[];
+ // La pagina la riduce a ciò che un modello può modificare: diventa un PNG, senza i dati della foto.
+ async function prepareStart(blob){
+  const b=await createImageBitmap(blob).catch(()=>{throw new Error('Non riesco a leggere questa immagine. Prova con un file PNG o JPG.')});
+  if(Math.max(b.width/b.height,b.height/b.width)>4)throw new Error('Immagine troppo allungata: un lato può essere al massimo quattro volte l\'altro.');
+  const k=Math.min(1,1024/Math.sqrt(b.width*b.height)),c=el('canvas',{width:Math.max(1,Math.floor(b.width*k)),height:Math.max(1,Math.floor(b.height*k))});
+  c.getContext('2d').drawImage(b,0,0,c.width,c.height);const png=await new Promise(z=>c.toBlob(z,'image/png'));
+  return {blob:png,src:URL.createObjectURL(png),forma:`${b.width}/${b.height}`};
+ }
+ function setStart(x){for(const y of start?.immagini||[])URL.revokeObjectURL(y.src);start=x}
  // Una lettura alla volta. Un confronto nuovo prende il posto del precedente.
  const readValue=()=>turn=turn.catch(()=>{}).then(async()=>{
   const r=(await api('/api/confronto')).confronto;
   if(r?.numero!==d?.numero){for(const f of photos)if(f)URL.revokeObjectURL(f.src);photos=[]}
   d=r;
-  for(const [i,m] of (d?.modelli||[]).entries())if(m.pronta&&!photos[i]){
-   const b=await fetch('/api/confronto/'+(i+1),{headers:{'X-Guardiano':key}});if(!b.ok)throw new Error(await b.text());
-   photos[i]={src:URL.createObjectURL(await b.blob()),nome:photoName().replace('.png','-'+(m.nome.normalize('NFD').replace(/[^\w.-]+/g,'-').slice(0,40)||i+1)+'.png')};
+  // Dopo le due immagini, quelle di partenza: una sola se è la stessa per entrambi.
+  const before=d?.modifica?(d.proprie?[1,2]:[1]).map(n=>({pronta:true,nome:'partenza-'+n})):[];
+  for(const [i,m] of [...(d?.modelli||[]),...before].entries())if(m.pronta&&!photos[i]){
+   const b=await fetch('/api/confronto/'+(i>1?'partenza/'+(i-1):i+1),{headers:{'X-Guardiano':key}});if(!b.ok)throw new Error(await b.text());
+   const blob=await b.blob();photos[i]={blob,src:URL.createObjectURL(blob),nome:photoName().replace('.png','-'+(m.nome.normalize('NFD').replace(/[^\w.-]+/g,'-').slice(0,40)||i+1)+'.png')};
   }
  });
  function results(){
+  const picture=(i,label)=>{
+   const f=photos[i],large=()=>lens.apri(()=>photos[i]),img=f&&el('img',{className:'creata',src:f.src,alt:label+', apri ingrandita',title:'Ingrandisci',tabIndex:0,draggable:false,onclick:large,onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();large()}}});img?.setAttribute('role','button');return img;
+  };
   const figure=(m,i)=>{
-   const f=photos[i],large=()=>lens.apri(()=>photos[i]),img=f&&el('img',{className:'creata',src:f.src,alt:'Immagine di '+m.nome+', apri ingrandita',title:'Ingrandisci',tabIndex:0,draggable:false,onclick:large,onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();large()}}});img?.setAttribute('role','button');
+   const f=photos[i],img=picture(i,'Immagine di '+m.nome);
    return el('figure',{},el('figcaption',{textContent:m.nome}),img||el('div',{className:'vuota'+(m.errore?' errore':''),textContent:m.errore||(m.in_corso?'In lavorazione':isWorking()&&followed.confronto?'In attesa del suo turno':'Non creata')}),f?el('button',{type:'button',textContent:'Scarica',onclick:()=>el('a',{href:f.src,download:f.nome}).click()}):null);
   };
   const [a,b]=d.modelli.map(m=>m.misure),names=d.modelli.map(m=>m.nome),notes=[];
@@ -600,7 +619,7 @@ const comparer=(()=>{
    if(m.misure.a_pezzi)notes.push(`${m.nome}: non entrava tutto insieme nella memoria video, quindi ha lavorato a pezzi, che è più lento.`);
    if(m.misure.ram_max_gb>=m.misure.ram_tetto_gb*.95)notes.push(`${m.nome}: la RAM è arrivata al tetto di ${num(m.misure.ram_tetto_gb)} GB indicato nella sua scheda.`);
   }
-  return [el('div',{className:'confronto'},...d.modelli.map(figure)),
+  return [el('div',{className:'confronto'},...(d.modifica?d.proprie?d.modelli.map((m,i)=>[i+2,'Prima, '+m.nome]):[[2,'Immagine di partenza']]:[]).filter(([i])=>photos[i]).map(([i,label])=>el('figure',{className:'prima'+(d.proprie?'':' comune')},el('figcaption',{textContent:label}),picture(i,label))),...d.modelli.map(figure)),
    a||b?el('div',{className:'tabella'},el('table',{className:'misure'},el('thead',{},el('tr',{},...['Misura',...names].map(x=>el('th',{scope:'col',textContent:x})))),el('tbody',{},...comparisonRows(a,b).map(r=>el('tr',{},el('th',{scope:'row',textContent:r.label}),...r.values.map((v,i)=>el('td',{className:r.best===i?'meglio':'',textContent:v}))))))):null,
    ...notes.map(x=>el('p',{className:'sotto',textContent:x})),
    a||b?el('p',{className:'sotto',textContent:`${d.larghezza}x${d.altezza}, seme ${d.seme} per entrambi. In verde il valore più basso. La memoria video è quella in più rispetto a prima di partire; quella e i dati della scheda contano anche gli altri programmi aperti. Il primo uso di un modello può essere più lento, perché va letto dal disco.`}):null].filter(Boolean);
@@ -609,23 +628,53 @@ const comparer=(()=>{
   refreshPopup=null;
   const t=el('textarea',{className:'scritto',value:lastDescription,placeholder:'Soggetto, stile, luce, colori, inquadratura'}),outcome=el('p',{className:'sotto',role:'status'}),box=el('div');t.setAttribute('aria-label','Descrizione');
   const f=el('select',{},...Object.entries(FORMATS).map(([v,n])=>el('option',{value:v,textContent:n}))),resolution=el('select',{});f.setAttribute('aria-label','Formato');resolution.setAttribute('aria-label','Risoluzione');f.value=openCreate.formato||'1';
-  const choose=()=>{openCreate.formato=f.value;resolution.replaceChildren(...Object.entries(RESOLUTIONS).map(([b,n])=>el('option',{value:b,textContent:`${n}, ${sizes(f.value,+b).join('x')}`})));resolution.value=openCreate.base||1024};
+  // Chi modifica tiene la forma dell'immagine di partenza, che occupa anche lei memoria video.
+  const shape=()=>start?start.forma:f.value;
+  const choose=()=>{openCreate.formato=f.value;resolution.replaceChildren(...Object.entries(RESOLUTIONS).map(([b,n])=>el('option',{value:b,textContent:`${n}, ${sizes(shape(),+b).join('x')}`,disabled:!!start&&b>1024})));resolution.value=start?Math.min(openCreate.base||1024,1024):openCreate.base||1024};
   f.onchange=choose;resolution.onchange=()=>openCreate.base=+resolution.value;choose();
   const files=ofCategory('immagini').map(m=>m.file);
   if(!files.includes(chosen[0]))chosen[0]=files.includes(config.modello_immagini)?config.modello_immagini:files[0];
   if(!files.includes(chosen[1])||chosen[1]===chosen[0])chosen[1]=files.find(x=>x!==chosen[0]);
   // Scegliere il modello già preso dall'altro li scambia.
   const picks=[0,1].map(i=>{const m=chooseModel('immagini');m.setAttribute('aria-label',i?'Secondo modello':'Primo modello');m.value=chosen[i];m.onchange=()=>{if(m.value===chosen[1-i])picks[1-i].value=chosen[1-i]=chosen[i];chosen[i]=m.value};return m});
-  const createButton=el('button',{type:'button',className:'usa',textContent:'Confronta',onclick:async()=>{const [width,height]=sizes(f.value,+resolution.value);try{await ask('/api/confronto',{descrizione:t.value,larghezza:width,altezza:height,modelli:chosen});refreshDirect()}catch(x){outcome.className='sotto errore';outcome.textContent=x.message}}}),stopNow=el('button',{type:'button',textContent:'Ferma',onclick:()=>api('/api/ferma',{}).catch(()=>{})});
+  const showError=x=>{outcome.className='sotto errore';outcome.textContent=x.message};
+  const fileInput=el('input',{type:'file',accept:'image/*',hidden:true}),thumbs=el('span',{className:'riga'}),pickButton=el('button',{type:'button',onclick:()=>fileInput.click()}),lastButton=el('button',{type:'button',textContent:'Usa l\'ultima creata'}),ownButton=el('button',{type:'button',textContent:'Modifica queste due'}),removeButton=el('button',{type:'button',textContent:'Togli'}),editNote=el('p',{className:'sotto'});
+  const showStart=()=>{
+   thumbs.replaceChildren(...(start?.immagini||[]).map((x,i)=>el('img',{className:'miniatura',src:x.src,alt:start.modelli?'Immagine da modificare di '+findModel(start.modelli[i])?.nome:'Immagine da modificare'})));
+   f.hidden=!!start;thumbs.hidden=removeButton.hidden=editNote.hidden=!start;pickButton.textContent=start?'Cambia immagine':'Modifica un\'immagine';lastButton.hidden=!photo||!!start;
+   setText(editNote,(start?.modelli?'Ogni modello modifica l\'immagine creata da lui. ':'')+'Scrivi che cosa cambiare. Non tutti i modelli sanno modificare le immagini, e la risoluzione arriva a Normale.');
+   t.placeholder=start?'Che cosa cambiare e che cosa lasciare uguale':'Soggetto, stile, luce, colori, inquadratura';choose()};
+  const startWith=async get=>{try{const x=await prepareStart(await get());setStart({immagini:[x],forma:x.forma});outcome.textContent='';showStart();refreshDirect();t.focus()}catch(x){showError(x)}};
+  fileInput.onchange=()=>{const x=fileInput.files[0];fileInput.value='';if(x)startWith(()=>x)};lastButton.onclick=()=>startWith(async()=>(await fetch('/api/immagine',{headers:{'X-Guardiano':key}})).blob());
+  // Restano quelle anche dopo la modifica: si può riprovare, o premere di nuovo per partire dalle nuove.
+  ownButton.onclick=async()=>{
+   const from=d;ownButton.disabled=true;
+   try{
+    const images=await Promise.all([0,1].map(i=>prepareStart(photos[i].blob)));
+    setStart({immagini:images,forma:images[0].forma,modelli:from.modelli.map(m=>m.file),numero:from.numero});
+    for(const i of [0,1])picks[i].value=chosen[i]=start.modelli[i];
+    t.value=lastDescription=original='';outcome.textContent='';showStart();refreshDirect();$('popup').scrollTop=0;t.focus();
+   }catch(x){showError(x)}
+   ownButton.disabled=false;
+  };
+  removeButton.onclick=()=>{setStart(null);showStart();refreshDirect()};showStart();
+  const send=async()=>{
+   const [width,height]=sizes(shape(),+resolution.value);
+   for(const [i,x] of (start?.immagini||[]).entries()){const r=await fetch('/api/confronto/partenza/'+(i+1),{method:'POST',headers:{'X-Guardiano':key},body:x.blob});if(!r.ok)throw new Error(await r.text())}
+   await ask('/api/confronto',{descrizione:t.value,larghezza:width,altezza:height,modelli:chosen,modifica:!!start});
+  };
+  const createButton=el('button',{type:'button',className:'usa',textContent:'Confronta',onclick:async()=>{createButton.disabled=true;try{await send();refreshDirect()}catch(x){createButton.disabled=false;showError(x)}}}),stopNow=el('button',{type:'button',textContent:'Ferma',onclick:()=>api('/api/ferma',{}).catch(()=>{})});
+  const ownRow=el('div',{className:'riga'},ownButton,el('span',{className:'sotto',textContent:'Ogni modello parte dall\'immagine creata da lui.'}));
   const translation=translator(t,outcome);let drawnKey='';
   refreshDirect=()=>{
    const isMine=followed?.confronto||followed?.traduce,tr=translation.sync(),busy=isWorking();
-   stopNow.hidden=!(busy&&isMine);createButton.hidden=!stopNow.hidden;createButton.disabled=busy;for(const x of [...picks,f,resolution])x.disabled=busy;if(busy&&followed.confronto)t.disabled=true;
+   stopNow.hidden=!(busy&&isMine);createButton.hidden=!stopNow.hidden;createButton.disabled=busy;for(const x of [f,resolution,pickButton,lastButton,removeButton])x.disabled=busy;for(const x of picks)x.disabled=busy||!!start?.modelli;
+   ownRow.hidden=busy||!(photos[0]&&photos[1])||start?.numero===d.numero||!d.modelli.every(m=>findModel(m.file));if(busy&&followed.confronto)t.disabled=true;
    // Si ridisegna solo se cambia qualcosa: la tabella resta selezionabile.
    const k=JSON.stringify([d,photos.map(x=>x?.src),busy&&followed.confronto]);if(d&&k!==drawnKey){drawnKey=k;box.replaceChildren(...results())}
    if(isMine){outcome.className='sotto'+(followed.errore?' errore':'');setText(outcome,followed.errore||(followed.traduce?translation.text(tr,'Confronta'):busy?`In lavorazione${followed.nota?': '+followed.nota.replace(/\.$/,''):''}. Servono alcuni minuti: i modelli lavorano uno dopo l'altro.`:'Fatto. Scarica le immagini che vuoi tenere: spariscono con un altro confronto o se chiudi la pagina.'))}
   };
-  openPopup('Confronta modelli','Due modelli creano la stessa immagine, uno dopo l\'altro e con lo stesso seme. Alla fine vedi le immagini affiancate, con i tempi e le risorse usate.',el('div',{className:'traducibile'},t,translation.button),el('div',{className:'riga'},el('label',{},'Primo ',picks[0]),el('label',{},'Secondo ',picks[1])),el('div',{className:'riga'},f,resolution,el('div',{className:'fine'},stopNow,createButton)),outcome,box);
+  openPopup('Confronta modelli','Due modelli creano o modificano la stessa immagine, uno dopo l\'altro e con lo stesso seme. Alla fine vedi le immagini affiancate, con i tempi e le risorse usate.',el('div',{className:'traducibile'},t,translation.button),el('div',{className:'riga'},el('label',{},'Primo ',picks[0]),el('label',{},'Secondo ',picks[1])),el('div',{className:'riga'},thumbs,pickButton,lastButton,removeButton,fileInput),editNote,el('div',{className:'riga'},f,resolution,el('div',{className:'fine'},stopNow,createButton)),outcome,ownRow,box);
   $('popup').classList.add('largo');refreshDirect();t.focus();
  }
  return {leggi:readValue,apri:openCompare};

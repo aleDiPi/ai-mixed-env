@@ -104,16 +104,20 @@ fn handle(mut r: Request, port_number: u16) {
     } else if http_header(&r, "X-Guardiano").as_deref() != Some(key()) {
         (403, "text/plain", "Chiave non valida: riapri la plancia".into())
     } else {
-        let mut body = String::new();
-        let _ = r.as_reader().take(1_000_000).read_to_string(&mut body);
-        let outcome = if via == "/api/immagine" && r.method() == &Method::Get {
+        // Solo l'immagine di partenza supera il milione di byte e non è testo.
+        let start = via.strip_prefix("/api/confronto/partenza/").filter(|_| r.method() == &Method::Post);
+        let mut payload = vec![];
+        let _ = r.as_reader().take(if start.is_some() { compare::MAX_START + 1 } else { 1_000_000 }).read_to_end(&mut payload);
+        let outcome = if let Some(n) = start {
+            compare::receive_start(n, payload).map(|v| (200, "application/json", v.to_string().into_bytes()))
+        } else if via == "/api/immagine" && r.method() == &Method::Get {
             direct::last_one().map(|b| (200, "image/png", b))
         } else if let Some(n) = via.strip_prefix("/api/storia/") {
             story::image(n).map(|b| (200, "image/png", b))
         } else if let Some(n) = via.strip_prefix("/api/confronto/") {
             compare::image(n).map(|b| (200, "image/png", b))
         } else {
-            api(r.method(), &via, &body).map(|v| (200, "application/json", v.to_string().into_bytes()))
+            api(r.method(), &via, &String::from_utf8(payload).unwrap_or_default()).map(|v| (200, "application/json", v.to_string().into_bytes()))
         };
         outcome.unwrap_or_else(|e| (400, "text/plain", e.into_bytes()))
     };
