@@ -163,8 +163,9 @@ fn network_commands(program: &str, port: u16) -> Result<String, String> {
     ))
 }
 
-/// Prepara Windows a ricevere gli altri dispositivi. Se la regola c'è già non chiede nulla.
-pub fn open_network(program: &str, port: u16) -> Result<(), String> {
+/// Prepara Windows a ricevere gli altri dispositivi. Se la regola c'è già non chiede nulla;
+/// se manca chiede la conferma solo con `ask`.
+pub fn open_network(program: &str, port: u16, ask: bool) -> Result<(), String> {
     if !cfg!(windows) {
         return Ok(());
     }
@@ -175,6 +176,9 @@ pub fn open_network(program: &str, port: u16) -> Result<(), String> {
     }
     if v["pronta"] == true {
         return Ok(());
+    }
+    if !ask {
+        return Err("Serve la conferma di amministratore.".into());
     }
     system::as_administrator(&network_commands(program, port)?)?;
     if read()?["pronta"] == true { Ok(()) } else { Err("La regola del firewall non risulta aggiunta.".into()) }

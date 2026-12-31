@@ -6,8 +6,9 @@ use crate::config::{self, Config};
 use crate::limits::{self, Window};
 use crate::{compare, updates, queue, shortcut, recommendations, counting, decision, direct, catalog, firewall, hardware, tray_icon, instructions, images, model, engine, log_store, network, story, tuning, usage_level, version};
 use serde_json::{Value, json};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::net::SocketAddr;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -39,8 +40,11 @@ pub fn open_detached() -> Result<String, String> {
 }
 
 pub fn detached(arguments: &[&str]) -> Result<(), String> {
-    let io = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut c = Command::new(io);
+    detached_program(&std::env::current_exe().map_err(|e| e.to_string())?, arguments)
+}
+
+pub fn detached_program(program: &Path, arguments: &[&str]) -> Result<(), String> {
+    let mut c = Command::new(program);
     c.args(arguments).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     // Restare nella cartella del progetto impedirebbe a Windows di spostarla o eliminarla.
     let home = config::folder();
@@ -69,12 +73,23 @@ fn open_browser(url: &str) {
     let _ = Command::new(p).args(a).spawn();
 }
 
-pub fn run() -> Result<(), String> {
+/// Avvio senza pagina: prende solo l'accesso dalla rete da una versione precedente.
+pub const SUCCEED: &str = "--subentra";
+
+pub fn run(only_succeed: bool) -> Result<(), String> {
+    network::remember_program();
+    if only_succeed {
+        network::succeed()?;
+    }
     let s = Server::http("127.0.0.1:0").map_err(|e| format!("Non riesco ad aprire la plancia: {e}"))?;
     let address = s.server_addr().to_ip().ok_or("porta sconosciuta")?;
     let url = format!("http://{address}/#{}", key());
     println!("Plancia aperta: {url}\nChiudi questa finestra per spegnerla.");
-    open_browser(&url);
+    if !only_succeed {
+        open_browser(&url);
+        // I dispositivi già collegati passano alla plancia aperta per ultima, quindi alla versione nuova.
+        std::thread::spawn(network::succeed);
+    }
     let _ = firewall::run("verifica".into());
     std::thread::spawn(images::clean_leftovers);
     std::thread::spawn(counting::follow);
@@ -83,7 +98,7 @@ pub fn run() -> Result<(), String> {
     // Finché è aperta conta come una sessione: può accendere un modello e lo spegne da sola.
     let session = tray_icon::mark_session();
     std::thread::spawn(engine::watch);
-    let mut close_at = Instant::now() + SILENCE;
+    let mut close_at = Instant::now() + if only_succeed { AFTER_CLOSING } else { SILENCE };
     while Instant::now() < close_at || network::alive() {
         let waiting = close_at.saturating_duration_since(Instant::now()).clamp(Duration::from_secs(1), SILENCE);
         match s.recv_timeout(waiting) {
@@ -147,18 +162,33 @@ pub fn handle(mut r: Request, address: SocketAddr, from_network: bool) {
             api(r.method(), &via, &String::from_utf8(payload).unwrap_or_default()).map(|v| (200, "application/json", v.to_string().into_bytes()))
         };
         outcome.unwrap_or_else(|e| (400, "text/plain", e.into_bytes()))
+    } else if from_network && network::moved() {
+        // Non è un rifiuto: tra un attimo risponde l'altra plancia, con le stesse chiavi.
+        (503, "text/plain", "Il Guardiano sta passando alla versione nuova".into())
     } else {
         let hint = if from_network { "Accesso chiuso: chiedi un link nuovo dal PC" } else { "Chiave non valida: riapri la plancia" };
         (403, "text/plain", hint.into())
     };
-    let mut reply = Response::from_data(text).with_status_code(code);
-    for (n, v) in [
+    let headers = [
         ("Content-Type", format!("{category}; charset=utf-8")),
         ("Cache-Control", "no-store".into()),
         ("X-Content-Type-Options", "nosniff".into()),
         ("Referrer-Policy", "no-referrer".into()),
         ("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'".into()),
-    ] {
+    ];
+    if from_network {
+        // Un collegamento per richiesta: se restasse aperto, dopo il passaggio a una versione nuova
+        // il dispositivo continuerebbe a parlare con questa. tiny_http non lascia dirlo.
+        let mut t = format!("HTTP/1.1 {code} -\r\nConnection: close\r\nContent-Length: {}\r\n", text.len());
+        for (n, v) in headers {
+            t += &format!("{n}: {v}\r\n");
+        }
+        let mut w = r.into_writer();
+        let _ = w.write_all(t.as_bytes()).and_then(|()| w.write_all(b"\r\n")).and_then(|()| w.write_all(&text)).and_then(|()| w.flush());
+        return;
+    }
+    let mut reply = Response::from_data(text).with_status_code(code);
+    for (n, v) in headers {
         if let Ok(h) = Header::from_bytes(n, v) {
             reply.add_header(h);
         }

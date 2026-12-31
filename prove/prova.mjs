@@ -115,9 +115,9 @@ currentGroup='rete';
 // L'accesso è aperto su questo PC, senza passare dalla rete né dal firewall.
 await test('rete locale: spenta all\'avvio, link usa e getta, tutto tranne i programmi, niente tracce',async()=>{
  mode='codice';for(const x of ['immagine.txt','immagine.png','immagine-prima-0.png','altro.png'])fs.writeFileSync(path.join(G,x),'RESTO');
- const start=async()=>{const p=spawn(BIN,['plancia'],{env:{...ENV,GUARDIANO_RETE_PROVA:'127.0.0.1:0'}}),u=await new Promise(z=>p.stdout.on('data',d=>{const m=/http:\S+/.exec(d);if(m)z(new URL(m[0]));}));return {p,o:u.origin,k:u.hash.slice(1)};};
- const ask=(o,k,via,body)=>fetch(o+via,{method:body?'POST':'GET',headers:{'X-Guardiano':k},body:body&&JSON.stringify(body)}),json=async(...a)=>{const r=await ask(...a);assert.equal(r.status,200,a[2]+': '+(r.ok?'':await r.clone().text()));return r.json();},code=async(...a)=>(await ask(...a)).status;
- const until=async(f,what)=>{for(let i=0;i<60;i++){const x=await f();if(x)return x;await new Promise(z=>setTimeout(z,200));}assert.fail('tempo scaduto: '+what);};
+ const PORT=await new Promise(z=>{const s=http.createServer().listen(0,'127.0.0.1',()=>{const {port}=s.address();s.close(()=>z(port));});}),start=async(exe=BIN)=>{const p=spawn(exe,['plancia'],{env:{...ENV,GUARDIANO_RETE_PROVA:'127.0.0.1:'+PORT}}),u=await new Promise(z=>p.stdout.on('data',d=>{const m=/http:\S+/.exec(d);if(m)z(new URL(m[0]));}));return {p,o:u.origin,k:u.hash.slice(1)};};
+ const ask=(o,k,via,body)=>fetch(o+via,{signal:AbortSignal.timeout(5000),method:body?'POST':'GET',headers:{'X-Guardiano':k},body:body&&JSON.stringify(body)}),json=async(...a)=>{const r=await ask(...a);assert.equal(r.status,200,a[2]+': '+(r.ok?'':await r.clone().text()));return r.json();},code=async(...a)=>(await ask(...a)).status;
+ const until=async(f,what,turns=60)=>{for(let i=0;i<turns;i++){const x=await f();if(x)return x;await new Promise(z=>setTimeout(z,200));}assert.fail('tempo scaduto: '+what);};
  const pc=await start(),R='/api/rete',net=async(x=pc)=>(await json(x.o,x.k,'/api/stato')).rete;
  assert.equal((await net()).accesa,false);assert.equal(await code(pc.o,pc.k,R,{azione:'invita'}),400);
  // I file provvisori rimasti da una chiusura improvvisa spariscono, gli altri no.
@@ -138,14 +138,23 @@ await test('rete locale: spenta all\'avvio, link usa e getta, tutto tranne i pro
  // La risposta la vede solo chi l'ha chiesta e non finisce in nessun file.
  await json(o,k,'/api/chat',{messaggi:[{mio:true,testo:'DOMANDA-SEGRETA'}],modello:''});const reply=await until(async()=>{const d=await json(o,k,'/api/diretto');return !d.in_corso&&d;},'chat');assert.match(reply.testo,/però/);assert.match(lastRequest.messages.at(-1).content,/DOMANDA-SEGRETA/);assert.equal((await json(pc.o,pc.k,'/api/diretto')).testo,'');
  for(const x of fs.readdirSync(G).filter(x=>!x.endsWith('.lock')&&fs.statSync(path.join(G,x)).isFile())){const t=fs.readFileSync(path.join(G,x),'utf8');for(const secret of ['DOMANDA-SEGRETA','però',token,k])assert.ok(!t.includes(secret),x);}
- // Un'altra plancia la vede accesa. Chiudere la pagina, sul dispositivo o sul PC, non toglie l'accesso agli altri.
- const other=await start();assert.equal((await net(other)).altrove,true);assert.equal(await code(other.o,other.k,R,{azione:'accendi'}),400);
- await json(o,k,'/api/chiusa',{});await json(pc.o,pc.k,'/api/chiusa',{});await new Promise(z=>setTimeout(z,6500));await json(o,k,'/api/stato');assert.equal(pc.p.exitCode,null);
- // Scollegato: la chiave non vale più. Spenta dall'altra plancia: la porta si chiude e il programma rimasto finisce.
- const second=new URL((await json(pc.o,pc.k,R,{azione:'invita'})).link).hash.slice(8),{chiave:k2}=await(await fetch(o+'/api/entra',{method:'POST',headers:{'X-Guardiano':second}})).json();
- await json(pc.o,pc.k,R,{azione:'scollega',id:1});assert.equal(await code(o,k,'/api/stato'),403);await json(o,k2,'/api/stato');await json(o,k2,R,{azione:'esci'});assert.equal(await code(o,k2,'/api/stato'),403);
- await json(pc.o,pc.k,'/api/chiusa',{});const exited=new Promise(z=>pc.p.on('exit',z));await json(other.o,other.k,R,{azione:'spegni'});await until(()=>fetch(o).then(()=>false,()=>true),'spegnimento');await exited;
- await until(async()=>!(await net(other)).altrove,'libera');await json(other.o,other.k,R,{azione:'accendi'});await until(async()=>(await net(other)).accesa,'riaccensione');other.p.kill();cfg();});
+ // Una plancia aperta dopo subentra da sola: stesso indirizzo, stessi dispositivi, e nessun rifiuto nel passaggio.
+ const seen=new Set();let watched=k,on=true;const polling=(async()=>{while(on){seen.add(await code(o,watched,'/api/stato').catch(()=>0));await new Promise(z=>setTimeout(z,50));}})(),works=()=>code(o,watched,'/api/stato').then(x=>x===200,()=>false);
+ const other=await start();await until(async()=>(await net(other)).accesa,'subentro');await until(works,'dispositivo');assert.deepEqual((await net(other)).dispositivi.map(d=>d.nome),['iPhone']);assert.equal((await net()).altrove,true);
+ const exited=new Promise(z=>pc.p.on('exit',z));await json(pc.o,pc.k,'/api/chiusa',{});await exited;
+ // Chiudere la pagina, sul dispositivo o sul PC, non toglie l'accesso agli altri.
+ await json(o,k,'/api/chiusa',{});await json(other.o,other.k,'/api/chiusa',{});await new Promise(z=>setTimeout(z,6500));assert.ok(await works());assert.equal(other.p.exitCode,null);
+ // Una versione installata sopra quella in uso prende il suo posto senza aprire nulla.
+ const V=path.join(T,'installato');fs.mkdirSync(V);const E=path.join(V,'guardiano'+(process.platform==='win32'?'.exe':''));fs.copyFileSync(BIN,E);const third=await start(E);await until(async()=>(await net(third)).accesa,'terza');
+ fs.renameSync(E,E+'.vecchio');fs.copyFileSync(BIN,E);fs.utimesSync(E,new Date(),new Date(Date.now()+60000));await until(async()=>(await net(third)).altrove,'versione installata',150);await until(works,'dispositivo dopo l\'installazione');
+ assert.ok(!seen.has(403),[...seen].join());assert.ok(!fs.existsSync(path.join(G,'rete.spegni')));for(const x of fs.readdirSync(G).filter(x=>!x.endsWith('.lock')&&fs.statSync(path.join(G,x)).isFile()))assert.ok(!fs.readFileSync(path.join(G,x),'utf8').includes(k),x);
+ // Spenta da una plancia che non ha l'accesso: la porta si chiude. Riaccesa, le chiavi di prima non valgono più.
+ on=false;await polling;await json(third.o,third.k,R,{azione:'spegni'});await until(()=>fetch(o).then(()=>false,()=>true),'spegnimento');await until(async()=>!(await net(third)).altrove,'libera');
+ await json(third.o,third.k,R,{azione:'accendi'});await until(async()=>(await net(third)).accesa,'riaccensione');assert.equal(await code(o,k,'/api/stato'),403);
+ // Scollegato o uscito: la chiave non vale più.
+ const join=async()=>(await(await fetch(o+'/api/entra',{method:'POST',headers:{'X-Guardiano':new URL((await json(third.o,third.k,R,{azione:'invita'})).link).hash.slice(8)}})).json()).chiave,k2=await join(),k3=await join();
+ await json(third.o,third.k,R,{azione:'scollega',id:1});assert.equal(await code(o,k2,'/api/stato'),403);await json(o,k3,'/api/stato');await json(o,k3,R,{azione:'esci'});assert.equal(await code(o,k3,'/api/stato'),403);
+ const ended=[other,third].map(x=>x.p.exitCode===null&&new Promise(z=>x.p.on('exit',z)));other.p.kill();third.p.kill();await Promise.all(ended);cfg();});
 currentGroup='plancia';
 const sandboxed=(x)=>c.t('esegui_isolato',{immagine:'busybox',comando:['true'],...x});
 currentGroup='coda';

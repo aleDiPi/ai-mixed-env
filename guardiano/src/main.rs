@@ -97,7 +97,7 @@ fn main() {
         }
         Some("apri") => report_result(dashboard::open_detached().map(drop)),
         Some("collegamento") => report_result(shortcut::create_new_item(false)),
-        Some("plancia") => report_result(dashboard::run()),
+        Some("plancia") => report_result(dashboard::run(std::env::args().any(|a| a == dashboard::SUCCEED))),
         Some("icona") => report_result(tray_icon::run(std::env::args().any(|a| a == "--con-claude"))),
         // Doppio clic: i due programmi restano aperti senza finestra nera.
         None => {
