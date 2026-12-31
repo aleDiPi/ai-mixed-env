@@ -4,15 +4,28 @@ use std::path::{Path, PathBuf};
 
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
+/// Quella da mostrare. `compila.ps1` aggiunge un numero alle versioni modificate sul PC, come
+/// 0.7.1-mod3: così si vede quale programma sta girando davvero.
+pub const LABEL: &str = match option_env!("GUARDIANO_VERSIONE") {
+    Some(v) if !v.is_empty() => v,
+    _ => CURRENT,
+};
+
 /// Solo versioni come 0.4.0.
 fn numbers(v: &str) -> Option<[u32; 3]> {
     let n: Vec<u32> = v.trim().split('.').map(|p| p.parse().ok()).collect::<Option<_>>()?;
     n.try_into().ok()
 }
 
+/// La versione e il numero della modifica, 0 per quelle pubblicate.
+fn with_mod(v: &str) -> Option<([u32; 3], u32)> {
+    let (base, count) = v.trim().split_once("-mod").unwrap_or((v, "0"));
+    Some((numbers(base)?, count.parse().ok()?))
+}
+
 /// Una versione che non si legge è di un programma più vecchio di questo controllo.
 pub fn oldest(v: &str, of_key: &str) -> bool {
-    numbers(v) < numbers(of_key)
+    with_mod(v) < with_mod(of_key)
 }
 
 /// La versione più nuova installata accanto a questa, se ce n'è una.
@@ -88,6 +101,9 @@ mod tests {
         assert!(!oldest("0.4.0", "0.4.0"));
         assert!(!oldest("1.0.0", "0.4.0"));
         assert!(!oldest("0.4.0", "sconosciuta"));
+        // Una versione modificata viene dopo quella da cui parte e prima della successiva.
+        assert!(oldest("0.7.0", "0.7.0-mod1") && oldest("0.7.0-mod2", "0.7.0-mod10") && oldest("0.7.0-mod10", "0.7.1"));
+        assert!(!oldest("0.7.0-mod1", "0.7.0") && !oldest("0.7.0-mod1", "0.7.0-mod1"));
     }
 
     #[test]

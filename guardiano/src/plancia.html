@@ -314,7 +314,7 @@ planTile('settimana','Piano Claude, settimana',168,'token_settimana_max'),
  campi:[{n:'sottocartella',t:'Cartella creata nel progetto aperto',a:'Qui scrivono, se non scegli altre cartelle.'},{n:'cartelle_scrittura',t:'Possono scrivere solo in',l:1,a:'Una cartella per riga, con il percorso completo.'},{n:'cartelle_lettura',t:'Possono leggere solo da',l:1,a:'Una cartella per riga, con il percorso completo. Se è vuoto leggono tutto il progetto aperto, tranne i file nascosti.'}]},
 {nome:'Rete locale',rete:true,campi:[],spiega:'Apri il Guardiano da un telefono o da un altro computer di casa. A ogni avvio è spento.',
  leggi(){const r=state.rete,n=r.dispositivi?.length;return r.remoto?{p:'Collegato',nota:'stai usando il Guardiano da un altro dispositivo'}:{p:r.accesa||r.altrove?'Accesa':r.in_corso?'In preparazione':'Spenta',nota:r.errore?r.errore:r.altrove?'aperta da un\'altra plancia':r.accesa?(n?n===1?'1 dispositivo collegato':n+' dispositivi collegati':'nessun dispositivo collegato'):'solo questo PC può aprire la plancia'}}},
-{nome:'Versione',campi:[],apri:()=>openVersion(),leggi:()=>({p:state.versione,nota:newVersion()||'aggiornamenti del Guardiano'})}];
+{nome:'Versione',campi:[],apri:()=>openVersion(),leggi:()=>({p:state.versione,nota:newVersion()||(state.versione.includes('-mod')?'modificata su questo PC':'aggiornamenti del Guardiano')})}];
 
 async function api(via,data){
  const r=await fetch(via,{method:data?'POST':'GET',headers:{'X-Guardiano':key},body:data&&JSON.stringify(data)});
@@ -513,7 +513,8 @@ function queueView(){
   body.replaceChildren(...(q.length?[el('div',{className:'tabella'},el('table',{},el('thead',{},el('tr',{},...['In coda','Tipo','Stato',''].map(t=>el('th',{textContent:t})))),el('tbody',{},...q.map(x=>{const b=el('button',{type:'button',textContent:'Togli',onclick:async()=>{b.disabled=true;try{await api('/api/coda',{annulla:x.id})}catch(e){b.textContent=e.message}}});b.setAttribute('aria-label','Togli '+x.titolo);return el('tr',{},el('td',{textContent:x.titolo}),el('td',{textContent:x.tipo}),el('td',{style:'white-space:normal',textContent:(x.in_corso?'in corso':'aspetta')+(x.nota?': '+x.nota:'')}),el('td',{},b))}))))]:[]))};
  refreshPopup();return body;
 }
-function isNewer(a,b){if(!a)return false;const x=a.split('.'),y=b.split('.');for(let i=0;i<3;i++)if(+x[i]!==+y[i])return +x[i]>+y[i];return false}
+// Il numero di una versione modificata sul PC, come 0.7.1-mod3, qui non conta.
+function isNewer(a,b){if(!a)return false;const x=a.split('.'),y=b.split('-')[0].split('.');for(let i=0;i<3;i++)if(+x[i]!==+y[i])return +x[i]>+y[i];return false}
 function openVersion(){
  const body=el('div'),row=(t,v)=>el('div',{className:'scatola modello'},el('span',{textContent:t}),el('b',{textContent:v}));let previous,refusal='';
  const updateNow=async()=>{refusal='';try{await api('/api/aggiorna',{});state.aggiornamenti.in_corso=true}catch(x){refusal=x.message}show()};

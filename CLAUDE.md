@@ -4,7 +4,7 @@ Plugin di Claude Code: skill e agenti in `plugins/team-ai/`, il Guardiano (Rust)
 
 ## Compilare
 
-`.\compila.ps1` compila solo il programma, senza prove.
+`.\compila.ps1` compila il programma, senza prove, e lo mette al posto di quello installato: lo lancia l'utente. Con `-SoloCompila` non tocca quello installato. Se il codice è diverso da `origin/main` la versione diventa, per esempio, `0.7.1-mod3`: il numero cresce a ogni modifica compilata e si legge nella plancia o con `guardiano.exe versione`.
 
 ## Prove
 

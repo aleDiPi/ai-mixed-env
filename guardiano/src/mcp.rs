@@ -142,7 +142,7 @@ fn state() -> Result<String, String> {
         "{}{}\n{model}{}\nHardware: GPU {} (punto caldo {}), carico GPU {}, CPU {}, RAM libera {}.\nPiano Claude: {}; {}.\nCartelle: scrive in {}; legge da {}.\nLimiti: {} token in tutto, {} di risposta{}.\nPull request: {}.\nImmagini: {}.\n{}{}{}",
         version::newest_installed().map_or(String::new(), |v| format!(
             "AGGIORNAMENTO: è installata la versione {v}, questa sessione usa ancora la {}. Dillo all'utente: vale dalla prossima sessione, o subito con /reload-plugins.\n",
-            version::CURRENT
+            version::LABEL
         )),
         advice(&d),
         if usage_level == Usage::Light || engine::managed(&c) && c.for_level(level) == c.light_model {
@@ -357,7 +357,7 @@ pub fn run() {
             "initialize" => send_now(json!({"id": id, "result": {
                 "protocolVersion": p["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "guardiano", "version": env!("CARGO_PKG_VERSION")},
+                "serverInfo": {"name": "guardiano", "version": version::LABEL},
             }})),
             "ping" => send_now(json!({"id": id, "result": {}})),
             "tools/list" => send_now(json!({"id": id, "result": {"tools": tools()}})),
