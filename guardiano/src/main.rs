@@ -35,7 +35,7 @@ mod version;
 
 use std::io::Read;
 
-const HELP: &str = "Uso: guardiano [apri | icona | plancia | collegamento | firewall | mcp | barra | ruoli | taratura]
+const HELP: &str = "Uso: guardiano [apri | icona | plancia | collegamento | firewall | mcp | barra | ruoli | taratura | versione]
   icona    mostra l'icona vicino all'orologio e apre la plancia (predefinito)
   plancia  apre la pagina di controllo
   apri     come plancia, ma lascia libera questa finestra
@@ -48,7 +48,8 @@ const HELP: &str = "Uso: guardiano [apri | icona | plancia | collegamento | fire
   barra    barra di stato di Claude Code con i limiti del piano
   ruoli    applica agli agenti il modello scelto nella plancia
   taratura (nome del modello)
-           prova il modello e ricava i limiti da consigliare";
+           prova il modello e ricava i limiti da consigliare
+  versione dice quale versione è";
 
 /// Claude Code invia i dati della sessione e mostra la riga stampata qui.
 fn status_bar() {
@@ -78,6 +79,7 @@ fn main() {
         Some("mcp") => mcp::run(),
         Some("barra") => status_bar(),
         Some("ruoli") => roles::apply(),
+        Some("versione") => println!("{}", version::LABEL),
         Some("taratura") => {
             let r = tuning::run(std::env::args().nth(2).as_deref().unwrap_or(""));
             report_result(r.map(|r| {

@@ -13,3 +13,5 @@ target/
 .env*
 .claude/settings.local.json
 .claude/worktrees/
+# Numero delle compilazioni locali
+.compilazione.json

@@ -303,7 +303,7 @@ pub fn state() -> Result<Value, String> {
         "decisione": d, "hardware": l, "limiti": lim, "modello": model,
         "scrive": c.for_writing(), "legge": c.for_reading(),
         "uso": {"attivo": usage_level, "contesto": v.context, "max_token": v.max_token, "spegni_dopo_min": v.turn_off_after_min},
-        "versione": version::CURRENT, "versione_nuova": version::newest_installed(),
+        "versione": version::LABEL, "versione_nuova": version::newest_installed(),
         "versione_pubblicata": version::published(), "aggiornamenti": updates::state(),
         "registro": log_store::last_ones(12), "ora": limits::unix_now(), "firewall": firewall::last_item(),
         "azioni": actions, "diretto": direct::state(), "collegamento": shortcut::present(), "windows": cfg!(windows),

@@ -177,7 +177,7 @@ mod windows {
     /// di chiudersi e ne prende il posto. Vero se il posto è libero.
     fn replaces(single: &std::fs::File) -> bool {
         let its_own = std::fs::read_to_string(mark()).unwrap_or_default();
-        if !version::oldest(&its_own, version::CURRENT) {
+        if !version::oldest(&its_own, version::LABEL) {
             return false;
         }
         let name = wide("GuardianoIcona");
@@ -203,7 +203,7 @@ mod windows {
         if single.try_lock().is_err() && !replaces(&single) {
             return Ok(()); // C'è già un'icona, non più vecchia di questa.
         }
-        let _ = std::fs::write(mark(), version::CURRENT);
+        let _ = std::fs::write(mark(), version::LABEL);
         let sessions = open_item("sessioni.lock").ok_or("cartella del Guardiano non scrivibile")?;
         *STATE.lock().unwrap() = read_current();
         // SAFETY: classe e finestra nascosta create e usate su questo thread.
