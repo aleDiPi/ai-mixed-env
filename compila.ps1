@@ -46,6 +46,18 @@ if (-not $published) {
 Write-Host "Versione da compilare: $version"
 
 # --- Compilazione ---
+$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $source 'target' }
+$release = Join-Path $target 'release'
+# Se il Guardiano e' aperto da questa cartella, Windows non lascia riscrivere il file ma lascia
+# cambiargli nome. cargo ne tiene due copie collegate: vanno spostate entrambe.
+foreach ($folder in $release, (Join-Path $release 'deps')) {
+    if (-not (Test-Path $folder)) { continue }
+    Get-ChildItem $folder -Filter 'vecchio-*.exe' | Remove-Item -Force -ErrorAction SilentlyContinue
+    $file = Join-Path $folder 'guardiano.exe'
+    if (-not (Test-Path $file)) { continue }
+    try { [IO.File]::Open($file, 'Open', 'ReadWrite', 'None').Close() }
+    catch { Rename-Item $file ('vecchio-{0:yyyyMMddHHmmss}.exe' -f (Get-Date)) }
+}
 $previous = $env:GUARDIANO_VERSIONE
 $env:GUARDIANO_VERSIONE = $version
 Push-Location $source
@@ -60,8 +72,7 @@ finally {
 if ($code -ne 0) {
     Stop-WithError 'Compilazione fallita: il programma installato non e'' cambiato.'
 }
-$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $source 'target' }
-$program = Join-Path $target 'release\guardiano.exe'
+$program = Join-Path $release 'guardiano.exe'
 $built = & $program versione
 if ($built -ne $version) {
     Stop-WithError "Il programma compilato dice di essere la $built, non la $version."
