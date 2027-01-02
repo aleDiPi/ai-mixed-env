@@ -306,6 +306,23 @@ await test('modelli: elenco, scelta, passi, modifica e misure grandi',async()=>{
  await assert.rejects(q('/api/immagine',{descrizione:'x',larghezza:1536,altezza:1536,modifica:true}),/fino a 1024x1024/);
  // Sopra la misura normale il calcolo va diviso in parti.
  await q('/api/immagine',{descrizione:'grande',larghezza:2048,altezza:1152});d1=await outcome();assert.equal(d1.errore,null);assert.match(await q('/api/immagine'),/^grande 2048x1152 seme \d+ a pezzi$/);
+ // Tokenizer e LoRA arrivano a sd-cli. Il prompt mostrato è quello esatto: la LoRA per le modifiche c'è solo quando si modifica.
+ const LD=path.join(T,'lora'),tok=path.join(LD,'tokenizer.json'),style=path.join(LD,'stile.gguf'),fix=path.join(LD,'cambia.safetensors');fs.mkdirSync(LD);for(const x of [tok,style,fix])fs.writeFileSync(x,'');
+ const withLora=(lora,x={})=>({...e,modelli:e.modelli.map(m=>m.file===drawingFile?{...m,passi:2,tokenizer:tok,lora,...x}:m)}),loras=[{file:style,forza:.8,parola:'mio_stile'},{file:fix,quando:'modifica'}];
+ for(const [l,x,error] of [[[{file:path.join(LD,'manca.gguf')}],{},/file esistente/],[[{file:style,forza:3}],{},/da 0 a 2/],[[loras[0],{file:drawingFile}],{},/stessa cartella/],[[],{tokenizer:style},/Tokenizer/]])await assert.rejects(saveConfig(withLora(l,x)),error);
+ await saveConfig(withLora(loras));const sentTexts=['mio_stile, volpe<lora:stile:0.8>','mio_stile, lupo<lora:stile:0.8><lora:cambia:1>'];
+ for(const [i,x] of ['volpe','lupo'].entries()){await q('/api/immagine',{descrizione:x,larghezza:256,altezza:256,modifica:!!i});d1=await outcome();assert.equal(d1.errore,null);assert.deepEqual(d1.prompt,[{modello:'Disegno',testo:sentTexts[i]}]);const y=await q('/api/immagine');assert.ok(y.startsWith(sentTexts[i]+' 256x256')&&y.endsWith(' con tokenizer con lora'),y);}
+ // I punteggi sono facoltativi: assenti o rovinati non danno errori. Chi ha zero nelle modifiche non le riceve.
+ const second=path.join(T,'ritocca.gguf'),marks=f=>f.replace(/\.gguf$/,'.punteggi.json'),scores=async()=>(await q('/api/config')).punteggi;fs.writeFileSync(second,'');
+ await saveConfig({...e,modelli:[...e.modelli.map(x=>x.file===drawingFile?{...x,passi:2}:x),{...newModel(second,'Ritocca','immagini'),passi:2}]});assert.deepEqual(await scores(),{});
+ fs.writeFileSync(marks(second),'{rotto');assert.deepEqual(await scores(),{});fs.writeFileSync(marks(drawingFile),JSON.stringify({velocita:5,modifica:0,prove:[]}));assert.deepEqual(await scores(),{[drawingFile]:{velocita:5,modifica:0,qualita:null}});
+ const create=x=>q('/api/immagine',{descrizione:'gatto',larghezza:256,altezza:256,...x});await assert.rejects(create({modifica:true}),/Disegno non sa modificare/);await assert.rejects(create({secondo:{modello:drawingFile}}),/non sa modificare/);
+ // Doppio passaggio: il secondo modello parte dall'immagine del primo. Se non riesce, resta la prima.
+ await assert.rejects(create({secondo:{modello:'boh'}}),/sconosciuto/);await assert.rejects(create({larghezza:1536,altezza:1536,secondo:{modello:second}}),/fino a 1024x1024/);
+ await create({secondo:{modello:second,descrizione:'più blu'}});for(let k=0;k<100&&!(await q('/api/diretto')).pronte;k++)await new Promise(z=>setTimeout(z,50));d1=await q('/api/diretto');assert.deepEqual([d1.in_corso,d1.pronte],[true,1]);assert.match(await q('/api/immagine'),/^gatto 256x256 seme \d+$/);
+ d1=await outcome();assert.deepEqual([d1.errore,d1.pronte,d1.prompt],[null,2,[{modello:'Disegno',testo:'gatto'},{modello:'Ritocca',testo:'più blu'}]]);assert.match(await q('/api/immagine'),/^più blu 256x256 seme \d+ \[prima: gatto 256x256 seme \d+\]$/);
+ await create({secondo:{modello:second}});d1=await outcome();assert.equal(d1.prompt[1].testo,'gatto');await create({secondo:{modello:second,descrizione:'rotta'}});d1=await outcome();assert.match(d1.errore,/non riuscita/);assert.equal(d1.pronte,1);assert.match(await q('/api/immagine'),/^gatto 256x256 seme \d+$/);
+ fs.rmSync(marks(drawingFile));
  assert.ok(!fs.readdirSync(G).some(x=>/^immagine/.test(x)));
  // Il ruolo fissato dall'utente vince sulla richiesta di Claude. Un file sparito non impedisce di cambiare il resto.
  await saveConfig({...e,ruolo_locale:small});assert.match((await c.t('rispondi',{compito:'x',modello:'terzo'})).x,/sono piccolo/);fs.rmSync(third);await saveConfig({...e,modelli:e.modelli.map(x=>x.file===large?{...x,nome:'Grande'}:x)});
@@ -322,6 +339,7 @@ await test('confronto: due modelli, stesso seme, immagini e misure',async()=>{
  d1=await outcome();assert.equal(d1.errore,null);let r=await current();assert.deepEqual(r.modelli.map(x=>[x.nome,x.pronta,x.errore,x.in_corso]),[['Disegno',true,null,false],['Secondo',true,null,false]]);
  // Stessa richiesta e stesso seme, ognuno con le proprie impostazioni.
  const pictures=[await q('/api/confronto/1'),await q('/api/confronto/2')];assert.equal(pictures[0],`PRIVATO volpe 256x256 seme ${r.seme}`);assert.equal(pictures[1],pictures[0]+'0.9,0');await assert.rejects(q('/api/confronto/3'),/non disponibile/);
+ assert.deepEqual(r.modelli.map(x=>x.prompt),[{modello:'Disegno',testo:'PRIVATO volpe'},{modello:'Secondo',testo:'PRIVATO volpe'}]);
  const [a,b]=r.modelli.map(x=>x.misure);assert.deepEqual([a.passi,b.passi],[2,4]);assert.ok(b.secondi>a.secondi&&a.secondi>.7&&a.secondi<10,JSON.stringify(a));
  for(const m of [a,b]){assert.ok(m.secondi_passo>.2&&m.secondi_passo<1,JSON.stringify(m));assert.ok(m.secondi_preparazione>=0&&m.secondi_finitura>=0);assert.ok(Math.abs(m.secondi_preparazione+m.secondi_passo*m.passi+m.secondi_finitura-m.secondi)<.2,JSON.stringify(m));assert.ok(m.ram_max_gb>0&&m.ram_max_gb<1);assert.equal(m.ram_tetto_gb,4);assert.equal(m.a_pezzi,false);}
  // Con un'immagine di partenza la modificano entrambi. Vale per un solo confronto.
@@ -334,6 +352,7 @@ await test('confronto: due modelli, stesso seme, immagini e misure',async()=>{
  for(const i of [1,2])assert.ok((await upload(png('PROPRIA-'+i),i)).ok);await start({modifica:true});d1=await outcome();assert.equal(d1.errore,null);r=await current();assert.deepEqual([r.modifica,r.proprie],[true,true]);
  for(const i of [1,2]){const x=await q('/api/confronto/'+i);assert.ok(x.includes('PROPRIA-'+i)&&!x.includes('PROPRIA-'+(3-i)),x);assert.ok((await q('/api/confronto/partenza/'+i)).includes('PROPRIA-'+i));}
  await assert.rejects(start({modifica:true}),/Scegli l'immagine/);await upload(png('y'));await assert.rejects(start({modifica:true,larghezza:1536,altezza:1536}),/fino a 1024x1024/);
+ const marks=second.replace('.gguf','.punteggi.json');fs.writeFileSync(marks,'{"modifica":0}');await upload(png('y'));await assert.rejects(start({modifica:true}),/Secondo non sa modificare/);fs.rmSync(marks);
  // Un modello che non riesce non toglie l'altra immagine.
  const broken=path.join(T,'disegno-rotto.gguf');fs.writeFileSync(broken,'');await saveConfig({...e,modelli:[...models,{...newModel(broken,'Rotto','immagini'),passi:2,sequenza:'0.1,0'}]});
  await start({modelli:[broken,first],descrizione:'solo-rotto'});d1=await outcome();assert.equal(d1.errore,null);r=await current();assert.deepEqual(r.modelli.map(x=>x.pronta),[false,true]);assert.match(r.modelli[0].errore,/Generazione non riuscita/);assert.equal(r.modelli[0].misure,null);assert.equal(r.numero,4);assert.equal(r.modifica,false);await assert.rejects(q('/api/confronto/1'),/non disponibile/);
@@ -368,7 +387,7 @@ await test('storia: scene, ripresa, rifacimento e modello già caldo',async()=>{
  for(const [x,error] of [[{numero:99},/cambiata/],[{scene:[]},/cambiata/],[{titolo:'x'.repeat(201)},/troppo lungo/],[{scene:written.scene.map(()=>({frase:'',immagine:' ',secondi:4}))},/Scena 1/]])await assert.rejects(revise(revision(x)),error);
  await revise(revision());await q('/api/prosegui',{});await assert.rejects(revise(revision()),/Aspetta/);for(let k=0;k<200&&!((await story()).storia&&await readyOnes()>=2);k++)await new Promise(z=>setTimeout(z,100));
  d1=await q('/api/diretto');assert.equal(d1.storia,true);assert.equal(d1.testo,'');assert.match(d1.nota,/immagine [234] di 4/);await q("/api/ferma",{});d1=await outcome();assert.match(d1.errore,/annullat|fermato/i);const doneCount=await readyOnes();assert.ok(doneCount>=2&&doneCount<4);await assert.rejects(q('/api/scena',{numero:4}),/non è ancora stata creata/);
- await q('/api/prosegui',{});d1=await outcome();assert.equal(d1.errore,null);let st=(await story()).storia;assert.deepEqual([st.titolo,st.solo_testo,st.scene.length,st.scene[3]],['Nuovo',false,4,{testo:'PRIVATO 4',secondi:7,pronta:true,cancellata:false,versione:0,immagine:'scena 4 corretta'}]);assert.match(await q('/api/storia/4'),/^scena 4 corretta\n/);
+ await q('/api/prosegui',{});d1=await outcome();assert.equal(d1.errore,null);let st=(await story()).storia;const {prompt:lastPrompt,...lastScene}=st.scene[3];assert.equal(lastPrompt.modello,'Disegno');assert.ok((await q('/api/storia/4')).startsWith(lastPrompt.testo+' 1024x688')&&lastPrompt.testo.startsWith('scena 4 corretta\n'));assert.deepEqual([st.titolo,st.solo_testo,st.scene.length,lastScene],['Nuovo',false,4,{testo:'PRIVATO 4',secondi:7,pronta:true,cancellata:false,versione:0,immagine:'scena 4 corretta'}]);assert.match(await q('/api/storia/4'),/^scena 4 corretta\n/);
  assert.match(await q('/api/storia/1'),/^scena 1\n[^\[]*Ada: cappotto verde[^\[]*Art style: inchiostro[^\[]*1024x688 seme \d+$/);assert.match(await q('/api/storia/2'),/^scena 2\n[^\[]*reference image[^]*\[prima: scena 1\n/);
  await assert.rejects(q('/api/storia/5'),/non disponibile/);await assert.rejects(q('/api/prosegui',{}),/già completa/);assert.ok((await story()).secondi_immagine>0);
  // Rifare una scena: da capo con un altro seme, o correggendo quella che c'è. Le altre non cambiano.
@@ -387,6 +406,9 @@ await test('storia: scene, ripresa, rifacimento e modello già caldo',async()=>{
  const drawn=async n=>/seme \d+0\.9,0/.test((await q('/api/storia/'+n)).split(' [prima')[0]),lightName=cat.modelli.find(x=>x.file===cat.modello_leggero).nome;
  await q('/api/storia',{testo:'x',immagini:3,modello_testo:cat.modello_leggero,modello_immagini:second});d1=await outcome();assert.equal(d1.errore,null);assert.equal(d1.modello,lightName);await q('/api/prosegui',{});d1=await outcome();assert.equal(d1.errore,null);assert.equal((await story()).storia.modello_immagini,second);for(const n of [1,2,3])assert.ok(await drawn(n));
  await scene({numero:2});assert.ok(await drawn(2));await scene({numero:2,modello_immagini:drawingFile});assert.ok(!await drawn(2)&&await drawn(1));await assert.rejects(q('/api/scena',{numero:2,modello_immagini:'boh'}),/sconosciuto/);
+ // Chi non sa modificare disegna con le sole descrizioni, senza provare il riferimento, e non riceve correzioni.
+ const marks=second.replace('.gguf','.punteggi.json');fs.writeFileSync(marks,'{"modifica":0}');await assert.rejects(q('/api/scena',{numero:2,correzione:'x',modello_immagini:second}),/Due non sa modificare/);
+ assert.ok(!(await scene({numero:2,modello_immagini:second})).includes('[prima'));st=(await story()).storia;assert.ok(st.solo_testo);assert.match(st.scene[1].prompt.testo,/Art style/);fs.rmSync(marks);
  for(const x of fs.readdirSync(G).filter(x=>fs.statSync(path.join(G,x)).isFile()))assert.ok(!/^immagine/.test(x)&&!fs.readFileSync(path.join(G,x),'utf8').includes('PRIVATO'),x);
  // Mentre si scrive si carica il modello leggero, ma un'immagine lo interrompe. Poi traduce il modello già acceso.
  assert.ok(!pid());await q('/api/scalda',{});await q('/api/immagine',{descrizione:'x',larghezza:256,altezza:256});d1=await outcome();assert.equal(d1.errore,null);assert.ok(!pid());

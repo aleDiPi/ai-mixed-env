@@ -419,7 +419,7 @@ pub fn verify_paths(c: &Config, before: &Config) -> Result<(), String> {
     let check_now = |p: &str, what: &str, name: fn(&str) -> bool| {
         let f = Path::new(p);
         let n = f.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-        let known_ones = before.models.iter().flat_map(|m| [&m.file, &m.encoder, &m.vae, &m.vision]).chain([&before.llama_server, &before.image_program]);
+        let known_ones = before.models.iter().flat_map(|m| [&m.file, &m.encoder, &m.vae, &m.vision, &m.tokenizer].into_iter().chain(m.loras.iter().map(|l| &l.file))).chain([&before.llama_server, &before.image_program]);
         if p.is_empty() || known_ones.into_iter().any(|n| n == p) || (f.is_absolute() && f.is_file() && name(&n)) {
             Ok(())
         } else {
@@ -435,6 +435,10 @@ pub fn verify_paths(c: &Config, before: &Config) -> Result<(), String> {
         check_now(&m.encoder, "Lettore delle descrizioni", weights)?;
         check_now(&m.vae, "Decodificatore", weights)?;
         check_now(&m.vision, "Visione", weights)?;
+        check_now(&m.tokenizer, "Tokenizer", |n| n.ends_with(".json"))?;
+        for l in &m.loras {
+            check_now(&l.file, "LoRA", weights)?;
+        }
     }
     Ok(())
 }

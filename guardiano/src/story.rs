@@ -67,6 +67,9 @@ struct Scene {
     /// Quante volte è stata rifatta: la pagina capisce così di doverla riprendere.
     #[serde(skip)]
     version: u32,
+    /// Il testo esatto dato al modello per l'immagine che c'è.
+    #[serde(skip)]
+    prompt: Option<images::Sent>,
 }
 
 impl Scene {
@@ -141,7 +144,7 @@ pub fn state() -> Value {
         let scenes: Vec<Value> = s
             .scenes
             .iter()
-            .map(|x| json!({"testo": x.text, "secondi": x.seconds, "pronta": !x.payload.is_empty(), "cancellata": x.is_done() && x.payload.is_empty(), "versione": x.version, "immagine": x.image}))
+            .map(|x| json!({"testo": x.text, "secondi": x.seconds, "pronta": !x.payload.is_empty(), "cancellata": x.is_done() && x.payload.is_empty(), "versione": x.version, "immagine": x.image, "prompt": x.prompt}))
             .collect();
         let characters_list: Vec<Value> = s.characters_list.iter().map(|p| json!({"nome": p.name, "aspetto": p.appearance})).collect();
         json!({"numero": s.number, "arte": s.style, "personaggi": characters_list, "titolo": s.title, "scene": scenes, "solo_testo": s.text_only, "modello_immagini": s.image_model})
@@ -292,7 +295,13 @@ pub fn redo(v: Value) -> Result<Value, String> {
     if a.correction.len() > 2000 {
         return Err("Correzione troppo lunga: al massimo 2000 caratteri.".into());
     }
-    check_ready(&model_for(&a.image_model)?)?;
+    let image_model = model_for(&a.image_model)?;
+    check_ready(&image_model)?;
+    if !a.correction.trim().is_empty() {
+        let c = config::read_current()?;
+        let m = if image_model.is_empty() { c.for_images() } else { Some(c.choose(&image_model, Category::Images)?) };
+        m.map_or(Ok(()), images::check_editor)?;
+    }
     direct::begin("storia", move |c| {
         with_story(|s| s.draw_with(a.image_model))?;
         let _turn = direct::turn()?;
@@ -371,7 +380,13 @@ fn draw(c: &Config) -> Result<(), String> {
 }
 
 /// Disegna la scena i guardando la scena r, se c'è.
-fn scene_image(c: &Config, i: usize, r: Option<usize>) -> Result<Vec<u8>, String> {
+fn scene_image(c: &Config, i: usize, r: Option<usize>) -> Result<Drawn, String> {
+    // Chi non sa modificare non sa nemmeno guardare un riferimento.
+    let model = with_story(|s| s.image_model.clone())?;
+    let model = if model.is_empty() { c.for_images() } else { c.choose(&model, Category::Images).ok() };
+    if model.is_some_and(|m| images::check_editor(m).is_err()) {
+        with_story(|s| s.text_only = true)?;
+    }
     let (description, reference) = with_story(|s| {
         let r = r.filter(|_| !s.text_only);
         (describe(s, i, r), r.map(|r| s.scenes[r].small.clone()))
@@ -390,19 +405,22 @@ fn scene_image(c: &Config, i: usize, r: Option<usize>) -> Result<Vec<u8>, String
 }
 
 /// Mette l'immagine nella scena i, liberando se serve quelle più vecchie.
-fn keep(c: &Config, i: usize, payload: Vec<u8>) -> Result<(), String> {
+fn keep(c: &Config, i: usize, (payload, prompt): Drawn) -> Result<(), String> {
     let small = halve(&payload).unwrap_or_else(|| payload.clone());
     with_story(|s| {
         if s.scenes[i].is_done() {
             s.scenes[i].version += 1;
         }
-        (s.scenes[i].payload, s.scenes[i].small) = (payload, small);
+        (s.scenes[i].payload, s.scenes[i].small, s.scenes[i].prompt) = (payload, small, Some(prompt));
         let is_low = hardware::read_current().free_ram_gb.is_some_and(|l| l < c.min_free_ram_gb);
         lighten(&mut s.scenes, i, if is_low { 0 } else { MEMORY });
     })
 }
 
-fn ask(c: &Config, task: String, reference: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
+/// L'immagine e il testo da cui è nata.
+type Drawn = (Vec<u8>, images::Sent);
+
+fn ask(c: &Config, task: String, reference: Option<Vec<u8>>) -> Result<Drawn, String> {
     let r = images::TaskRequest {
         task,
         file: "immagine.png".into(), // Non si usa: resta in memoria.
@@ -413,7 +431,8 @@ fn ask(c: &Config, task: String, reference: Option<Vec<u8>>) -> Result<Vec<u8>, 
         model: with_story(|s| s.image_model.clone())?,
         starting_images: reference.into_iter().collect(),
     };
-    images::in_memory(c, &r, &STOP)
+    let sent = images::sent(c, &r)?;
+    images::in_memory(c, &r, &STOP).map(|payload| (payload, sent))
 }
 
 pub fn wait_for_pc(c: &Config) -> Result<(), String> {

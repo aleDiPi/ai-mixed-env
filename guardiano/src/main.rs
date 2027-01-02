@@ -27,6 +27,7 @@ mod dashboard;
 mod qr;
 mod log_store;
 mod repetitions;
+mod scores;
 mod roles;
 mod story;
 mod tuning;
