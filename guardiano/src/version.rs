@@ -66,6 +66,12 @@ fn place(program: &Path) -> Option<(PathBuf, String, String)> {
     Some((cache.parent()?.into(), name(marketplace)?, name(plugin)?))
 }
 
+/// La cartella del plugin installato, la stessa per tutte le sue versioni.
+pub fn plugin_folder(program: &Path) -> Option<&Path> {
+    place(program)?;
+    program.ancestors().nth(3)
+}
+
 /// Come lo chiama Claude Code: `plugin@marketplace`. Manca se il programma non è installato come plugin.
 pub fn plugin_name() -> Option<String> {
     let (_, marketplace, plugin) = place(&std::env::current_exe().ok()?)?;
