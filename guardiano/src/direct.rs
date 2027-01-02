@@ -4,7 +4,7 @@ use crate::config::{self, Config, Preference};
 use crate::decision::{self, Decision};
 use crate::catalog::{Model, Category};
 use crate::model::{self, Turn};
-use crate::{counting, hardware, images, instructions, limits, engine, log_store, network, usage_level};
+use crate::{counting, hardware, images, instructions, limits, engine, log_store, network, story, usage_level};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Mutex;
@@ -33,6 +33,12 @@ struct Job {
     model: String,
     #[serde(rename = "errore")]
     error: Option<String>,
+    /// Il testo esatto dato a ogni modello di immagini, un passaggio dopo l'altro.
+    #[serde(rename = "prompt")]
+    prompts: Vec<images::Sent>,
+    /// Quante immagini sono pronte: con il doppio passaggio la prima si vede subito.
+    #[serde(rename = "pronte")]
+    done: u32,
     /// Il dispositivo che l'ha chiesto: gli altri non vedono il testo.
     #[serde(skip)]
     owner: u64,
@@ -48,6 +54,8 @@ static JOB: Mutex<Job> = Mutex::new(Job {
     text: String::new(),
     model: String::new(),
     error: None,
+    prompts: Vec::new(),
+    done: 0,
     owner: 0,
 });
 /// L'ultima immagine creata: la salva l'utente dalla pagina, se la vuole.
@@ -64,6 +72,8 @@ pub fn note(t: &str) {
     with_job(|l| l.note = t.into());
 }
 
+const PASS: &str = "passaggio ";
+
 pub fn working() -> bool {
     with_job(|l| l.in_progress)
 }
@@ -72,9 +82,10 @@ pub fn state() -> Value {
     let mut l = with_job(|l| l.clone());
     let step = images::progress();
     if l.in_progress && !step.is_empty() {
-        if l.image {
+        // Con il doppio passaggio la nota dice già a quale è arrivato.
+        if l.image && !l.note.starts_with(PASS) {
             l.note = step;
-        } else if l.story || l.comparison {
+        } else if l.image || l.story || l.comparison {
             l.note += &format!(", {step}");
         }
     }
@@ -88,6 +99,7 @@ pub fn state() -> Value {
     }
     if l.owner != network::caller() {
         l.text.clear();
+        l.prompts.clear();
         l.error = None;
     }
     json!(l)
@@ -129,6 +141,19 @@ struct Image {
     #[serde(rename = "modifica")]
     #[serde(default)]
     edit: bool,
+    /// Un altro modello modifica subito l'immagine appena creata.
+    #[serde(rename = "secondo")]
+    second: Option<SecondPass>,
+}
+
+#[derive(Deserialize)]
+struct SecondPass {
+    #[serde(rename = "modello")]
+    model: String,
+    /// Vuota: la stessa del primo.
+    #[serde(rename = "descrizione")]
+    #[serde(default)]
+    description: String,
 }
 
 /// L'ultima immagine creata da questa pagina.
@@ -335,9 +360,19 @@ pub fn image(v: Value) -> Result<Value, String> {
     if !images::installed(&config::read_current()?) {
         return Err("Nessun modello per le immagini: aggiungilo dalla casella Modelli.".into());
     }
-    if !a.model.is_empty() {
-        config::read_current()?.choose(&a.model, Category::Images)?;
+    let c = config::read_current()?;
+    let first = if a.model.is_empty() { c.for_images() } else { Some(c.choose(&a.model, Category::Images)?) };
+    if let Some(m) = first.filter(|_| a.edit) {
+        images::check_editor(m)?;
     }
+    let second = a.second.map(|s| {
+        images::check_editor(c.choose(&s.model, Category::Images)?)?;
+        let task = if s.description.trim().is_empty() { a.description.clone() } else { s.description };
+        let r = images::TaskRequest { task, file: "immagine.png".into(), width: a.width, height: a.height, seed: None, overwrite: false, model: s.model, starting_images: vec![vec![]] };
+        // Prima di creare la prima: la misura deve andare bene anche per la modifica.
+        r.verify().map(|()| r)
+    });
+    let second = second.transpose()?;
     let r = images::TaskRequest {
         task: a.description,
         file: "immagine.png".into(), // Non si usa: resta in memoria.
@@ -354,10 +389,24 @@ pub fn image(v: Value) -> Result<Value, String> {
         let _turn = turn()?;
         note("Preparazione della scheda video.");
         images::ready(c).map_err(|e| format!("Ora non si può: {e}."))?;
-        let payload = images::in_memory(c, &r, &STOP)?;
-        *CREATED.lock().unwrap_or_else(|e| e.into_inner()) = payload;
-        Ok(())
+        let Some(mut second) = second else { return create(c, &r).map(drop) };
+        note(&format!("{PASS}1 di 2"));
+        second.starting_images = vec![create(c, &r)?];
+        // Il primo può aver scaldato la scheda. Se il secondo non riesce, resta la prima immagine.
+        story::wait_for_pc(c)?;
+        note(&format!("{PASS}2 di 2"));
+        create(c, &second).map(drop)
     })
+}
+
+/// Crea l'immagine e la mette al posto dell'ultima.
+fn create(c: &Config, r: &images::TaskRequest) -> Result<Vec<u8>, String> {
+    let sent = images::sent(c, r)?;
+    with_job(|l| l.prompts.push(sent));
+    let payload = images::in_memory(c, r, &STOP)?;
+    *CREATED.lock().unwrap_or_else(|e| e.into_inner()) = payload.clone();
+    with_job(|l| l.done += 1);
+    Ok(payload)
 }
 
 #[cfg(test)]

@@ -19,6 +19,45 @@ pub enum Category {
     Images,
 }
 
+/// Un'aggiunta al modello di immagini. sd-cli la cerca per nome nella cartella indicata.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lora {
+    pub file: String,
+    #[serde(rename = "forza")]
+    #[serde(default = "strength")]
+    pub strength: f64,
+    #[serde(rename = "quando")]
+    #[serde(default)]
+    pub when: LoraUse,
+    /// La parola che la attiva, se chi la pubblica ne indica una: va in testa alla richiesta.
+    #[serde(rename = "parola")]
+    #[serde(default)]
+    pub trigger: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum LoraUse {
+    #[default]
+    #[serde(rename = "sempre")]
+    Always,
+    #[serde(rename = "creazione")]
+    Creation,
+    #[serde(rename = "modifica")]
+    Editing,
+}
+
+fn strength() -> f64 {
+    1.0
+}
+
+impl Lora {
+    /// Il nome con cui la richiesta la chiama: quello del file, senza estensione.
+    pub fn name(&self) -> String {
+        Path::new(&self.file).file_stem().unwrap_or_default().to_string_lossy().into_owned()
+    }
+}
+
 /// Il percorso del file identifica il modello.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -51,6 +90,12 @@ pub struct Model {
     #[serde(rename = "visione")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub vision: String,
+    /// Il file tokenizer.json che certi modelli vogliono a parte. Vuoto non si scrive, come la visione.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tokenizer: String,
+    #[serde(rename = "lora")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loras: Vec<Lora>,
 }
 
 fn ram() -> f64 {
@@ -67,7 +112,18 @@ fn guidance() -> f64 {
 
 impl Model {
     pub fn new_one(file: &str, category: Category) -> Self {
-        Model { file: file.into(), name: name_from_file(file), category, ram_gb: ram(), encoder: String::new(), vae: String::new(), steps: steps(), guidance: guidance(), sequence: String::new(), vision: String::new() }
+        Model { file: file.into(), name: name_from_file(file), category, ram_gb: ram(), encoder: String::new(), vae: String::new(), steps: steps(), guidance: guidance(), sequence: String::new(), vision: String::new(), tokenizer: String::new(), loras: vec![] }
+    }
+
+    /// Il testo esatto che riceve il modello: la richiesta, più ciò che accende le LoRA.
+    pub fn prompt(&self, task: &str, editing: bool) -> String {
+        let active: Vec<&Lora> = self.loras.iter().filter(|l| l.when == LoraUse::Always || (l.when == LoraUse::Editing) == editing).collect();
+        let mut t: String = active.iter().filter(|l| !l.trigger.is_empty()).map(|l| format!("{}, ", l.trigger)).collect();
+        t += task;
+        for l in active {
+            t += &format!("<lora:{}:{}>", l.name(), l.strength);
+        }
+        t
     }
 
     /// Lo dichiara il nome del file: è solo un'etichetta.
@@ -141,6 +197,9 @@ impl Config {
         }) {
             return Err(format!("{}: la sequenza dei passi è fatta di numeri separati da virgole, senza spazi, o di un nome noto a sd-cli.", m.name));
         }
+        for m in &self.models {
+            verify_loras(m).map_err(|e| format!("{}: {e}", m.name))?;
+        }
         for (role, file, category) in [
             ("Modello principale", &self.normal_model, Category::Text),
             ("Modello leggero", &self.light_model, Category::Text),
@@ -154,6 +213,30 @@ impl Config {
         }
         if self.local_role.is_empty() { Err("Modello locale: scegli Automatico o un modello.".into()) } else { Ok(()) }
     }
+}
+
+/// Nome e forza finiscono dentro la richiesta, tra segni che sd-cli interpreta.
+fn verify_loras(m: &Model) -> Result<(), String> {
+    for (i, l) in m.loras.iter().enumerate() {
+        let name = l.name();
+        if l.file.is_empty() || name.is_empty() || name.contains([':', '<', '>']) {
+            return Err("il nome del file di una LoRA non può contenere i segni : < >.".into());
+        }
+        if !(0.0..=2.0).contains(&l.strength) {
+            return Err(format!("LoRA {name}: la forza va da 0 a 2."));
+        }
+        if l.trigger.chars().count() > 100 || l.trigger.chars().any(|c| c.is_control() || "<>".contains(c)) {
+            return Err(format!("LoRA {name}: la parola che la attiva è al massimo di 100 caratteri, senza < e >."));
+        }
+        if m.loras[..i].iter().any(|x| x.name() == name) {
+            return Err(format!("la LoRA {name} c'è già."));
+        }
+        // sd-cli accetta una cartella sola.
+        if Path::new(&l.file).parent() != Path::new(&m.loras[0].file).parent() {
+            return Err("le LoRA di un modello devono stare tutte nella stessa cartella.".into());
+        }
+    }
+    Ok(())
 }
 
 pub const AUTOMATIC: &str = "automatico";
@@ -211,7 +294,7 @@ fn guess(f: &Path, contents: Option<&Contents>) -> Option<Category> {
     match contents.map(|c| c.kind) {
         Some(Kind::Image) => return Some(Category::Images),
         Some(Kind::Text) => return Some(Category::Text),
-        Some(Kind::Vision | Kind::Vae | Kind::Encoder | Kind::T5) => return None,
+        Some(Kind::Vision | Kind::Vae | Kind::Encoder | Kind::T5 | Kind::Lora) => return None,
         _ => {}
     }
     // Il contenuto non lo dice: resta il nome.
@@ -279,6 +362,7 @@ pub fn search(path: &str) -> Result<Value, String> {
             v["encoder"] = json!(r.encoder);
             v["vae"] = json!(r.vae);
             v["visione"] = json!(r.vision);
+            v["tokenizer"] = json!(r.tokenizer);
             v["note"] = json!(r.notes);
         }
         found_items.push(v);
@@ -320,6 +404,24 @@ mod tests {
             serde_json::from_value::<Config>(v).unwrap().verify().unwrap();
         }
         assert!(!needs_conversion(&json!({})) && !needs_conversion(&json!({"contesto": 4096})));
+    }
+
+    #[test]
+    fn the_prompt_turns_on_the_right_loras() {
+        let lora = |file: &str, strength, when, trigger: &str| Lora { file: file.into(), strength, when, trigger: trigger.into() };
+        let mut m = Model::new_one("/i.gguf", Category::Images);
+        assert_eq!(m.prompt("a fox", true), "a fox");
+        m.loras = vec![lora("/l/stile.gguf", 0.8, LoraUse::Always, "my_style"), lora("/l/cambia.v2.safetensors", 1.0, LoraUse::Editing, ""), lora("/l/crea.gguf", 0.5, LoraUse::Creation, "")];
+        assert_eq!(m.prompt("a fox", false), "my_style, a fox<lora:stile:0.8><lora:crea:0.5>");
+        assert_eq!(m.prompt("a fox", true), "my_style, a fox<lora:stile:0.8><lora:cambia.v2:1>");
+        let verify = |loras: Vec<Lora>| Config { models: vec![Model { loras, ..m.clone() }], ..Config::default() }.verify();
+        verify(m.loras.clone()).unwrap();
+        for bad in [lora("/l/a<b.gguf", 1.0, LoraUse::Always, ""), lora("/l/a.gguf", 3.0, LoraUse::Always, ""), lora("/l/a.gguf", 1.0, LoraUse::Always, "<x"), lora("/altra/a.gguf", 1.0, LoraUse::Always, ""), lora("/l/stile.gguf", 1.0, LoraUse::Always, "")] {
+            assert!(verify(vec![m.loras[0].clone(), bad]).is_err());
+        }
+        // Senza i campi nuovi la configurazione resta leggibile dalle versioni precedenti.
+        let t = json!(Model::new_one("/i.gguf", Category::Images)).to_string();
+        assert!(!t.contains("lora") && !t.contains("tokenizer"));
     }
 
     #[test]

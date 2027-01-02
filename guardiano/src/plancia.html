@@ -73,7 +73,7 @@ dialog::backdrop{background:#000a}
 dialog h2{font-size:1.05rem;margin:22px 0 0}
 .testa h2{font-size:1.15rem;margin:0}
 .testa{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 calc(-1*var(--lato));padding:10px var(--lato);background:var(--riquadro);border-bottom:1px solid var(--linea)}
-.spiega{color:var(--tenue);margin:12px 0 0;font-size:.925rem}
+.spiega{color:var(--tenue);margin:12px 0 0;font-size:.925rem;overflow-wrap:anywhere}
 .messaggi{height:calc(100dvh - 400px);min-height:180px;overflow:auto;overscroll-behavior:contain;margin-top:14px;padding:4px 14px;background:var(--campo);border:1px solid var(--linea);border-radius:8px}
 .messaggio{margin:14px 0;overflow-wrap:anywhere}
 .messaggio>b{display:block;font-size:.875rem;font-weight:600;color:var(--verde)}
@@ -152,6 +152,14 @@ th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--linea
 .miniatura{height:64px;border-radius:8px}
 .misure td,.misure th{white-space:normal;width:34%;font-variant-numeric:tabular-nums}
 .misure .meglio{color:var(--verde);font-weight:600}
+.punti{display:flex;flex-wrap:wrap;gap:4px 18px;margin:8px 0 0;font-size:.85rem;color:var(--tenue)}
+.punti>span{display:inline-flex;align-items:center;gap:7px}
+.barrette{display:inline-flex;gap:3px}
+.barrette i{width:6px;height:14px;border-radius:2px;background:var(--linea)}
+.barrette i.piena{background:var(--verde)}
+.modello .punti{margin:4px 0 2px}
+.inviato{margin-top:12px}
+.inviato .link{margin-top:6px;white-space:pre-wrap;user-select:text}
 .palco{position:relative;margin:14px 0 0;background:#000;border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
 .palco .scena{position:relative;aspect-ratio:1024/688;max-height:46vh;display:flex;align-items:center;justify-content:center;min-height:0}
 .palco img{display:block;max-width:100%;max-height:100%;cursor:zoom-in}
@@ -258,7 +266,7 @@ async function enter(){
 }
 // Su un telefono il cursore aprirebbe la tastiera sopra la pagina.
 const focusOn=e=>{if(!isTouch)e.focus()};
-let config,configTime,adviceMap,caps,state,token,refreshPopup,cut=false;
+let config,configTime,scores={},adviceMap,caps,state,token,refreshPopup,cut=false;
 const num=(v,d=1)=>v.toLocaleString('it-IT',{maximumFractionDigits:d,useGrouping:false});
 const percentField=(n,t,x)=>({n,t,u:'%',min:0,max:100,...x}), OFF_HINT='0 disattiva il controllo.';
 const h=()=>state.hardware;
@@ -267,6 +275,19 @@ const findModel=f=>config.modelli.find(m=>m.file===f),ofCategory=t=>config.model
 const CATEGORIES={testo:'Testo',immagini:'Immagini'};
 // Il nome del file dice se al modello sono stati tolti i rifiuti.
 const uncensoredTag=p=>/abliterat|uncensored|heretic/i.test(p)?', uncensored':'';
+// I punteggi sono facoltativi: senza, non si mostra nulla e il modello si può provare in tutto.
+const canEdit=f=>scores[f]?.modifica!==0;
+function scoreBars(file){
+ const s=scores[file],rows=[['velocita','Velocità'],['modifica','Modifica'],['qualita','Qualità']].filter(([k])=>s?.[k]!=null);
+ return rows.length?el('span',{className:'punti'},...rows.map(([k,t])=>{const b=el('span',{className:'barrette',title:k==='modifica'&&!s[k]?'Non sa modificare le immagini':`${s[k]} su 5`},...[1,2,3,4,5].map(n=>el('i',{className:n<=s[k]?'piena':''})));b.setAttribute('role','img');b.setAttribute('aria-label',b.title);return el('span',{},t,b)})):null;
+}
+// I punteggi del modello scelto, sotto la casella che lo sceglie.
+function scoresOf(picks){const box=el('div'),show=()=>box.replaceChildren(...picks().flatMap(m=>{const b=scoreBars(m.value||m);return b?[b]:[]}));return {box,show}}
+// Il testo esatto ricevuto dal modello. Resta aperto se l'utente l'ha aperto.
+function sentPrompt(list,title='Prompt inviato'){
+ const rows=(list||[]).filter(Boolean);if(!rows.length)return null;
+ return el('details',{className:'inviato',open:!!sentPrompt.aperto,ontoggle:e=>sentPrompt.aperto=e.target.open},el('summary',{textContent:title}),...rows.map(p=>el('div',{},rows.length>1?el('b',{className:'sotto',textContent:p.modello}):null,el('span',{className:'link',textContent:p.testo}),el('div',{className:'riga'},copyButton('Copia',()=>p.testo)))));
+}
 // L'immagine in lavorazione, chiesta da Claude o da questa pagina.
 const drawing=()=>state.coda.find(x=>x.in_corso&&x.tipo==='immagine')||(state.diretto.in_corso&&state.diretto.immagine?state.diretto:null);
 function timeLeft(f){const m=Math.max(0,Math.round((f.azzeramento-state.ora)/60));return m>=1440?Math.round(m/1440)+' giorni':m>=60?Math.floor(m/60)+' h '+m%60+' min':m+' min'}
@@ -332,7 +353,7 @@ async function save(n,v){
  if(LEVEL_FIELDS.includes(n)&&config.preferenza==='cloud')throw new Error('Con Solo cloud non si cambia: scegli prima Automatico o Preferisci locale.');
  const chosen=LEVEL_FIELDS.includes(n)&&!isManual()?{...Object.fromEntries(LEVEL_FIELDS.map(x=>[x,inEffect(x)])),uso_pc:'personalizzato'}:{};
  const c={...config,...chosen,[n]:v};await api('/api/config',c);await readConfig();render()}
-async function readConfig(){const r=await api('/api/config');config=r.config;adviceMap=r.consigli;caps=r.tetti}
+async function readConfig(){const r=await api('/api/config');config=r.config;scores=r.punteggi||{};adviceMap=r.consigli;caps=r.tetti}
 
 // Casella di modifica: conferma e annulla compaiono dentro, appena cambi qualcosa.
 function fieldBox(id,fieldLabel,inputs,readValue,setValue,original,confirmSave){
@@ -452,7 +473,7 @@ function openTile(c){refreshPopup=null;openPopup(c.nome,c.spiega,c.consumo&&cons
 const MODELS_TILE=()=>TILES.find(c=>c.elenco);
 function modelList(){
  const row=m=>{const r=[m.file===config.modello_normale&&'principale',m.file===config.modello_leggero&&'leggero',m.file===config.modello_immagini&&'in uso'].filter(Boolean),b=el('button',{type:'button',textContent:'Apri',onclick:()=>openModel(m.file)});b.setAttribute('aria-label','Apri '+m.nome);
-  return el('div',{className:'scatola modello'},el('span',{},el('b',{textContent:m.nome}),el('span',{className:'sotto',textContent:[CATEGORIES[m.tipo].toLowerCase()+uncensoredTag(m.file),...r].join(', ')})),b)};
+  return el('div',{className:'scatola modello'},el('span',{},el('b',{textContent:m.nome}),el('span',{className:'sotto',textContent:[CATEGORIES[m.tipo].toLowerCase()+uncensoredTag(m.file),...r].join(', ')}),scoreBars(m.file)),b)};
  return el('div',{className:'parametro'},el('label',{textContent:'Disponibili'}),...config.modelli.map(row),config.modelli.length?null:el('p',{className:'sotto',textContent:'Nessun modello. Aggiungi un file che hai già scaricato: il Guardiano non scarica nulla.'}),el('button',{type:'button',textContent:'Aggiungi un modello',onclick:openAdd}));
 }
 async function saveAll(c){await api('/api/config',c);await readConfig();state=await api('/api/stato');render()}
@@ -462,7 +483,7 @@ function openModel(file,hint=''){
  refreshPopup=null;
  const m=findModel(file),isImage=m.tipo==='immagini',source=(n,advice)=>({leggi:()=>findModel(file)[n]??'',salva:v=>saveAll({...config,modelli:config.modelli.map(x=>x.file===file?{...x,[n]:v}:x)}),consiglio:advice});
  const fields=[[{n:'nome',f:1,t:'Nome',a:'Quello mostrato qui e a Claude.'}],[{n:'ram_gb',t:'Tetto di RAM',u:'GB',min:1,max:24,passo:.5,a:'Vale dal prossimo avvio.'},isImage?{valore:4}:caps[file]],
-  ...(isImage?[[{n:'encoder',f:1,t:'Lettore delle descrizioni',a:'Il file chiamato text encoder. Vuoto se il modello contiene già tutto.'}],[{n:'vae',f:1,t:'Decodificatore',a:'Il file chiamato vae. Vuoto se il modello contiene già tutto.'}],[{n:'visione',f:1,t:'Visione',a:'Il file chiamato mmproj. Serve solo per modificare le immagini, e non a tutti i modelli.'}],[{n:'passi',t:'Passi per immagine',u:'',min:1,max:50,a:'Più passi, più tempo.'},{valore:16}],[{n:'guida',t:'Aderenza alla descrizione',u:'',min:0,max:15,passo:.5,a:'La chiamano cfg: 1 per i modelli rapidi, circa 7 per gli altri.'},{valore:1}],[{n:'sequenza',f:1,t:'Sequenza dei passi',a:'La chiamano sigmas. Solo per i modelli rapidi che la richiedono: numeri separati da virgole, oppure un nome che sd-cli conosce. Di solito resta vuota.'}]]:[])];
+  ...(isImage?[[{n:'encoder',f:1,t:'Lettore delle descrizioni',a:'Il file chiamato text encoder. Vuoto se il modello contiene già tutto.'}],[{n:'vae',f:1,t:'Decodificatore',a:'Il file chiamato vae. Vuoto se il modello contiene già tutto.'}],[{n:'visione',f:1,t:'Visione',a:'Il file chiamato mmproj. Serve solo per modificare le immagini, e non a tutti i modelli.'}],[{n:'tokenizer',f:1,t:'Tokenizer',a:'Il file tokenizer.json, solo per i modelli che lo chiedono. Di solito resta vuoto.'}],[{n:'passi',t:'Passi per immagine',u:'',min:1,max:50,a:'Più passi, più tempo.'},{valore:16}],[{n:'guida',t:'Aderenza alla descrizione',u:'',min:0,max:15,passo:.5,a:'La chiamano cfg: 1 per i modelli rapidi, circa 7 per gli altri.'},{valore:1}],[{n:'sequenza',f:1,t:'Sequenza dei passi',a:'La chiamano sigmas. Solo per i modelli rapidi che la richiedono: numeri separati da virgole, oppure un nome che sd-cli conosce. Di solito resta vuota.'}]]:[])];
  const outcome=el('p',{className:'sotto',role:'status'}),removeButton=el('button',{type:'button',textContent:'Togli dall\'elenco'});
  let sure=false;
  removeButton.onclick=async()=>{
@@ -471,7 +492,16 @@ function openModel(file,hint=''){
   for(const r of ROLES)if(c[r]===file)c[r]=r==='ruolo_locale'?'automatico':'';
   try{await saveAll(c);openTile(MODELS_TILE())}catch(x){outcome.className='sotto errore';outcome.textContent=x.message}
  };
- openPopup(m.nome,CATEGORIES[m.tipo]+uncensoredTag(file)+'. '+file,hint?el('p',{className:'sotto fatto',role:'status',textContent:hint}):null,...fields.map(([c,k])=>parameter(c,source(c.n,k))),el('div',{className:'riga'},backButton(),el('div',{className:'fine'},removeButton)),outcome);
+ openPopup(m.nome,CATEGORIES[m.tipo]+uncensoredTag(file)+'. '+file,hint?el('p',{className:'sotto fatto',role:'status',textContent:hint}):null,isImage?scoreBars(file):null,...fields.map(([c,k])=>parameter(c,source(c.n,k))),...(isImage?loraPanel(file):[]),el('div',{className:'riga'},backButton(),el('div',{className:'fine'},removeButton)),outcome);
+}
+// Le aggiunte al modello: ognuna ha una forza e può valere solo quando si crea o quando si modifica.
+function loraPanel(file){
+ const all=()=>findModel(file).lora||[],store=lora=>saveAll({...config,modelli:config.modelli.map(x=>x.file===file?{...x,lora}:x)}),label=f=>f.split(/[\\/]/).pop().replace(/\.[^.]+$/,'');
+ return [...all().map((l,i)=>{
+  const source=n=>({leggi:()=>all()[i]?.[n]??'',salva:v=>store(all().map((x,k)=>k===i?{...x,[n]:v}:x))}),note=el('p',{className:'sotto errore',role:'status'});
+  return el('details',{},el('summary',{textContent:'LoRA: '+label(l.file)}),parameter({n:`forza-${i}`,f:1,t:'Forza',u:'',min:0,max:2,passo:.05,a:'1 è la forza piena.'},source('forza')),parameter({n:`quando-${i}`,f:1,t:'Quando usarla',s:{sempre:'Sempre',creazione:'Solo per creare',modifica:'Solo per modificare'}},source('quando')),parameter({n:`parola-${i}`,f:1,t:'Parola che la attiva',a:'Se la pagina della LoRA ne indica una: va da sola in testa alla descrizione.'},source('parola')),
+   el('div',{className:'riga'},el('button',{type:'button',textContent:'Togli questa LoRA',onclick:async()=>{try{await store(all().filter((_,k)=>k!==i));openModel(file)}catch(x){note.textContent=x.message}}})),note);
+ }),parameter({n:'lora-nuova',f:1,t:'Aggiungi una LoRA',a:'Il percorso completo del file. Se sono più di una, devono stare nella stessa cartella.'},{leggi:()=>'',salva:async v=>{await store([...all(),{file:v}]);openModel(file)}})];
 }
 function openAdd(){
  refreshPopup=null;
@@ -479,7 +509,7 @@ function openAdd(){
  const entry=x=>{
   const category=el('select',{},...Object.entries(CATEGORIES).map(([v,t])=>el('option',{value:v,textContent:t}))),b=el('button',{type:'button',textContent:'Aggiungi'}),note=el('span',{className:'sotto',textContent:x.file});
   // I file che completano un modello di immagini, trovati accanto e con le misure giuste.
-  const extra=Object.fromEntries(['encoder','vae','visione'].filter(k=>x[k]).map(k=>[k,x[k]])),names={encoder:'lettore delle descrizioni',vae:'decodificatore',visione:'visione'},found=Object.keys(extra).map(k=>names[k]);
+  const extra=Object.fromEntries(['encoder','vae','visione','tokenizer'].filter(k=>x[k]).map(k=>[k,x[k]])),names={encoder:'lettore delle descrizioni',vae:'decodificatore',visione:'visione',tokenizer:'tokenizer'},found=Object.keys(extra).map(k=>names[k]);
   const about=x.tipo==='immagini'&&x.note?[found.length?'Trovati anche: '+found.join(', ')+'.':'',...x.note.map(t=>t+'.')].filter(Boolean).join(' '):'';
   category.value=x.tipo;category.setAttribute('aria-label','Tipo di '+x.nome);b.setAttribute('aria-label','Aggiungi '+x.nome);
   b.onclick=async()=>{
@@ -538,10 +568,10 @@ function openTasks(){refreshPopup=null;
 }
 
 // --- Uso diretto, senza Claude. Conversazione e immagini restano solo in questa pagina. ---
-let messages=[],requestNumber=null,followed=null,photo=null,lastDescription='',translating=false,original='';
+let messages=[],requestNumber=null,followed=null,photo=null,firstPhoto=null,shownCount=0,lastDescription='',translating=false,original='';
 const chatState={bozza:'',modello:'',ragiona:false};
 // Con un solo modello non c'è nulla da scegliere.
-function chooseModel(category,emptyLabel){const v=ofCategory(category);if(v.length<2)return null;const s=el('select',{},emptyLabel&&el('option',{value:'',textContent:emptyLabel}),...v.map(m=>el('option',{value:m.file,textContent:m.nome+uncensoredTag(m.file)})));s.setAttribute('aria-label','Modello');return s}
+function chooseModel(category,emptyLabel,only=()=>true){const v=ofCategory(category).filter(m=>only(m.file));if(v.length<2)return null;const s=el('select',{},emptyLabel&&el('option',{value:'',textContent:emptyLabel}),...v.map(m=>el('option',{value:m.file,textContent:m.nome+uncensoredTag(m.file)})));s.setAttribute('aria-label','Modello');return s}
 // Segue la richiesta in corso, anche se la finestra è chiusa.
 async function follow(){
  let d;try{d=await api('/api/diretto')}catch{return setTimeout(follow,2000)}
@@ -558,8 +588,9 @@ async function follow(){
   const r=messages.at(-1);r.testo=d.testo;r.nome=d.modello;r.nota=d.nota;r.errore=d.errore;
   // Senza risposta la domanda torna nella casella, pronta da rimandare.
   if(!d.in_corso&&!d.testo){messages.pop();const m=messages.pop();chatState.bozza=chatState.bozza||m.testo;chatState.errore=d.errore}
- }else if(!d.in_corso&&!d.errore){
-  try{const r=await fetch('/api/immagine',{headers:{'X-Guardiano':key}});if(!r.ok)throw new Error(await r.text());const b=await r.blob();if(photo)URL.revokeObjectURL(photo.src);photo={src:URL.createObjectURL(b),nome:photoName()}}catch(x){d.errore='Non riesco a mostrare l\'immagine: '+x.message}
+ }else if(d.pronte>shownCount){
+  // Con il doppio passaggio la prima immagine si vede mentre il secondo modello lavora, e poi resta da confrontare.
+  try{const r=await fetch('/api/immagine',{headers:{'X-Guardiano':key}});if(!r.ok)throw new Error(await r.text());const b=await r.blob();if(firstPhoto)URL.revokeObjectURL(firstPhoto.src);firstPhoto=null;if(shownCount)firstPhoto=photo;else if(photo)URL.revokeObjectURL(photo.src);photo={src:URL.createObjectURL(b),nome:photoName()};shownCount=d.pronte}catch(x){d.errore=d.errore||'Non riesco a mostrare l\'immagine: '+x.message}
  }
  refreshDirect?.();lens.aggiorna();
  if(d.in_corso)setTimeout(follow,300);
@@ -567,7 +598,7 @@ async function follow(){
 let refreshDirect=null;
 function photoName(){const d=new Date(),n=x=>String(x).padStart(2,'0');return `immagine-${d.getFullYear()}-${n(d.getMonth()+1)}-${n(d.getDate())}-${n(d.getHours())}${n(d.getMinutes())}${n(d.getSeconds())}.png`}
 const isWorking=()=>!!followed?.in_corso;
-async function ask(via,data){const r=await api(via,data);requestNumber=r.numero;translating=via==='/api/traduci';followed={in_corso:true,immagine:via==='/api/immagine',confronto:via==='/api/confronto',storia:['/api/storia','/api/prosegui','/api/scena'].includes(via),traduce:translating,nota:''};follow()}
+async function ask(via,data){const r=await api(via,data);requestNumber=r.numero;if(via==='/api/immagine')shownCount=0;translating=via==='/api/traduci';followed={in_corso:true,immagine:via==='/api/immagine',confronto:via==='/api/confronto',storia:['/api/storia','/api/prosegui','/api/scena'].includes(via),traduce:translating,nota:''};follow()}
 function richText(t){
  // I blocchi tra ``` diventano riquadri di codice; il resto è testo semplice, mai HTML.
  return t.split(/^```/m).map((p,i)=>{
@@ -686,24 +717,34 @@ function openCreate(){
  t.setAttribute('aria-label','Descrizione');f.setAttribute('aria-label','Formato');f.value=openCreate.formato||'1';
  const resolution=el('select',{}),slowNote=el('p',{className:'sotto'});resolution.setAttribute('aria-label','Risoluzione');
  // Quando si modifica, anche l'immagine di partenza occupa memoria video.
- const choose=()=>{openCreate.formato=f.value;const v=wantsEdit()?Math.min(openCreate.base||1024,1024):openCreate.base||1024;resolution.replaceChildren(...Object.entries(RESOLUTIONS).map(([b,n])=>el('option',{value:b,textContent:`${n}, ${sizes(f.value,+b).join('x')}`,disabled:wantsEdit()&&b>1024})));resolution.value=v;slowNote.hidden=!(wantsEdit()||v>1024);setText(slowNote,wantsEdit()?'Per le modifiche la risoluzione arriva a Normale.':'Richiede diversi minuti e quasi tutta la memoria video.')};
+ const choose=()=>{openCreate.formato=f.value;const small=wantsEdit()||isDouble(),v=small?Math.min(openCreate.base||1024,1024):openCreate.base||1024;resolution.replaceChildren(...Object.entries(RESOLUTIONS).map(([b,n])=>el('option',{value:b,textContent:`${n}, ${sizes(f.value,+b).join('x')}`,disabled:small&&b>1024})));resolution.value=v;secondRow.hidden=secondText.hidden=!isDouble();secondBars.show();twoLabel.hidden=wantsEdit()||!editors.length;slowNote.hidden=!(small||v>1024);setText(slowNote,small?'Per le modifiche la risoluzione arriva a Normale.':'Richiede diversi minuti e quasi tutta la memoria video.')};
  f.onchange=choose;resolution.onchange=()=>{openCreate.base=+resolution.value;choose()};
- const m=chooseModel('immagini');if(m)m.value=findModel(openCreate.modello)?openCreate.modello:config.modello_immagini;
+ const pickBox=el('span',{style:'display:contents'}),bars=scoresOf(()=>[m||config.modello_immagini]),secondBars=scoresOf(()=>isDouble()?[secondModel]:[]);let m=null;
+ // Per le modifiche si sceglie solo tra chi le sa fare.
+ const fillModels=()=>{m=chooseModel('immagini','',f=>!wantsEdit()||canEdit(f));const only=ofCategory('immagini').filter(x=>!wantsEdit()||canEdit(x.file));if(!m&&only.length&&only[0].file!==config.modello_immagini)m=el('select',{},el('option',{value:only[0].file,textContent:only[0].nome}));if(m){m.setAttribute('aria-label','Modello');const want=findModel(openCreate.modello)?openCreate.modello:config.modello_immagini;m.value=want;if(m.selectedIndex<0)m.selectedIndex=0;m.onchange=()=>{openCreate.modello=m.value;bars.show()}}pickBox.replaceChildren(...m?[m]:[]);bars.show()};
+ // Il secondo passaggio: un altro modello modifica subito l'immagine appena creata.
+ const editors=ofCategory('immagini').filter(x=>canEdit(x.file)),two=el('input',{type:'checkbox',checked:!!openCreate.doppio}),twoLabel=el('label',{},two,' Doppio passaggio'),secondModel=el('select',{},...editors.map(x=>el('option',{value:x.file,textContent:x.nome+uncensoredTag(x.file)}))),secondText=el('textarea',{className:'scritto',value:openCreate.cambio||'',placeholder:'Che cosa cambiare nel secondo passaggio. Vuoto: usa la stessa descrizione'}),isDouble=()=>two.checked&&!wantsEdit()&&editors.length>0;
+ secondModel.setAttribute('aria-label','Modello del secondo passaggio');secondText.setAttribute('aria-label','Che cosa cambiare nel secondo passaggio');if(editors.some(x=>x.file===openCreate.secondo))secondModel.value=openCreate.secondo;
+ secondModel.onchange=()=>{openCreate.secondo=secondModel.value;secondBars.show()};secondText.oninput=()=>openCreate.cambio=secondText.value;
  const createButton=el('button',{type:'button',className:'usa',textContent:'Crea'}),stopNow=el('button',{type:'button',textContent:'Ferma'}),download=el('button',{type:'button',textContent:'Scarica',onclick:()=>el('a',{href:photo.src,download:photo.nome}).click()});
- const mod=el('input',{type:'checkbox'}),startFrom=el('label',{},mod,' Modifica questa immagine'),wantsEdit=()=>mod.checked&&!!photo;
- mod.onchange=()=>{t.placeholder=wantsEdit()?'Che cosa cambiare e che cosa lasciare uguale':'Soggetto, stile, luce, colori, inquadratura';createButton.textContent=wantsEdit()?'Modifica':'Crea';choose();if(wantsEdit()){t.value=lastDescription=original='';refreshDirect();t.focus()}};
- choose();
+ const mod=el('input',{type:'checkbox'}),startFrom=el('label',{},mod,' Modifica questa immagine'),wantsEdit=()=>mod.checked&&!!photo,secondRow=el('div',{className:'riga'},el('label',{},'Poi modifica con ',secondModel)),sentBox=el('div'),firstBox=el('div',{className:'confronto'});let drawnSent='',drawnFirst='';
+ two.onchange=()=>{openCreate.doppio=two.checked;choose()};
+ mod.onchange=()=>{t.placeholder=wantsEdit()?'Che cosa cambiare e che cosa lasciare uguale':'Soggetto, stile, luce, colori, inquadratura';createButton.textContent=wantsEdit()?'Modifica':'Crea';choose();fillModels();if(wantsEdit()){t.value=lastDescription=original='';refreshDirect();t.focus()}};
+ choose();fillModels();
  const translation=translator(t,outcome);
  refreshDirect=()=>{
   const isMine=followed?.immagine||followed?.traduce,tr=translation.sync();
-  stopNow.hidden=!(isWorking()&&isMine);createButton.hidden=!stopNow.hidden;createButton.disabled=isWorking();download.hidden=img.hidden=startFrom.hidden=!photo;
+  stopNow.hidden=!(isWorking()&&isMine);createButton.hidden=!stopNow.hidden;createButton.disabled=isWorking();download.hidden=img.hidden=!photo;startFrom.hidden=!photo||!editors.length;
+  for(const x of [two,secondModel,secondText])x.disabled=isWorking();
+  if(followed?.immagine){const k=JSON.stringify(followed.prompt||[]);if(k!==drawnSent){drawnSent=k;const p=sentPrompt(followed.prompt);sentBox.replaceChildren(...p?[p]:[])}}
+  if((firstPhoto?.src||'')!==drawnFirst){drawnFirst=firstPhoto?.src||'';const big=()=>lens.apri(()=>firstPhoto);firstBox.replaceChildren(...firstPhoto?[el('figure',{className:'prima comune'},el('figcaption',{textContent:'Primo passaggio'}),el('button',{type:'button',style:'padding:0;border:0',onclick:big},el('img',{className:'creata',src:firstPhoto.src,alt:'Immagine del primo passaggio, apri ingrandita'})))]:[])}
   if(photo&&img.src!==photo.src)img.src=photo.src;
-  if(isMine){outcome.className='sotto'+(followed.errore?' errore':'');setText(outcome,followed.errore||(followed.traduce?translation.text(tr,createButton.textContent):followed.in_corso?'In lavorazione'+(followed.nota?': '+followed.nota:'')+'. Può servire più di un minuto.':'Fatto. Premi Scarica per tenerla: sparisce se ne crei un\'altra o chiudi la pagina.'))}
+  if(isMine){outcome.className='sotto'+(followed.errore?' errore':'');setText(outcome,followed.errore||(followed.traduce?translation.text(tr,createButton.textContent):followed.in_corso?'In lavorazione'+(followed.nota?': '+followed.nota:'')+(isDouble()?'. I due modelli lavorano uno dopo l\'altro.':'. Può servire più di un minuto.'):'Fatto. Premi Scarica per tenerla: sparisce se ne crei un\'altra o chiudi la pagina.'))}
  };
- createButton.onclick=async()=>{const [width,height]=sizes(f.value,+resolution.value);try{await ask('/api/immagine',{descrizione:t.value,larghezza:width,altezza:height,modello:m?(openCreate.modello=m.value):'',modifica:wantsEdit()});refreshDirect()}catch(x){outcome.className='sotto errore';outcome.textContent=x.message}};
+ createButton.onclick=async()=>{const [width,height]=sizes(f.value,+resolution.value);try{await ask('/api/immagine',{descrizione:t.value,larghezza:width,altezza:height,modello:m?m.value:'',modifica:wantsEdit(),...isDouble()&&{secondo:{modello:secondModel.value,descrizione:secondText.value}}});refreshDirect()}catch(x){outcome.className='sotto errore';outcome.textContent=x.message}};
  stopNow.onclick=()=>api('/api/ferma',{}).catch(()=>{});
  const guide=instructionsPanel('traduzione','Istruzioni per la traduzione');guide.hidden=!state.azioni.chat;
- openPopup('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',el('div',{className:'traducibile'},t,translation.button),el('div',{className:'riga'},m,f,resolution,el('div',{className:'fine'},download,stopNow,createButton)),slowNote,outcome,startFrom,img,guide);
+ openPopup('Crea immagine','Usa una descrizione lunga e precisa. Molti modelli rendono meglio in inglese.',el('div',{className:'traducibile'},t,translation.button),el('div',{className:'riga'},pickBox,f,resolution,el('div',{className:'fine'},download,stopNow,createButton)),bars.box,el('div',{className:'riga'},twoLabel),secondRow,secondBars.box,secondText,slowNote,outcome,startFrom,img,firstBox,sentBox,guide);
  $('popup').classList.add('largo');refreshDirect();focusOn(t);
 }
 // --- Confronto tra due modelli: stessa descrizione e stesso seme, uno dopo l'altro. ---
@@ -750,7 +791,7 @@ const comparer=(()=>{
   };
   const figure=(m,i)=>{
    const f=photos[i],img=picture(i,'Immagine di '+m.nome);
-   return el('figure',{},el('figcaption',{textContent:m.nome}),img||el('div',{className:'vuota'+(m.errore?' errore':''),textContent:m.errore||(m.in_corso?'In lavorazione':isWorking()&&followed.confronto?'In attesa del suo turno':'Non creata')}),f?el('button',{type:'button',textContent:'Scarica',onclick:()=>el('a',{href:f.src,download:f.nome}).click()}):null);
+   return el('figure',{},el('figcaption',{textContent:m.nome}),img||el('div',{className:'vuota'+(m.errore?' errore':''),textContent:m.errore||(m.in_corso?'In lavorazione':isWorking()&&followed.confronto?'In attesa del suo turno':'Non creata')}),f?el('button',{type:'button',textContent:'Scarica',onclick:()=>el('a',{href:f.src,download:f.nome}).click()}):null,sentPrompt([m.prompt]));
   };
   const [a,b]=d.modelli.map(m=>m.misure),names=d.modelli.map(m=>m.nome),notes=[];
   for(const m of d.modelli)if(m.misure){
@@ -770,17 +811,19 @@ const comparer=(()=>{
   const shape=()=>start?start.forma:f.value;
   const choose=()=>{openCreate.formato=f.value;resolution.replaceChildren(...Object.entries(RESOLUTIONS).map(([b,n])=>el('option',{value:b,textContent:`${n}, ${sizes(shape(),+b).join('x')}`,disabled:!!start&&b>1024})));resolution.value=start?Math.min(openCreate.base||1024,1024):openCreate.base||1024};
   f.onchange=choose;resolution.onchange=()=>openCreate.base=+resolution.value;choose();
-  const files=ofCategory('immagini').map(m=>m.file);
+  const files=ofCategory('immagini').map(m=>m.file),editors=files.filter(canEdit);
   if(!files.includes(chosen[0]))chosen[0]=files.includes(config.modello_immagini)?config.modello_immagini:files[0];
   if(!files.includes(chosen[1])||chosen[1]===chosen[0])chosen[1]=files.find(x=>x!==chosen[0]);
   // Scegliere il modello già preso dall'altro li scambia.
-  const picks=[0,1].map(i=>{const m=chooseModel('immagini');m.setAttribute('aria-label',i?'Secondo modello':'Primo modello');m.value=chosen[i];m.onchange=()=>{if(m.value===chosen[1-i])picks[1-i].value=chosen[1-i]=chosen[i];chosen[i]=m.value};return m});
+  const picks=[0,1].map(i=>{const m=chooseModel('immagini');m.setAttribute('aria-label',i?'Secondo modello':'Primo modello');m.value=chosen[i];m.onchange=()=>{if(m.value===chosen[1-i])picks[1-i].value=chosen[1-i]=chosen[i];chosen[i]=m.value;showBars()};return m}),barBoxes=picks.map(()=>el('span',{style:'flex:1 1 100%'})),showBars=()=>barBoxes.forEach((b,i)=>{const x=scoreBars(chosen[i]);b.replaceChildren(...x?[x]:[])});
+  // Per le modifiche restano solo i modelli che le sanno fare.
+  const limitPicks=()=>{const free=start?editors:files;for(const i of [0,1])if(!free.includes(chosen[i]))chosen[i]=free.find(x=>x!==chosen[1-i])||chosen[i];picks.forEach((m,i)=>{for(const o of m.options)o.hidden=o.disabled=!free.includes(o.value);m.value=chosen[i]});showBars()};
   const showError=x=>{outcome.className='sotto errore';outcome.textContent=x.message};
   const fileInput=el('input',{type:'file',accept:'image/*',hidden:true}),thumbs=el('span',{className:'riga'}),pickButton=el('button',{type:'button',onclick:()=>fileInput.click()}),lastButton=el('button',{type:'button',textContent:'Usa l\'ultima creata'}),ownButton=el('button',{type:'button',textContent:'Modifica queste due'}),removeButton=el('button',{type:'button',textContent:'Togli'}),editNote=el('p',{className:'sotto'});
   const showStart=()=>{
    thumbs.replaceChildren(...(start?.immagini||[]).map((x,i)=>el('img',{className:'miniatura',src:x.src,alt:start.modelli?'Immagine da modificare di '+findModel(start.modelli[i])?.nome:'Immagine da modificare'})));
-   f.hidden=!!start;thumbs.hidden=removeButton.hidden=editNote.hidden=!start;pickButton.textContent=start?'Cambia immagine':'Modifica un\'immagine';lastButton.hidden=!photo||!!start;
-   setText(editNote,(start?.modelli?'Ogni modello modifica l\'immagine creata da lui. ':'')+'Scrivi che cosa cambiare. Non tutti i modelli sanno modificare le immagini, e la risoluzione arriva a Normale.');
+   f.hidden=!!start;thumbs.hidden=removeButton.hidden=editNote.hidden=!start;pickButton.textContent=start?'Cambia immagine':'Modifica un\'immagine';lastButton.hidden=!photo||!!start||editors.length<2;pickButton.hidden=!start&&editors.length<2;limitPicks();
+   setText(editNote,(start?.modelli?'Ogni modello modifica l\'immagine creata da lui. ':'')+'Scrivi che cosa cambiare. Si sceglie solo tra i modelli che sanno modificare, e la risoluzione arriva a Normale.');
    t.placeholder=start?'Che cosa cambiare e che cosa lasciare uguale':'Soggetto, stile, luce, colori, inquadratura';choose()};
   const startWith=async get=>{try{const x=await prepareStart(await get());setStart({immagini:[x],forma:x.forma});outcome.textContent='';showStart();refreshDirect();t.focus()}catch(x){showError(x)}};
   fileInput.onchange=()=>{const x=fileInput.files[0];fileInput.value='';if(x)startWith(()=>x)};lastButton.onclick=()=>startWith(async()=>(await fetch('/api/immagine',{headers:{'X-Guardiano':key}})).blob());
@@ -807,12 +850,12 @@ const comparer=(()=>{
   refreshDirect=()=>{
    const isMine=followed?.confronto||followed?.traduce,tr=translation.sync(),busy=isWorking();
    stopNow.hidden=!(busy&&isMine);createButton.hidden=!stopNow.hidden;createButton.disabled=busy;for(const x of [f,resolution,pickButton,lastButton,removeButton])x.disabled=busy;for(const x of picks)x.disabled=busy||!!start?.modelli;
-   ownRow.hidden=busy||!(photos[0]&&photos[1])||start?.numero===d.numero||!d.modelli.every(m=>findModel(m.file));if(busy&&followed.confronto)t.disabled=true;
+   ownRow.hidden=busy||!(photos[0]&&photos[1])||start?.numero===d.numero||!d.modelli.every(m=>findModel(m.file)&&canEdit(m.file));if(busy&&followed.confronto)t.disabled=true;
    // Si ridisegna solo se cambia qualcosa: la tabella resta selezionabile.
    const k=JSON.stringify([d,photos.map(x=>x?.src),busy&&followed.confronto]);if(d&&k!==drawnKey){drawnKey=k;box.replaceChildren(...results())}
    if(isMine){outcome.className='sotto'+(followed.errore?' errore':'');setText(outcome,followed.errore||(followed.traduce?translation.text(tr,'Confronta'):busy?`In lavorazione${followed.nota?': '+followed.nota.replace(/\.$/,''):''}. Servono alcuni minuti: i modelli lavorano uno dopo l'altro.`:'Fatto. Scarica le immagini che vuoi tenere: spariscono con un altro confronto o se chiudi la pagina.'))}
   };
-  openPopup('Confronta modelli','Due modelli creano o modificano la stessa immagine, uno dopo l\'altro e con lo stesso seme. Alla fine vedi le immagini affiancate, con i tempi e le risorse usate.',el('div',{className:'traducibile'},t,translation.button),el('div',{className:'riga'},el('label',{},'Primo ',picks[0]),el('label',{},'Secondo ',picks[1])),el('div',{className:'riga'},thumbs,pickButton,lastButton,removeButton,fileInput),editNote,el('div',{className:'riga'},f,resolution,el('div',{className:'fine'},stopNow,createButton)),outcome,ownRow,box);
+  openPopup('Confronta modelli','Due modelli creano o modificano la stessa immagine, uno dopo l\'altro e con lo stesso seme. Alla fine vedi le immagini affiancate, con i tempi e le risorse usate.',el('div',{className:'traducibile'},t,translation.button),el('div',{className:'riga'},el('label',{},'Primo ',picks[0]),barBoxes[0],el('label',{},'Secondo ',picks[1]),barBoxes[1]),el('div',{className:'riga'},thumbs,pickButton,lastButton,removeButton,fileInput),editNote,el('div',{className:'riga'},f,resolution,el('div',{className:'fine'},stopNow,createButton)),outcome,ownRow,box);
   $('popup').classList.add('largo');refreshDirect();focusOn(t);
  }
  return {leggi:readValue,apri:openCompare};
@@ -877,8 +920,8 @@ const storyteller=(()=>{
   const t=el('textarea',{className:'scritto',value:idea,maxLength:6000,placeholder:'Che cosa deve raccontare la storia: chi, dove, che cosa succede'}),n=el('input',{type:'number',min:3,max:20,step:1,value:howMany,style:'width:72px'}),estimate=el('p',{className:'sotto'}),outcome=el('p',{className:'sotto',role:'status'});
   t.setAttribute('aria-label','Storia');
   // Con un solo modello per tipo non c'è nulla da scegliere.
-  const pick=(category,key,fallback)=>{const m=chooseModel(category);if(!m)return null;m.setAttribute('aria-label',category==='testo'?'Modello di testo':'Modello per le immagini');m.value=findModel(models[key])?models[key]:fallback;if(m.selectedIndex<0)m.selectedIndex=0;m.onchange=()=>{models[key]=m.value;updateEstimate()};return m};
-  const textModel=pick('testo','testo',config.modello_normale),imageModel=pick('immagini','immagini',config.modello_immagini),drawWith=()=>imageModel?{modello_immagini:imageModel.value}:{};
+  const pick=(category,key,fallback)=>{const m=chooseModel(category);if(!m)return null;m.setAttribute('aria-label',category==='testo'?'Modello di testo':'Modello per le immagini');m.value=findModel(models[key])?models[key]:fallback;if(m.selectedIndex<0)m.selectedIndex=0;m.onchange=()=>{models[key]=m.value;updateEstimate();bars.show()};return m};
+  const textModel=pick('testo','testo',config.modello_normale),imageModel=pick('immagini','immagini',config.modello_immagini),drawWith=()=>imageModel?{modello_immagini:imageModel.value}:{},bars=scoresOf(()=>[imageModel||config.modello_immagini]),sentBox=el('div');bars.show();let drawnSent='';
   const error=x=>{outcome.className='sotto errore';setText(outcome,x.message)};
   const callApi=async(via,d)=>{try{await ask(via,d);renderStory()}catch(x){error(x)}};
   const createButton=b('Scrivi storia',()=>{if(!n.reportValidity())return;callApi('/api/storia',{testo:t.value,immagini:+n.value,...textModel&&{modello_testo:textModel.value},...drawWith()})},'usa'),stop=b('Ferma',()=>api('/api/ferma',{}).catch(()=>{})),resumeButton=b('Riprendi',async()=>{if(await saveText())callApi('/api/prosegui',drawWith())},'usa');
@@ -925,7 +968,9 @@ const storyteller=(()=>{
    const goOn=doneCount?'Riprendi':'Crea immagini',drawing=!!s&&(doneCount>0||isWriting()&&/^immagine|^in attesa|^scena/.test(followed.nota));resumeButton.textContent=goOn;createButton.textContent=s?'Scrivi un\'altra storia':'Scrivi storia';createButton.className=s?'':'usa';reading.hidden=!s;
    createButton.hidden=isWriting();createButton.disabled=isWorking();stop.hidden=!isWriting();resumeButton.hidden=!s||doneCount===tot||isWorking();
    stage.hidden=controlsBar.hidden=redoRow.hidden=!drawing;title.hidden=!s;document.querySelector('#corpo .spiega').hidden=!!s;
+   const sentKey=JSON.stringify([here,x?.prompt]);if(sentKey!==drawnSent){drawnSent=sentKey;const p=sentPrompt([x?.prompt],`Prompt inviato, scena ${here+1}`);sentBox.replaceChildren(...p?[p]:[])}
    if(s){
+    const fixes=canEdit(imageModel?imageModel.value:config.modello_immagini);change.disabled=!fixes;change.placeholder=fixes?'Che cosa cambiare. Vuoto: la ridisegna da capo':'Il modello scelto non sa modificare: la ridisegna da capo';if(!fixes)change.value='';
     redoButton.disabled=isWorking()||!(x.pronta||x.cancellata);
     setText(title,s.titolo);setText(sentence,x.testo);const f=photo[here];img.hidden=!f;emptyBox.hidden=!!f;if(f&&img.src!==f.src)img.src=f.src;img.alt=x.testo;
     setText(emptyBox,x.cancellata?'Cancellata per liberare memoria.':isWriting()?'In lavorazione.':'Non ancora creata.');
@@ -938,7 +983,7 @@ const storyteller=(()=>{
    setText(outcome,followed.errore?(/annullat|^fermato\.?$/i.test(followed.errore)?'Fermata.':followed.errore)+(s&&doneCount<tot?` Con ${goOn} crei le immagini che mancano.`:''):isWriting()?`In lavorazione${followed.nota?': '+followed.nota:''}.${remaining?` Mancano circa ${duration(remaining)}.`:''}${doneCount?' Puoi già guardare le immagini pronte.':''}`:s&&!doneCount?'La storia è scritta. Leggila e correggila qui sotto, poi premi Crea immagini.':s&&doneCount<tot?'Con Riprendi crei le immagini che mancano.':'Storia completa. Scaricala per tenerla: sparisce se ne crei un\'altra, chiudi o ricarichi la pagina.'+(s?.solo_testo?' Il modello delle immagini non accetta riferimenti: i personaggi possono cambiare un po\' da una scena all\'altra.':''));
   }
   t.oninput=()=>idea=t.value;n.oninput=updateEstimate;show=renderStory;
-  openPopup('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e te la fa leggere e correggere. Poi crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,textModel||imageModel?el('div',{className:'riga'},textModel&&el('label',{},'Testo ',textModel),imageModel&&el('label',{},'Disegni ',imageModel)):null,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},createButton,stop,resumeButton)),estimate,outcome,title,controlsBar,stage,redoRow,reading,instructionsPanel('storia','Istruzioni per la sceneggiatura'));
+  openPopup('Crea storia','Scrivi l\'idea, anche in italiano. Il modello locale la arricchisce, la divide in scene come un fumetto senza scritte e te la fa leggere e correggere. Poi crea le immagini una alla volta, ognuna a partire dalle precedenti.',t,textModel||imageModel?el('div',{className:'riga'},textModel&&el('label',{},'Testo ',textModel),imageModel&&el('label',{},'Disegni ',imageModel)):null,bars.box,el('div',{className:'riga'},el('label',{},'Immagini ',n),el('div',{className:'fine'},createButton,stop,resumeButton)),estimate,outcome,title,controlsBar,stage,redoRow,sentBox,reading,instructionsPanel('storia','Istruzioni per la sceneggiatura'));
   $('popup').classList.add('largo');renderStory();focusOn(t);if(!isWorking())readValue().catch(()=>{});
  }
  return {leggi:readValue,apri:openStory,chiudi(){stopNow();beforeClosing?.();show?.()}};

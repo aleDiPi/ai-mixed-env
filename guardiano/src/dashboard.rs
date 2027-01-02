@@ -4,7 +4,7 @@
 //! senza chiave né altri siti né altri programmi possono leggere o cambiare i parametri.
 use crate::config::{self, Config};
 use crate::limits::{self, Window};
-use crate::{compare, updates, queue, shortcut, recommendations, counting, decision, direct, catalog, firewall, hardware, tray_icon, instructions, images, model, engine, log_store, network, story, tuning, usage_level, version};
+use crate::{compare, updates, queue, shortcut, recommendations, counting, decision, direct, catalog, firewall, hardware, tray_icon, instructions, images, model, engine, log_store, network, scores, story, tuning, usage_level, version};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::SocketAddr;
@@ -202,7 +202,8 @@ fn api(http_method: &Method, via: &str, body: &str) -> Result<Value, String> {
         (Method::Get, "/api/stato") => state(),
         (Method::Get, "/api/config") => {
             let (c, _) = read_or_default();
-            Ok(json!({"config": c, "consigli": recommendations::for_this_pc(&c), "tetti": recommendations::caps(&c)}))
+            let scores: serde_json::Map<String, Value> = c.of_category(catalog::Category::Images).filter_map(|m| Some((m.file.clone(), json!(scores::read(&m.file)?)))).collect();
+            Ok(json!({"config": c, "punteggi": scores, "consigli": recommendations::for_this_pc(&c), "tetti": recommendations::caps(&c)}))
         }
         (Method::Post, "/api/config") => {
             let c: Config = serde_json::from_value(read_current()?).map_err(|e| format!("Dati non validi: {e}"))?;

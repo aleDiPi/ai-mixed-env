@@ -3,8 +3,8 @@
 use crate::config::{self, Config, Preference};
 use crate::catalog::{Model, Category};
 use crate::measures::{Measures, Meter};
-use crate::{decision, drafts, hardware, model, model_files, engine, paths, log_store};
-use serde::Deserialize;
+use crate::{decision, drafts, hardware, model, model_files, engine, paths, log_store, scores};
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -71,6 +71,29 @@ impl TaskRequest {
     fn pixel(&self) -> u32 {
         self.width * self.height
     }
+}
+
+/// Che cosa riceve davvero il modello, da mostrare a chi ha chiesto l'immagine.
+#[derive(Clone, Serialize)]
+pub struct Sent {
+    #[serde(rename = "modello")]
+    pub model: String,
+    #[serde(rename = "testo")]
+    pub text: String,
+}
+
+fn model_for<'a>(c: &'a Config, a: &TaskRequest) -> Result<&'a Model, String> {
+    let default_value = c.for_images().ok_or("Nessun modello per le immagini installato.")?;
+    if a.model.is_empty() { Ok(default_value) } else { c.choose(&a.model, Category::Images) }
+}
+
+pub fn sent(c: &Config, a: &TaskRequest) -> Result<Sent, String> {
+    model_for(c, a).map(|m| Sent { model: m.name.clone(), text: m.prompt(&a.task, !a.starting_images.is_empty()) })
+}
+
+/// Chi nelle prove ha zero nelle modifiche non le riceve: rovinerebbe l'immagine.
+pub fn check_editor(m: &Model) -> Result<(), String> {
+    if scores::can_edit(&m.file) { Ok(()) } else { Err(format!("{} non sa modificare le immagini: scegline un altro.", m.name)) }
 }
 
 pub fn installed(c: &Config) -> bool {
@@ -215,14 +238,16 @@ pub fn random_seed() -> u32 {
 
 /// sd-cli legge e scrive solo file: quelli provvisori spariscono subito dopo.
 fn create_new_item(c: &Config, a: &TaskRequest, seed: u32, cancel: &AtomicBool) -> Result<(Vec<u8>, Measures), String> {
-    let default_value = c.for_images().ok_or("Nessun modello per le immagini installato.")?;
-    let model = if a.model.is_empty() { default_value } else { c.choose(&a.model, Category::Images)? };
+    let model = model_for(c, a)?;
+    if !a.starting_images.is_empty() {
+        check_editor(model)?;
+    }
     engine::turn_off();
     let home = config::folder();
     let file = TempFiles { request: home.join("immagine.txt"), starting_images: (0..a.starting_images.len()).map(|i| home.join(format!("immagine-prima-{i}.png"))).collect(), output_text: home.join("immagine.png") };
     file.remove_item();
     // Il testo passa da un file: virgolette e accenti arrivano intatti.
-    fs::write(&file.request, &a.task).map_err(|e| e.to_string())?;
+    fs::write(&file.request, model.prompt(&a.task, !a.starting_images.is_empty())).map_err(|e| e.to_string())?;
     for (f, payload) in file.starting_images.iter().zip(&a.starting_images) {
         fs::write(f, payload).map_err(|e| e.to_string())?;
     }
@@ -307,10 +332,13 @@ fn execute(
     // Senza file a parte il modello contiene già tutto.
     let full = m.encoder.is_empty() && m.vae.is_empty();
     command.args([if full { "-m" } else { "--diffusion-model" }, &m.file]);
-    for (option_flag, file) in [(encoder_option(&m.encoder), &m.encoder), ("--vae", &m.vae)] {
+    for (option_flag, file) in [(encoder_option(&m.encoder), &m.encoder), ("--vae", &m.vae), ("--tokenizer", &m.tokenizer)] {
         if !file.is_empty() {
             command.args([option_flag, file]);
         }
+    }
+    if let Some(folder) = m.loras.first().and_then(|l| Path::new(&l.file).parent()) {
+        command.arg("--lora-model-dir").arg(folder);
     }
     for f in &file.starting_images {
         command.arg("--ref-image").arg(f);
@@ -396,7 +424,7 @@ fn execute(
         };
         return Err(format!("Generazione non riuscita.{help}\n{}", rows[rows.len().saturating_sub(5)..].join("\n")));
     }
-    let bytes: u64 = [&m.file, &m.encoder, &m.vae].iter().filter_map(|f| fs::metadata(f).ok()).map(|f| f.len()).sum();
+    let bytes: u64 = [&m.file, &m.encoder, &m.vae].into_iter().chain(m.loras.iter().map(|l| &l.file)).filter_map(|f| fs::metadata(f).ok()).map(|f| f.len()).sum();
     Ok(Measures {
         steps: if total_steps > 0 { total_steps } else { m.steps },
         ram_cap_gb: m.ram_gb,

@@ -29,6 +29,7 @@ struct Entry {
     file: String,
     name: String,
     in_progress: bool,
+    prompt: Option<images::Sent>,
     payload: Vec<u8>,
     measures: Option<Measures>,
     error: Option<String>,
@@ -87,7 +88,7 @@ pub fn receive_start(n: &str, payload: Vec<u8>) -> Result<Value, String> {
 pub fn state() -> Value {
     with_current(|c| {
         let Some(c) = c else { return json!({"confronto": null}) };
-        let entry = |e: &Entry| json!({"file": e.file, "nome": e.name, "in_corso": e.in_progress, "pronta": !e.payload.is_empty(), "misure": e.measures, "errore": e.error});
+        let entry = |e: &Entry| json!({"file": e.file, "nome": e.name, "in_corso": e.in_progress, "pronta": !e.payload.is_empty(), "misure": e.measures, "errore": e.error, "prompt": e.prompt});
         json!({"confronto": {"numero": c.number, "descrizione": c.description, "larghezza": c.width, "altezza": c.height, "seme": c.seed, "modifica": !c.starts[0].is_empty(), "proprie": !c.starts[1].is_empty(), "modelli": c.entries.iter().map(entry).collect::<Vec<_>>()}})
     })
 }
@@ -114,6 +115,9 @@ pub fn create_new_item(v: Value) -> Result<Value, String> {
     let models = [c.choose(&a.models[0], Category::Images)?, c.choose(&a.models[1], Category::Images)?];
     if models[0].file == models[1].file {
         return Err("Scegli due modelli diversi.".into());
+    }
+    if a.edit {
+        models.iter().try_for_each(|m| images::check_editor(m))?;
     }
     let starts = if a.edit { std::mem::take(&mut *STARTS.lock().unwrap_or_else(|e| e.into_inner())) } else { Default::default() };
     if a.edit && starts[0].is_empty() {
@@ -150,7 +154,8 @@ pub fn create_new_item(v: Value) -> Result<Value, String> {
                 story::wait_for_pc(c)?;
             }
             direct::note(&format!("modello {} di 2", i + 1));
-            with_entry(i, |e| e.in_progress = true);
+            let prompt = images::sent(c, r)?;
+            with_entry(i, |e| (e.in_progress, e.prompt) = (true, Some(prompt)));
             let outcome = images::measured(c, r, &direct::STOP);
             let stopped = direct::STOP.load(Ordering::Relaxed);
             let error = outcome.as_ref().err().cloned();

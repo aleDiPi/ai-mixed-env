@@ -6,8 +6,8 @@ use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 
 /// Architetture di modelli per immagini, come le dichiarano i file GGUF.
-const IMAGES: [&str; 14] =
-    ["flux", "sd1", "sd2", "sd3", "sdxl", "qwen_image", "lumina2", "hidream", "auraflow", "chroma", "z_image", "pixart", "cosmos", "wan"];
+const IMAGES: [&str; 15] =
+    ["flux", "moss_image", "sd1", "sd2", "sd3", "sdxl", "qwen_image", "lumina2", "hidream", "auraflow", "chroma", "z_image", "pixart", "cosmos", "wan"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Kind {
@@ -21,6 +21,8 @@ pub enum Kind {
     T5,
     Vae,
     Vision,
+    /// Un'aggiunta a un altro modello: da sola non serve.
+    Lora,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -40,6 +42,7 @@ pub struct Companions {
     pub encoder: String,
     pub vae: String,
     pub vision: String,
+    pub tokenizer: String,
     pub notes: Vec<&'static str>,
 }
 
@@ -164,6 +167,7 @@ fn read_safetensors(f: &Path) -> Option<Contents> {
 /// Che cosa dicono i nomi dei pezzi di cui è fatto il modello.
 #[derive(Default)]
 struct Parts {
+    lora: bool,
     image: bool,
     text: bool,
     encoder: bool,
@@ -177,6 +181,7 @@ struct Parts {
 
 impl Parts {
     fn see(&mut self, name: &str, first_size: Option<u64>) {
+        self.lora |= [".lora_A", ".lora_B", ".lora_up.", ".lora_down.", ".lora.up.", ".lora.down."].iter().any(|x| name.contains(x));
         let any = |l: &[&str]| l.iter().any(|x| name.starts_with(x));
         self.image |= any(&["model.diffusion_model.", "double_blocks.", "single_blocks.", "transformer_blocks.", "joint_blocks.", "input_blocks.", "noise_refiner.", "context_refiner."]);
         self.text |= any(&["token_embd.", "blk."]);
@@ -193,7 +198,9 @@ impl Parts {
     }
 
     fn conclude(self, architecture: &str, own_width: Option<u64>) -> Contents {
-        let kind = if architecture == "clip" {
+        let kind = if self.lora {
+            Kind::Lora
+        } else if architecture == "clip" {
             Kind::Vision
         } else if self.t5 || architecture.starts_with("t5") {
             Kind::T5
@@ -255,7 +262,15 @@ pub fn companions(f: &Path, model: &Contents, others: &[(PathBuf, Contents)]) ->
     }
     let vision = near.iter().copied().filter(|(_, c)| c.kind == Kind::Vision && encoder_width.is_some() && c.width == encoder_width);
     r.vision = only(vision.collect()).map_or(String::new(), |(file, _)| file);
+    r.tokenizer = tokenizer(home);
     r
+}
+
+/// Il tokenizer.json nella cartella del modello o in una dentro, se è uno solo.
+fn tokenizer(home: &Path) -> String {
+    let inside = fs::read_dir(home).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir());
+    let found: Vec<PathBuf> = std::iter::once(home.to_path_buf()).chain(inside).map(|d| d.join("tokenizer.json")).filter(|f| f.is_file()).collect();
+    if let [one] = found.as_slice() { one.display().to_string() } else { String::new() }
 }
 
 /// Tutti i file di modelli nella cartella del modello e in quelle dentro.
@@ -342,6 +357,8 @@ pub mod tests {
         assert_eq!(see("e.safetensors", safetensors(&[("double_blocks.0.x", 3), ("txt_in.weight", 7680)])), Some((Kind::Image, Some(7680))));
         assert_eq!(see("g.gguf", gguf("", 0, &[("cap_embedder.1.weight", 2560), ("noise_refiner.0.x", 3)])), Some((Kind::Image, Some(2560))));
         assert_eq!(see("f.safetensors", safetensors(&[("encoder.block.0.x", 3)])), Some((Kind::T5, None)));
+        assert_eq!(see("i.safetensors", safetensors(&[("layers.0.proj.q.lora_A", 3)])), Some((Kind::Lora, None)));
+        assert_eq!(see("l.gguf", gguf("", 0, &[("model.diffusion_model.layers.0.q.lora_B.weight", 3)])), Some((Kind::Lora, None)));
         assert_eq!(see("h.gguf", gguf("t5encoder", 4096, &[("enc.blk.0.attn_k.weight", 4096)])), Some((Kind::T5, Some(4096))));
         fs::remove_dir_all(d).unwrap();
     }
@@ -387,6 +404,14 @@ pub mod tests {
         assert_eq!((r.encoder, r.vae, r.vision.as_str(), r.notes.len()), (path("altri/giusto.gguf").replace('/', std::path::MAIN_SEPARATOR_STR), path("altri/ae.safetensors").replace('/', std::path::MAIN_SEPARATOR_STR), "", 0));
         write("altri/mmproj.gguf", gguf("clip", 2560, &[]));
         assert!(propose().vision.ends_with("mmproj.gguf"));
+        assert_eq!(propose().tokenizer, "");
+        write("altri/tokenizer.json", b"{}".to_vec());
+        assert!(propose().tokenizer.ends_with("tokenizer.json"));
+        write("tokenizer.json", b"{}".to_vec());
+        assert_eq!(propose().tokenizer, "");
+        for n in ["altri/tokenizer.json", "tokenizer.json"] {
+            fs::remove_file(d.join(n)).unwrap();
+        }
         // Due possibili: sceglie l'utente.
         write("altri/pure.gguf", gguf("llama", 2560, &[("token_embd.weight", 2560)]));
         write("altri/ae2.safetensors", safetensors(&[("decoder.conv_in.weight", 3)]));
